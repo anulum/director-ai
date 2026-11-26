@@ -23,10 +23,11 @@ without a model and works with any backend the user has configured.
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, SupportsFloat
 
 Label = str  # "approve" | "reject"
 _APPROVE: Label = "approve"
@@ -65,7 +66,11 @@ class EvalCase:
 
 @dataclass(frozen=True)
 class CaseOutcome:
-    """The gate's decision for a single case."""
+    """The gate's decision for a single case.
+
+    ``score`` is the scorer's score as a finite float, or ``None`` when the
+    scorer gave none that is a real number.
+    """
 
     case_id: str
     expected: Label
@@ -195,12 +200,30 @@ def load_cases(path: str | Path) -> list[EvalCase]:
 
 
 def _score_float(score: object) -> float | None:
-    """Extract a float from a scorer's score object (``.score`` attr or numeric)."""
-    value = getattr(score, "score", score)
-    try:
-        return float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
+    """Return a scorer's score as a finite float, or ``None`` without one.
+
+    Parameters
+    ----------
+    score : object
+        The second item of ``review()``: an object with a ``score``
+        attribute, such as a ``CoherenceScore``, or the number itself.
+
+    Returns
+    -------
+    float or None
+        The score, or ``None`` for a bool, a value without ``__float__``
+        (a string included), one too large for a float, NaN or infinity.
+        The report then stays strict JSON, and the calibration metrics
+        see only real scores.
+    """
+    value: object = getattr(score, "score", score)
+    if isinstance(value, bool) or not isinstance(value, SupportsFloat):
         return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 def run_eval_gate(

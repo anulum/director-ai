@@ -91,3 +91,8 @@ artefact or for trend tracking:
   "outcomes": [{"case_id": "1", "expected": "approve", "predicted": "approve", "score": 0.98, "correct": true}]
 }
 ```
+
+Each outcome's `score` is the scorer's score as a finite number. When the
+scorer gives no real number (a bool, a string, NaN or infinity) the score is
+`null`, and the case is left out of the calibration metrics, so the report is
+always strict JSON.

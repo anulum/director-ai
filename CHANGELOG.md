@@ -227,6 +227,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The CI eval gate keeps a case's score only when it is a finite real
+  number. It read the score behind a type ignore and passed any value
+  to `float()`. A NaN or infinite score reached the JSON report as
+  `NaN` or `Infinity`, which are not valid JSON, and entered the
+  calibration metrics as a probability of 0 or 1. A bool counted as 0
+  or 1, a numeric string as its number, and an int too large for a
+  float stopped the gate with `OverflowError`. Each of these now gives
+  a `null` score, and the case is left out of ECE and Brier.
 - Trajectory safety specifications are typed as LTL formulas and checked.
   `TrajectorySafetyMonitor` and `trajectory_monitor()` declared their
   `specs` as a mapping to any object, so a caller could pass a formula
