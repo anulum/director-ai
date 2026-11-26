@@ -201549,14 +201549,6 @@
         },
         {
           "cell": null,
-          "column": 39,
-          "line": 305,
-          "message": "Argument 1 to \"TrajectorySafetyMonitor\" has incompatible type \"dict[str, Formula]\"; expected \"dict[str, object] | None\"",
-          "path": "tests/test_temporal_logic.py",
-          "rule": "arg-type"
-        },
-        {
-          "cell": null,
           "column": 5,
           "line": 309,
           "message": "Function is missing a return type annotation",
