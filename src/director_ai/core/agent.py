@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from .calibration.recall_correctness_client import RemanentiaCorrectnessClient
     from .containment import ContainmentGuard, RealityAnchor
     from .cyber_physical import GroundingHook, GroundingVerdict, PhysicalAction
-    from .runtime.contradiction_halt import ContradictionHalt
+    from .runtime.contradiction_halt import ClaimHalt
     from .zk_attestation import (
         CrossOrgPassport,
         PassportVerdict,
@@ -115,7 +115,7 @@ class CoherenceAgent:
         passport_verifier: PassportVerifier | None = None,
         physical_action_mode: str = "warn",
         allow_physical_action_blocking: bool = False,
-        contradiction_halt: ContradictionHalt | None = None,
+        contradiction_halt: ClaimHalt | None = None,
         correctness_feedback: RemanentiaCorrectnessClient | None = None,
     ) -> None:
         self.logger = logging.getLogger("CoherenceAgent")

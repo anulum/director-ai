@@ -6,15 +6,20 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — conflict-aware KB guard tests
 
+"""The conflict-aware knowledge guard, over real and duck-typed stores."""
+
 from __future__ import annotations
 
 import pytest
 
 from director_ai.core.retrieval.conflict_guard import (
     ConflictAwareKnowledgeGuard,
+    FactsView,
     KnowledgeConflict,
     KnowledgeConflictCheck,
     KnowledgeFact,
+    KnowledgeFactSink,
+    VersionedStore,
     _dedupe_conflicts,
     _metadata_refs,
 )
@@ -24,8 +29,13 @@ from director_ai.core.retrieval.vector_store import (
     VectorGroundTruthStore,
 )
 
+# The store the guard is usually given must satisfy its Protocol; strict mypy
+# checks this assignment, so a drifting writer signature fails type checking.
+_sink: KnowledgeFactSink = GroundTruthStore()
+
 
 def test_guard_blocks_same_key_conflict_before_plain_store_mutation() -> None:
+    """A same-key conflict blocks before the plain store changes."""
     store = GroundTruthStore()
     store.add_fact("refund_policy", "Refunds are available within 30 days.")
     guard = ConflictAwareKnowledgeGuard(store)
@@ -47,6 +57,7 @@ def test_guard_blocks_same_key_conflict_before_plain_store_mutation() -> None:
 
 
 def test_conflict_records_validate_type_score_and_decision() -> None:
+    """Conflict records validate their type, score and decision."""
     with pytest.raises(ValueError, match="conflict_type is required"):
         KnowledgeConflict(
             conflict_type=" ",
@@ -86,6 +97,7 @@ def test_conflict_records_validate_type_score_and_decision() -> None:
 
 
 def test_guard_rejects_invalid_threshold_configuration() -> None:
+    """Thresholds outside [0, 1] or out of order are refused."""
     store = GroundTruthStore()
 
     with pytest.raises(ValueError, match="warn_threshold"):
@@ -97,6 +109,7 @@ def test_guard_rejects_invalid_threshold_configuration() -> None:
 
 
 def test_guard_allows_idempotent_fact_and_records_retrieval_safe_evidence() -> None:
+    """Re-adding the same fact is allowed and its evidence is retrieval-safe."""
     store = GroundTruthStore()
     guard = ConflictAwareKnowledgeGuard(store)
 
@@ -114,6 +127,7 @@ def test_guard_allows_idempotent_fact_and_records_retrieval_safe_evidence() -> N
 
 
 def test_guard_still_blocks_same_key_mismatch_by_score_when_flag_disabled() -> None:
+    """With the same-key flag off, a mismatch still blocks by score."""
     store = GroundTruthStore()
     store.add_fact("tenant-a:refund_policy", "Refunds are available within 30 days.")
     guard = ConflictAwareKnowledgeGuard(store, block_on_same_key_mismatch=False)
@@ -133,6 +147,7 @@ def test_guard_still_blocks_same_key_mismatch_by_score_when_flag_disabled() -> N
 
 
 def test_guard_detects_explicit_contradiction_reference_before_vector_add() -> None:
+    """An explicit contradiction reference blocks before a vector add."""
     store = VectorGroundTruthStore(backend=InMemoryBackend())
     store.add_fact(
         "policy_v1",
@@ -158,6 +173,7 @@ def test_guard_detects_explicit_contradiction_reference_before_vector_add() -> N
 def test_guard_still_blocks_explicit_contradiction_by_score_when_flag_disabled() -> (
     None
 ):
+    """With the explicit flag off, a contradiction still blocks by score."""
     store = VectorGroundTruthStore(backend=InMemoryBackend())
     store.add_fact(
         "policy_v1",
@@ -183,6 +199,7 @@ def test_guard_still_blocks_explicit_contradiction_by_score_when_flag_disabled()
 
 
 def test_guard_allowed_vector_fact_keeps_keyword_and_version_paths() -> None:
+    """An allowed vector fact is versioned and retrievable by keyword."""
     store = VectorGroundTruthStore(backend=InMemoryBackend())
     guard = ConflictAwareKnowledgeGuard(store)
 
@@ -197,12 +214,13 @@ def test_guard_allowed_vector_fact_keeps_keyword_and_version_paths() -> None:
     assert result.decision == "allow"
     assert store.fact_version("policy_v1") == "1.0.0"
     assert store.facts["policy_v1"] == "Refunds are available within 30 days."
-    assert "Refunds are available within 30 days." in store.retrieve_context(
-        "policy_v1"
-    )
+    context = store.retrieve_context("policy_v1")
+    assert context is not None
+    assert "Refunds are available within 30 days." in context
 
 
 def test_guard_filters_sensitive_metadata_before_store_mutation() -> None:
+    """Sensitive metadata is dropped before the store changes."""
     store = VectorGroundTruthStore(backend=InMemoryBackend())
     guard = ConflictAwareKnowledgeGuard(store)
 
@@ -227,12 +245,17 @@ def test_guard_filters_sensitive_metadata_before_store_mutation() -> None:
 
 
 def test_guard_uses_legacy_store_add_when_add_fact_lacks_metadata() -> None:
+    """A store whose add_fact takes no metadata receives it through add."""
+
     class LegacyStore:
+        """A store whose add_fact takes no metadata."""
+
         def __init__(self) -> None:
             self.facts: dict[str, str] = {}
             self.add_calls: list[tuple[str, str, dict[str, object], str]] = []
 
         def add_fact(self, key: str, value: str, *, tenant_id: str = "") -> None:
+            """Store a fact without metadata."""
             self.facts[f"{tenant_id}:{key}" if tenant_id else key] = value
 
         def add(
@@ -243,11 +266,12 @@ def test_guard_uses_legacy_store_add_when_add_fact_lacks_metadata() -> None:
             metadata: dict[str, object],
             tenant_id: str = "",
         ) -> None:
+            """Store a fact with metadata and record the call."""
             self.add_calls.append((key, value, metadata, tenant_id))
             self.facts[f"{tenant_id}:{key}" if tenant_id else key] = value
 
     store = LegacyStore()
-    guard = ConflictAwareKnowledgeGuard(store)  # type: ignore[arg-type]
+    guard = ConflictAwareKnowledgeGuard(store)
 
     result = guard.add_fact(
         KnowledgeFact(
@@ -270,6 +294,7 @@ def test_guard_uses_legacy_store_add_when_add_fact_lacks_metadata() -> None:
 
 
 def test_guard_can_warn_on_scorer_conflict_without_storing_raw_values() -> None:
+    """A scorer conflict can warn without storing raw values."""
     store = GroundTruthStore()
     store.add_fact("availability", "The service is available in Zurich.")
     guard = ConflictAwareKnowledgeGuard(
@@ -290,6 +315,7 @@ def test_guard_can_warn_on_scorer_conflict_without_storing_raw_values() -> None:
 
 
 def test_guard_ignores_unmatched_explicit_refs_and_low_semantic_scores() -> None:
+    """Unmatched references and low semantic scores are ignored."""
     store = VectorGroundTruthStore(backend=InMemoryBackend())
     store.add_fact(
         "policy_v1",
@@ -316,6 +342,7 @@ def test_guard_ignores_unmatched_explicit_refs_and_low_semantic_scores() -> None
 
 
 def test_guard_blocks_high_scoring_semantic_conflict() -> None:
+    """A high-scoring semantic conflict blocks."""
     store = GroundTruthStore()
     store.add_fact("tenant-a:availability", "The service is available in Zurich.")
     store.add_fact("tenant-b:availability", "The service is available in Basel.")
@@ -349,6 +376,7 @@ def test_guard_blocks_high_scoring_semantic_conflict() -> None:
 
 
 def test_guard_uses_version_record_hash_when_fact_text_is_missing() -> None:
+    """Without the fact text, the version record's hash is compared."""
     store = VectorGroundTruthStore(backend=InMemoryBackend())
     store.add_fact(
         "policy_v1",
@@ -373,11 +401,19 @@ def test_guard_uses_version_record_hash_when_fact_text_is_missing() -> None:
 
 
 def test_guard_uses_empty_value_for_missing_version_record() -> None:
+    """Without a version record, the existing value is empty."""
+
     class ManifestStore(GroundTruthStore):
-        def version_manifest(self, tenant_id: str = ""):
+        """A store whose manifest names a fact it has no record of."""
+
+        def version_manifest(self, tenant_id: str = "") -> dict[str, dict[str, str]]:
+            """Return a manifest with one record."""
             return {"ghost": {"key": "ghost", "claim_id": "missing-claim"}}
 
-        def fact_version_record(self, key: str, tenant_id: str = ""):
+        def fact_version_record(
+            self, key: str, tenant_id: str = ""
+        ) -> dict[str, str] | None:
+            """Return no record for any key."""
             return None
 
     guard = ConflictAwareKnowledgeGuard(ManifestStore())
@@ -395,6 +431,7 @@ def test_guard_uses_empty_value_for_missing_version_record() -> None:
 
 
 def test_metadata_refs_normalise_empty_sequences_and_scalar_values() -> None:
+    """Metadata references drop blanks and accept scalars."""
     assert _metadata_refs(None) == set()
     assert _metadata_refs("") == set()
     assert _metadata_refs((" claim-a ", "", "claim-b")) == {"claim-a", "claim-b"}
@@ -402,6 +439,7 @@ def test_metadata_refs_normalise_empty_sequences_and_scalar_values() -> None:
 
 
 def test_guard_deduplicates_conflicts_from_multiple_detection_paths() -> None:
+    """A conflict found on several paths is reported once."""
     store = GroundTruthStore()
     store.add_fact("availability", "The service is available in Zurich.")
     guard = ConflictAwareKnowledgeGuard(
@@ -424,6 +462,7 @@ def test_guard_deduplicates_conflicts_from_multiple_detection_paths() -> None:
 
 
 def test_dedupe_conflicts_removes_duplicate_markers() -> None:
+    """Duplicate conflict markers are removed."""
     first = KnowledgeConflict(
         conflict_type="semantic_contradiction",
         incoming_key="incoming",
@@ -459,6 +498,80 @@ def test_dedupe_conflicts_removes_duplicate_markers() -> None:
 
 
 def test_lazy_import_export() -> None:
+    """The guard's names are exported lazily from the retrieval package."""
     from director_ai import ConflictAwareKnowledgeGuard as RootGuard
 
     assert RootGuard is ConflictAwareKnowledgeGuard
+
+
+def test_a_legacy_store_receives_a_fact_without_metadata_through_add_fact() -> None:
+    """Without metadata, even a legacy store's add_fact is used."""
+
+    class LegacyStore:
+        """A store whose add_fact takes no metadata."""
+
+        def __init__(self) -> None:
+            self.facts: dict[str, str] = {}
+            self.add_calls = 0
+
+        def add_fact(self, key: str, value: str, *, tenant_id: str = "") -> None:
+            """Store a fact without metadata."""
+            self.facts[f"{tenant_id}:{key}" if tenant_id else key] = value
+
+        def add(
+            self,
+            key: str,
+            value: str,
+            *,
+            metadata: dict[str, object],
+            tenant_id: str = "",
+        ) -> None:
+            """Count a call that should not happen here."""
+            self.add_calls += 1
+
+    store = LegacyStore()
+
+    result = ConflictAwareKnowledgeGuard(store).add_fact(
+        KnowledgeFact(key="plain", value="A fact without metadata.", tenant_id="t-1")
+    )
+
+    assert result.decision == "allow"
+    assert store.facts == {"t-1:plain": "A fact without metadata."}
+    assert store.add_calls == 0
+
+
+def test_the_store_views_are_recognised_by_their_members() -> None:
+    """A plain store is a facts view; only a versioning store is versioned."""
+    plain = GroundTruthStore()
+    versioned = VectorGroundTruthStore(backend=InMemoryBackend())
+
+    assert isinstance(plain, FactsView)
+    assert not isinstance(plain, VersionedStore)
+    assert isinstance(versioned, VersionedStore)
+
+
+def test_a_store_without_facts_is_read_as_empty() -> None:
+    """A sink that exposes no facts mapping has no existing facts to conflict."""
+
+    class OpaqueStore:
+        """A store that only accepts writes."""
+
+        def add_fact(self, key: str, value: str, *, tenant_id: str = "") -> None:
+            """Accept a fact."""
+
+        def add(
+            self,
+            key: str,
+            value: str,
+            *,
+            metadata: dict[str, object],
+            tenant_id: str = "",
+        ) -> None:
+            """Accept a fact with metadata."""
+
+    result = ConflictAwareKnowledgeGuard(OpaqueStore()).check_fact(
+        KnowledgeFact(key="any", value="Any value.")
+    )
+
+    assert result.decision == "allow"
+    assert result.conflicts == ()

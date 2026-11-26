@@ -45,7 +45,7 @@ from .config_validation import validate_and_normalize
 if TYPE_CHECKING:
     from .calibration.recall_correctness_client import RemanentiaCorrectnessClient
     from .retrieval.knowledge import GroundTruthStore
-    from .runtime.contradiction_halt import ContradictionHalt
+    from .runtime.contradiction_halt import ContradictionHalt, GroundingStore
     from .scoring.scorer import CoherenceScorer
 
 __all__ = ["DirectorConfig", "ProfileMetadata"]
@@ -661,9 +661,12 @@ class DirectorConfig:
 
     def build_contradiction_halt(
         self,
-        store: GroundTruthStore | None = None,
+        store: GroundingStore | None = None,
     ) -> ContradictionHalt | None:
-        """Build the opt-in contradiction-driven streaming halt, or ``None``."""
+        """Build the opt-in contradiction-driven streaming halt, or ``None``.
+
+        *store* needs only ``retrieve_context``; ``GroundTruthStore`` has it.
+        """
         return _build_contradiction_halt(self, store)
 
     def build_correctness_feedback(self) -> RemanentiaCorrectnessClient | None:

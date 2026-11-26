@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from .calibration.recall_correctness_client import RemanentiaCorrectnessClient
     from .config import DirectorConfig
     from .retrieval.knowledge import GroundTruthStore
-    from .runtime.contradiction_halt import ContradictionHalt
+    from .runtime.contradiction_halt import ContradictionHalt, GroundingStore
     from .scoring.scorer import CoherenceScorer
 
 logger = logging.getLogger("DirectorAI.Config")
@@ -504,7 +504,7 @@ def build_scorer(
 
 def build_contradiction_halt(
     cfg: DirectorConfig,
-    store: GroundTruthStore | None = None,
+    store: GroundingStore | None = None,
 ) -> ContradictionHalt | None:
     """Build the opt-in contradiction-driven streaming halt, or ``None``.
 

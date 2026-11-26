@@ -26,10 +26,15 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Protocol
 
-from ..scoring.contradiction import ContradictionScorer
-
-__all__ = ["ContradictionHaltDecision", "ContradictionHalt"]
+__all__ = [
+    "ClaimContradictionScorer",
+    "ClaimHalt",
+    "ContradictionHalt",
+    "ContradictionHaltDecision",
+    "GroundingStore",
+]
 
 # A retriever maps a claim to its grounding: a list of facts, a single
 # semicolon-joined context string (the GroundTruthStore format), or None.
@@ -54,6 +59,35 @@ def _as_facts(grounding: str | Sequence[str] | None) -> list[str]:
     return [str(f).strip() for f in grounding if str(f).strip()]
 
 
+class ClaimContradictionScorer(Protocol):
+    """The part of a contradiction scorer the halt uses.
+
+    ``ContradictionScorer`` satisfies it.
+    """
+
+    @property
+    def threshold(self) -> float:
+        """Return the ``P(contradiction)`` at or above which to halt."""
+        ...
+
+    def contradiction_batch(self, pairs: Sequence[tuple[str, str]]) -> list[float]:
+        """Return ``P(contradiction)`` for each (premise, hypothesis) pair."""
+        ...
+
+
+class GroundingStore(Protocol):
+    """A store the halt can retrieve a claim's grounding from.
+
+    ``GroundTruthStore`` satisfies it.
+    """
+
+    def retrieve_context(
+        self, query: str, top_k: int = ..., tenant_id: str = ...
+    ) -> str | Sequence[str] | None:
+        """Return the grounding for *query* visible to *tenant_id*."""
+        ...
+
+
 class ContradictionHalt:
     """Decide whether a completed claim should halt the stream.
 
@@ -74,7 +108,7 @@ class ContradictionHalt:
 
     def __init__(
         self,
-        scorer: ContradictionScorer,
+        scorer: ClaimContradictionScorer,
         retrieve: Retriever,
         *,
         threshold: float | None = None,
@@ -124,3 +158,16 @@ class ContradictionHalt:
     def threshold(self) -> float:
         """Return the contradiction-divergence halt threshold."""
         return self._threshold
+
+
+class ClaimHalt(Protocol):
+    """What a streaming agent needs from a claim halt.
+
+    ``ContradictionHalt`` satisfies it.
+    """
+
+    def should_halt(
+        self, claim: str, *, tenant_id: str = ...
+    ) -> ContradictionHaltDecision:
+        """Decide whether *claim* should halt the stream."""
+        ...

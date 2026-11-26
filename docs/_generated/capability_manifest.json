@@ -6,7 +6,7 @@
     "optional_extras": 62,
     "public_api_exports": 227,
     "public_documentation_pages": 209,
-    "python_model_classes": 1214,
+    "python_model_classes": 1220,
     "python_model_source_modules": 623,
     "rust_pyo3_model_wrappers": 83,
     "test_files": 914
@@ -892,12 +892,20 @@
         "path": "src/director_ai/core/verification/citation_tracer.py"
       },
       {
+        "name": "ClaimContradictionScorer",
+        "path": "src/director_ai/core/runtime/contradiction_halt.py"
+      },
+      {
         "name": "ClaimCoverageMixin",
         "path": "src/director_ai/core/scoring/_nli_claims.py"
       },
       {
         "name": "ClaimGrounding",
         "path": "src/director_ai/core/citation_grounding/judge.py"
+      },
+      {
+        "name": "ClaimHalt",
+        "path": "src/director_ai/core/runtime/contradiction_halt.py"
       },
       {
         "name": "ClaimRecord",
@@ -1896,6 +1904,10 @@
         "path": "src/director_ai/core/provenance/facts.py"
       },
       {
+        "name": "FactsView",
+        "path": "src/director_ai/core/retrieval/conflict_guard.py"
+      },
+      {
         "name": "FactualDivergenceMixin",
         "path": "src/director_ai/core/scoring/_divergence_factual.py"
       },
@@ -2206,6 +2218,10 @@
       {
         "name": "GroundingReport",
         "path": "src/director_ai/core/citation_grounding/judge.py"
+      },
+      {
+        "name": "GroundingStore",
+        "path": "src/director_ai/core/runtime/contradiction_halt.py"
       },
       {
         "name": "GroundingVerdict",
@@ -2649,6 +2665,10 @@
       },
       {
         "name": "KnowledgeFact",
+        "path": "src/director_ai/core/retrieval/conflict_guard.py"
+      },
+      {
+        "name": "KnowledgeFactSink",
         "path": "src/director_ai/core/retrieval/conflict_guard.py"
       },
       {
@@ -5118,6 +5138,10 @@
       {
         "name": "VersionLedgerMixin",
         "path": "src/director_ai/core/retrieval/vector_store/_versioning.py"
+      },
+      {
+        "name": "VersionedStore",
+        "path": "src/director_ai/core/retrieval/conflict_guard.py"
       },
       {
         "name": "VertexTrainingBackend",

@@ -185,6 +185,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The knowledge guard and the contradiction halt now type their
+  collaborators by what they use, not by one concrete class.
+  - **The knowledge guard.** `ConflictAwareKnowledgeGuard` takes any
+    `KnowledgeFactSink`, a store with the `add_fact` and `add` writers.
+    It reads existing facts through the runtime-checkable `FactsView` and
+    `VersionedStore` Protocols instead of `getattr`, `hasattr` and
+    `cast(Any, ...)`.
+  - **The contradiction halt.** `ContradictionHalt` takes any
+    `ClaimContradictionScorer`. `DirectorConfig.build_contradiction_halt`
+    takes any `GroundingStore`, which only needs `retrieve_context`.
+    `CoherenceAgent.contradiction_halt` is any `ClaimHalt`.
+  - **The scorer.** `ContradictionScorer.contradiction` accepts `None` on
+    either side, as it always did at run time, and scores a missing or
+    blank side 0.0.
+  - `GroundTruthStore` and the real scorer and halt satisfy these
+    Protocols. Behaviour is unchanged.
 - The Guardrails AI adapter is type-checked against the slice of Guardrails
   AI's validator API it uses, and supports `guardrails-ai>=0.11,<0.12`.
   A new CI job installs a hash-pinned Guardrails AI 0.11.0 lock on Python

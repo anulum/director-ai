@@ -15,19 +15,63 @@ import inspect
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import Any, Protocol, runtime_checkable
 
 from director_ai.core.retrieval.knowledge import (
-    GroundTruthStore,
     _require_non_empty_string,
 )
 
 __all__ = [
     "ConflictAwareKnowledgeGuard",
+    "FactsView",
     "KnowledgeConflict",
     "KnowledgeConflictCheck",
     "KnowledgeFact",
+    "KnowledgeFactSink",
+    "VersionedStore",
 ]
+
+
+class KnowledgeFactSink(Protocol):
+    """The writers a store must offer to receive the guard's admitted facts.
+
+    ``GroundTruthStore`` satisfies it. A store whose ``add_fact`` also takes
+    ``metadata`` receives the fact's tenant-safe metadata through it; any other
+    store receives it through ``add``.
+    """
+
+    def add_fact(self, key: str, value: str, *, tenant_id: str = ...) -> object:
+        """Store *value* under *key* for *tenant_id*."""
+        ...
+
+    def add(
+        self, key: str, value: str, *, metadata: dict[str, object], tenant_id: str = ...
+    ) -> object:
+        """Store *value* under *key* with *metadata* for *tenant_id*."""
+        ...
+
+
+@runtime_checkable
+class FactsView(Protocol):
+    """A store that exposes its facts as a mapping from stored key to value."""
+
+    facts: Mapping[str, str]
+
+
+@runtime_checkable
+class VersionedStore(Protocol):
+    """A store that keeps a version record for every fact."""
+
+    def version_manifest(self, tenant_id: str = ...) -> Mapping[str, Mapping[str, str]]:
+        """Return the version records visible to *tenant_id*."""
+        ...
+
+    def fact_version_record(
+        self, key: str, tenant_id: str = ...
+    ) -> Mapping[str, str] | None:
+        """Return the version record of *key*, or ``None``."""
+        ...
+
 
 _BLOCK_DECISIONS = frozenset({"block"})
 _SAFE_ATTRIBUTE_BLOCKLIST = (
@@ -138,7 +182,7 @@ class ConflictAwareKnowledgeGuard:
 
     def __init__(
         self,
-        store: GroundTruthStore,
+        store: KnowledgeFactSink,
         *,
         score_fn: Callable[[str, str], float] | None = None,
         warn_threshold: float = 0.65,
@@ -187,7 +231,9 @@ class ConflictAwareKnowledgeGuard:
 
     def _add_to_store(self, fact: KnowledgeFact, metadata: dict[str, Any]) -> None:
         """Add a permitted fact while preserving store API compatibility."""
-        add_fact: Any = self.store.add_fact
+        # Whether add_fact takes metadata is read from its signature at run
+        # time, so the call goes through an untyped Callable rather than Any.
+        add_fact: Callable[..., object] = self.store.add_fact
         add_fact_params = inspect.signature(add_fact).parameters
         if metadata and "metadata" in add_fact_params:
             add_fact(
@@ -306,20 +352,26 @@ class ConflictAwareKnowledgeGuard:
     def _existing_fact_value(self, fact: KnowledgeFact) -> str | None:
         """Return an existing same-key fact value from simple stores."""
         key = f"{fact.tenant_id}:{fact.key}" if fact.tenant_id else fact.key
-        value = getattr(self.store, "facts", {}).get(key)
+        value = self._facts().get(key)
         return str(value) if value is not None else None
+
+    def _facts(self) -> Mapping[str, str]:
+        """Return the store's facts mapping, or an empty one if it has none."""
+        if isinstance(self.store, FactsView):
+            return self.store.facts
+        return {}
 
     def _iter_existing_facts(self, tenant_id: str) -> list[tuple[str, str, set[str]]]:
         """Return tenant facts from either versioned or plain stores."""
-        if hasattr(self.store, "version_manifest"):
-            return self._iter_version_manifest(tenant_id)
+        if isinstance(self.store, VersionedStore):
+            return self._iter_version_manifest(self.store, tenant_id)
         return self._iter_plain_facts(tenant_id)
 
     def _iter_plain_facts(self, tenant_id: str) -> list[tuple[str, str, set[str]]]:
         """Return tenant facts from an in-memory facts mapping."""
         rows = []
         prefix = f"{tenant_id}:" if tenant_id else ""
-        for stored_key, value in getattr(self.store, "facts", {}).items():
+        for stored_key, value in self._facts().items():
             key = str(stored_key)
             if tenant_id:
                 if not key.startswith(prefix):
@@ -328,24 +380,24 @@ class ConflictAwareKnowledgeGuard:
             rows.append((key, str(value), {key}))
         return rows
 
-    def _iter_version_manifest(self, tenant_id: str) -> list[tuple[str, str, set[str]]]:
+    def _iter_version_manifest(
+        self, store: VersionedStore, tenant_id: str
+    ) -> list[tuple[str, str, set[str]]]:
         """Return tenant facts from a version-manifest capable store."""
-        store = cast(Any, self.store)
         manifest = store.version_manifest(tenant_id)
         rows = []
         for record in manifest.values():
             key = str(record.get("key", ""))
-            value = self._value_for_record(key, tenant_id)
+            value = self._value_for_record(store, key, tenant_id)
             rows.append((key, value, _record_refs(key, record)))
         return rows
 
-    def _value_for_record(self, key: str, tenant_id: str) -> str:
+    def _value_for_record(self, store: VersionedStore, key: str, tenant_id: str) -> str:
         """Return fact text or content hash for a versioned record."""
         fact_key = f"{tenant_id}:{key}" if tenant_id else key
-        value = getattr(self.store, "facts", {}).get(fact_key)
+        value = self._facts().get(fact_key)
         if value is not None:
             return str(value)
-        store = cast(Any, self.store)
         record = store.fact_version_record(key, tenant_id)
         if record is None:
             return ""

@@ -162,8 +162,12 @@ class ContradictionScorer:
                 return int(idx)
         return None
 
-    def contradiction(self, premise: str, hypothesis: str) -> float:
-        """Return ``P(contradiction)`` in ``[0, 1]`` for premise→hypothesis."""
+    def contradiction(self, premise: str | None, hypothesis: str | None) -> float:
+        """Return ``P(contradiction)`` in ``[0, 1]`` for premise→hypothesis.
+
+        A missing or blank side, ``None`` included, scores 0.0 without a model
+        call: there is nothing to contradict.
+        """
         if (
             not premise
             or not premise.strip()
