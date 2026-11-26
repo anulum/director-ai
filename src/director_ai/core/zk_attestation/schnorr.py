@@ -50,6 +50,7 @@ import hashlib
 import secrets
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import Protocol, runtime_checkable
 
 from .statements import AttestationStatement, HistorySample
 
@@ -253,6 +254,38 @@ class AggregateAttestation:
     statement_kind: str
 
 
+@runtime_checkable
+class _RandomSource(Protocol):
+    """A source of uniform integers below a bound, as :mod:`secrets` is."""
+
+    def randbelow(self, n: int, /) -> int:
+        """Return a uniform integer in ``[0, n)``."""
+        ...
+
+
+def _random_source(rng: object) -> _RandomSource:
+    """Return ``rng`` as a random source, refusing one without ``randbelow``.
+
+    Parameters
+    ----------
+    rng : object
+        The injected source.
+
+    Returns
+    -------
+    _RandomSource
+        The same object.
+
+    Raises
+    ------
+    ValueError
+        If ``rng`` has no callable ``randbelow`` attribute.
+    """
+    if not isinstance(rng, _RandomSource) or not callable(rng.randbelow):
+        raise ValueError("rng must expose a callable `randbelow(n)`")
+    return rng
+
+
 @dataclass
 class SchnorrAttestationBackend:
     """Zero-knowledge backend hiding per-sample values behind Pedersen commitments.
@@ -263,17 +296,57 @@ class SchnorrAttestationBackend:
         The Pedersen group; defaults to the verified 2048-bit safe-prime group.
     rng:
         Object exposing ``randbelow(n)``; defaults to :mod:`secrets`. Tests inject
-        a deterministic source.
+        a deterministic source. Construction refuses an object without a
+        callable ``randbelow``. Each draw must be an int in ``[0, n)``: a blind
+        outside the group's range would weaken the commitment that hides a
+        value, so any other draw is refused instead of being coerced.
+
+    Raises
+    ------
+    ValueError
+        If ``rng`` is given without a callable ``randbelow``.
     """
 
     parameters: PedersenParameters = field(default_factory=default_parameters)
     rng: object = field(default=None)
     kind: str = field(default="schnorr-pedersen", init=False)
 
-    def _randbelow(self, n: int) -> int:
+    def __post_init__(self) -> None:
+        """Refuse an injected ``rng`` that has no callable ``randbelow``."""
         if self.rng is not None:
-            return int(self.rng.randbelow(n))  # type: ignore[attr-defined]
-        return secrets.randbelow(n)
+            _random_source(self.rng)
+
+    def _randbelow(self, n: int) -> int:
+        """Return one draw in ``[0, n)`` from the source.
+
+        Parameters
+        ----------
+        n : int
+            The exclusive upper bound.
+
+        Returns
+        -------
+        int
+            The draw.
+
+        Raises
+        ------
+        ValueError
+            If the injected source has no callable ``randbelow`` (it can be
+            replaced after construction) or draws outside ``[0, n)``.
+        TypeError
+            If the draw is not an int; a bool is refused too.
+        """
+        if self.rng is None:
+            return secrets.randbelow(n)
+        drawn: object = _random_source(self.rng).randbelow(n)
+        if isinstance(drawn, bool) or not isinstance(drawn, int):
+            raise TypeError(
+                f"rng.randbelow({n}) must return an int, got {type(drawn).__name__}"
+            )
+        if not 0 <= drawn < n:
+            raise ValueError(f"rng.randbelow({n}) returned {drawn}, outside [0, {n})")
+        return drawn
 
     def prove(
         self,

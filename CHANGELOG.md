@@ -227,6 +227,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Schnorr attestation backend checks the random source it is given.
+  An injected `rng` without a callable `randbelow` is refused with
+  `ValueError` when the backend is built, not at the first proof, and
+  again at a draw if it was replaced since. A draw that is not an int,
+  or is a bool, is refused with `TypeError` instead of being coerced with
+  `int()`, and a draw outside `[0, n)` is refused with `ValueError`
+  instead of becoming a commitment blind outside the group's range.
 - Agent profiles check the type of every field. `AgentProfile.from_dict`
   and `AgentProfile.for_role` passed values to the profile unchecked, so
   decoded data could set `allowed_tools` to a string, whose membership

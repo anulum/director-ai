@@ -207,6 +207,12 @@ generators) at construction, so a corrupted constant fails fast. Measured with
 verify are single modular-exponentiation-bound operations over the 2048-bit
 group (see `benchmarks/results/zk_schnorr.json`).
 
+Blinds are drawn from `secrets` unless an `rng` is injected, as tests do for
+reproducible proofs. An injected `rng` must expose a callable `randbelow(n)`
+that returns an int in `[0, n)`. The backend refuses any other source when it
+is built, and refuses any other draw instead of coercing it, because a blind
+outside the group's range would weaken the commitment.
+
 ## `BulletproofRangeBackend` (zero-knowledge of the aggregate too)
 
 The Schnorr backend hides the individual values but still reveals the aggregate.
