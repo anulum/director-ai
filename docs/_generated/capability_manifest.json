@@ -9,7 +9,7 @@
     "python_model_classes": 1214,
     "python_model_source_modules": 622,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 908
+    "test_files": 909
   },
   "documentation": {
     "public_pages": [
@@ -6578,6 +6578,7 @@
       "tests/test_guard_verification.py",
       "tests/test_guardrails_ai_integration.py",
       "tests/test_guardrails_ai_real_surface.py",
+      "tests/test_guardrails_validator_slice.py",
       "tests/test_hallubench_eval.py",
       "tests/test_hallucination_economics.py",
       "tests/test_hallucination_forecaster.py",

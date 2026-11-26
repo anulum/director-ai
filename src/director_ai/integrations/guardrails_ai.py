@@ -14,91 +14,165 @@ instance is built.
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from director_ai.core import CoherenceScorer, GroundTruthStore
 
 DEFAULT_VALIDATOR_NAME = "director-ai-coherence"
+
+if TYPE_CHECKING:
+
+    class _ValidatorBase:
+        """The slice of Guardrails AI's ``Validator`` that this adapter uses.
+
+        Supported range: ``guardrails-ai>=0.11,<0.12``. Type checking reads
+        this declaration, so the validator's overrides are checked against it.
+        At run time the registered class derives from the real ``Validator``
+        instead. The contract lane ``tools/guardrails_contract_tests`` compares
+        the slice table with the installed package, and
+        ``tests/test_guardrails_validator_slice.py`` compares this declaration
+        with the same table.
+        """
+
+        def __init__(self, on_fail: object = None, **kwargs: object) -> None:
+            """Take the failure action and the validator's own arguments."""
+
+        def _validate(self, value: object, metadata: dict[str, object]) -> object:
+            """Return a pass or fail result for ``value``."""
+            raise NotImplementedError
+
+else:
+    _ValidatorBase = object
+
+
+class _DirectorAICoherence(_ValidatorBase):
+    """Guardrails AI validator backed by Director-AI coherence scoring.
+
+    The registered class built by :func:`build_guardrails_validator_class`
+    derives from this class and from the real Guardrails AI ``Validator``, and
+    sets :attr:`_api` to the Guardrails AI names it was built with.
+    """
+
+    _api: ClassVar[_GuardrailsValidatorAPI]
+
+    def __init__(
+        self,
+        *,
+        facts: dict[str, str] | None = None,
+        store: GroundTruthStore | None = None,
+        threshold: float = 0.5,
+        use_nli: bool | None = None,
+        on_fail: object = None,
+    ) -> None:
+        """Build the scorer over ``facts`` or ``store``; pass the rest on."""
+        super().__init__(
+            on_fail=on_fail,
+            threshold=threshold,
+            use_nli=use_nli,
+        )
+        self._store = _build_store(facts=facts, store=store)
+        self._scorer = CoherenceScorer(
+            threshold=threshold,
+            ground_truth_store=self._store,
+            use_nli=use_nli,
+        )
+
+    def _validate(self, value: object, metadata: dict[str, object]) -> object:
+        """Score ``value`` against the store and return a pass or fail result."""
+        response = _coerce_text(value)
+        prompt = _prompt_from_metadata(metadata) or response
+        tenant_id = _tenant_from_metadata(metadata)
+        approved, score = self._scorer.review(
+            prompt,
+            response,
+            tenant_id=tenant_id,
+        )
+        result_metadata = {
+            "director_ai": {
+                "approved": approved,
+                "score": score.score,
+                "h_logical": score.h_logical,
+                "h_factual": score.h_factual,
+                "tenant_id": tenant_id,
+            }
+        }
+        if approved:
+            return _result(
+                self._api.pass_result,
+                metadata=result_metadata,
+                value_override=value,
+            )
+        return _result(
+            self._api.fail_result,
+            error_message=(
+                f"Director-AI coherence validation failed (score={score.score:.3f})."
+            ),
+            metadata=result_metadata,
+        )
+
+    @property
+    def scorer(self) -> CoherenceScorer:
+        """Return the coherence scorer this validator uses."""
+        return self._scorer
 
 
 def build_guardrails_validator_class(
     *,
     name: str = DEFAULT_VALIDATOR_NAME,
     data_type: str = "string",
-) -> type:
+) -> type[_DirectorAICoherence]:
     """Return and register a Guardrails AI validator class.
 
     The returned class follows Guardrails AI's custom-validator contract:
     subclass ``Validator``, implement ``_validate(value, metadata)``, and return
-    ``PassResult`` or ``FailResult``.
+    ``PassResult`` or ``FailResult``. Each call imports Guardrails AI and
+    builds and registers a new class.
+
+    Raises
+    ------
+    ImportError
+        If Guardrails AI is not installed.
+    TypeError
+        If the registered class does not derive from both
+        ``_DirectorAICoherence`` and Guardrails AI's ``Validator``.
     """
     guardrails = _load_guardrails_validator_api()
+    if TYPE_CHECKING:
+        composed: object = None
+    else:
 
-    validator_base = guardrails.validator
+        @guardrails.register_validator(name=name, data_type=data_type)
+        class DirectorAICoherenceValidator(_DirectorAICoherence, guardrails.validator):
+            """Guardrails AI validator backed by Director-AI coherence scoring."""
 
-    @guardrails.register_validator(name=name, data_type=data_type)
-    class DirectorAICoherenceValidator(validator_base):  # type: ignore[misc, valid-type]
-        """Guardrails AI validator backed by Director-AI coherence scoring."""
+        composed = DirectorAICoherenceValidator
+    validator_class = _checked_validator_class(composed, guardrails.validator)
+    validator_class._api = guardrails
+    return validator_class
 
-        def __init__(
-            self,
-            *,
-            facts: dict[str, str] | None = None,
-            store: GroundTruthStore | None = None,
-            threshold: float = 0.5,
-            use_nli: bool | None = None,
-            on_fail: Any = None,
-        ) -> None:
-            super().__init__(
-                on_fail=on_fail,
-                threshold=threshold,
-                use_nli=use_nli,
-            )
-            self._store = _build_store(facts=facts, store=store)
-            self._scorer = CoherenceScorer(
-                threshold=threshold,
-                ground_truth_store=self._store,
-                use_nli=use_nli,
-            )
 
-        def _validate(self, value: Any, metadata: dict[str, Any]) -> Any:
-            response = _coerce_text(value)
-            prompt = _prompt_from_metadata(metadata) or response
-            tenant_id = _tenant_from_metadata(metadata)
-            approved, score = self._scorer.review(
-                prompt,
-                response,
-                tenant_id=tenant_id,
-            )
-            result_metadata = {
-                "director_ai": {
-                    "approved": approved,
-                    "score": score.score,
-                    "h_logical": score.h_logical,
-                    "h_factual": score.h_factual,
-                    "tenant_id": tenant_id,
-                }
-            }
-            if approved:
-                return _result(
-                    guardrails.pass_result,
-                    metadata=result_metadata,
-                    value_override=value,
-                )
-            return _result(
-                guardrails.fail_result,
-                error_message=(
-                    "Director-AI coherence validation failed "
-                    f"(score={score.score:.3f})."
-                ),
-                metadata=result_metadata,
-            )
+def _checked_validator_class(
+    composed: object, validator: type
+) -> type[_DirectorAICoherence]:
+    """Return ``composed`` once it is a class of both required bases.
 
-        @property
-        def scorer(self) -> CoherenceScorer:
-            return self._scorer
-
-    return DirectorAICoherenceValidator
+    Raises
+    ------
+    TypeError
+        If ``composed`` is not a class deriving from ``_DirectorAICoherence``
+        and from Guardrails AI's ``validator``.
+    """
+    if not (
+        isinstance(composed, type)
+        and issubclass(composed, _DirectorAICoherence)
+        and issubclass(composed, validator)
+    ):
+        raise TypeError(
+            "The registered Guardrails AI validator must derive from "
+            "_DirectorAICoherence and Guardrails AI's Validator"
+        )
+    return composed
 
 
 def build_guardrails_validator(
@@ -131,7 +205,7 @@ def attach_guardrails_validator(guard: Any, **kwargs: Any) -> Any:
     return use(validator)
 
 
-def _load_guardrails_validator_api() -> Any:
+def _load_guardrails_validator_api() -> _GuardrailsValidatorAPI:
     try:
         from guardrails.validators import (
             FailResult,
@@ -160,7 +234,7 @@ class _GuardrailsValidatorAPI:
         fail_result: type,
         pass_result: type,
         validator: type,
-        register_validator: Any,
+        register_validator: Callable[..., object],
     ) -> None:
         self.fail_result = fail_result
         self.pass_result = pass_result

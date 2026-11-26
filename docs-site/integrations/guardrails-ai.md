@@ -11,6 +11,12 @@ The `guardrails` extra is a stable documentation anchor. The adapter imports
 Guardrails AI only when used, so install `guardrails-ai` from a package index
 that provides a compatible build for your Python runtime.
 
+The adapter supports `guardrails-ai>=0.11,<0.12`. It subclasses Guardrails AI's
+`Validator` and uses `register_validator`, `PassResult` and `FailResult`.
+CI checks those members against the installed package on Python 3.11 and 3.13:
+the contract job installs the hash-pinned `requirements/ci-guardrails.txt`
+(Guardrails AI 0.11.0) and runs `tools/guardrails_contract_tests`.
+
 ```python
 from guardrails import Guard
 from director_ai.integrations.guardrails_ai import attach_guardrails_validator

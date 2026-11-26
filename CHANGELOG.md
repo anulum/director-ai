@@ -185,6 +185,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Guardrails AI adapter is type-checked against the slice of Guardrails
+  AI's validator API it uses, and supports `guardrails-ai>=0.11,<0.12`.
+  A new CI job installs a hash-pinned Guardrails AI 0.11.0 lock on Python
+  3.11 and 3.13, checks the real `Validator`, `register_validator`,
+  `PassResult` and `FailResult` signatures against that slice, and runs the
+  adapter end to end. Its registered class now derives from the adapter's
+  body first and the real `Validator` second, which is checked when the
+  class is built.
 - The `python-types` quality profile now binds its engine, as the notebook
   profile does. Its identity includes the verified python-build-standalone
   3.11.17 build and the digests of the typing adapter's modules. The check

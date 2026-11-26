@@ -7,7 +7,7 @@
 # Director-AI — continuous integration
 schema_version = 1
 coordinator_sha256 = "73fbb00ceacc89e3e78ef37e777198adbbebcd180f74eb86194c8ee4d164f4f5"
-job_order = ["lint", "director-lite", "paid-tiers", "typecheck", "test-timing-baseline", "test-partitions", "go-quality-parser", "test", "test-timings", "floor", "test-extras", "security", "sbom", "fuzz", "sast", "benchmark", "docker-smoke", "rust", "lean", "native-quality", "reuse", "discord-notify", "static-results", "security-results"]
+job_order = ["lint", "director-lite", "paid-tiers", "typecheck", "test-timing-baseline", "test-partitions", "go-quality-parser", "test", "test-timings", "floor", "test-extras", "guardrails-contract", "security", "sbom", "fuzz", "sast", "benchmark", "docker-smoke", "rust", "lean", "native-quality", "reuse", "discord-notify", "static-results", "security-results"]
 required_checks = ["Test (Python 3.11)", "Lint & Format"]
 
 [limits]
@@ -39,6 +39,7 @@ dialogue = "dcade191fe15536a0e833d642f3566fe1352b0cf8df3b984d62ad5f312725ced"
 "test-timings" = ["test"]
 "floor" = []
 "test-extras" = []
+"guardrails-contract" = []
 "security" = []
 "sbom" = []
 "fuzz" = []
@@ -49,7 +50,7 @@ dialogue = "dcade191fe15536a0e833d642f3566fe1352b0cf8df3b984d62ad5f312725ced"
 "lean" = []
 "native-quality" = []
 "reuse" = []
-"discord-notify" = ["lint", "typecheck", "test", "test-extras", "security", "fuzz", "sast", "benchmark", "rust", "lean", "native-quality"]
+"discord-notify" = ["lint", "typecheck", "test", "test-extras", "guardrails-contract", "security", "fuzz", "sast", "benchmark", "rust", "lean", "native-quality"]
 "static-results" = ["lint", "typecheck", "reuse"]
 "security-results" = ["security", "sast"]
 
@@ -65,6 +66,7 @@ dialogue = "dcade191fe15536a0e833d642f3566fe1352b0cf8df3b984d62ad5f312725ced"
 "test" = "09b42c62920985b9e2bd57cee6db0db49b18ec71847d0ba3dde3eb774b948016"
 "floor" = "a4a6df7e2cd87974102eb7604f23e8746c9639b298d60e8e816bc32af0830f61"
 "test-extras" = "d21e93c5f8acf42febf8b6b2459f31f168103807bed283a02789adba7bade062"
+"guardrails-contract" = "0e5c3a5af8e3eef33f89a732727946e8536ab82043868626cafb64f6cc7f4b61"
 "security" = "8083e61687e1a2fb1eb5b108f7a7f169e289220e0f40d8f1a1ae652d7d8cba65"
 "sbom" = "cf3a2a41baafc959b12c56b668d44219530eca546fa8605e94b8261ad3c0ebfb"
 "fuzz" = "62bff350344e0db4c421124e246e44be6c8ea1f878edffc61422384546469d09"
@@ -127,7 +129,7 @@ condition = ""
 [[categories]]
 id = "extras"
 workflow = ".github/workflows/ci-extras.yml"
-jobs = ["test-extras"]
+jobs = ["test-extras", "guardrails-contract"]
 caller_needs = []
 secrets = []
 skip_events = []
