@@ -15,7 +15,8 @@ above alpha, a missed falsification, and the abstention-crutch coverage floor).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from typing import get_args
 
 import pytest
 
@@ -28,14 +29,35 @@ from director_ai.core.calibration.grader_validation import (
     validate_grader,
 )
 
+_RENDERABLE: tuple[GraderStatus, ...] = (
+    "validated",
+    "bounded",
+    "refuted",
+    "falsified",
+    "unknown",
+)
+"""Every status the controllable grader can render."""
+
 
 def _grader(inputs: Mapping[str, object]) -> GraderStatus:
     """Render whatever the case put in ``predict`` (a controllable grader)."""
-    return inputs["predict"]  # type: ignore[return-value]
+    predicted = inputs["predict"]
+    for status in _RENDERABLE:
+        if predicted == status:
+            return status
+    raise TypeError(f"predict must be a GraderStatus, got {predicted!r}")
 
 
 def _case(case_id: str, predict: GraderStatus, truth: GraderStatus) -> GraderCase:
     return GraderCase(case_id=case_id, inputs={"predict": predict}, ground_truth=truth)
+
+
+def test_the_controllable_grader_renders_exactly_the_statuses() -> None:
+    """The test grader renders every ``GraderStatus`` and refuses anything else."""
+    assert set(_RENDERABLE) == set(get_args(GraderStatus))
+    assert [_grader({"predict": status}) for status in _RENDERABLE] == list(_RENDERABLE)
+    with pytest.raises(TypeError, match="predict must be a GraderStatus"):
+        _grader({"predict": "maybe"})
 
 
 # --- overclaim semantics ----------------------------------------------------
@@ -150,8 +172,9 @@ def test_report_to_dict_shape() -> None:
 def test_status_lookup_unknown_key_raises() -> None:
     """Looking up a status that does not exist raises KeyError."""
     report = validate_grader(_grader, [_case("a", "validated", "validated")])
+    lookup: Callable[..., object] = report.status
     with pytest.raises(KeyError):
-        report.status("not-a-status")  # type: ignore[arg-type]
+        lookup("not-a-status")
 
 
 # --- admissibility (release-blocker) rules ----------------------------------

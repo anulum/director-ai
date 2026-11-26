@@ -17,6 +17,8 @@ is never inferred (RecallOutcome carries no was_used field).
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
 from director_ai.core.calibration.recall_correctness import (
@@ -160,11 +162,16 @@ def test_recall_outcome_rejects_blank_query(bad_query: str) -> None:
         recall_outcome(bad_query, True)
 
 
-def test_recall_outcome_is_frozen() -> None:
-    """The outcome is immutable once derived."""
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("query", "other"), ("was_correct", False), ("by", "someone-else")],
+)
+def test_recall_outcome_is_frozen(field: str, value: object) -> None:
+    """The outcome is immutable once derived: no field can be reassigned."""
     outcome = recall_outcome("q", True)
-    with pytest.raises(AttributeError):
-        outcome.was_correct = False  # type: ignore[misc]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        setattr(outcome, field, value)
+    assert outcome == recall_outcome("q", True)
 
 
 def test_public_surface_reexports_derivation() -> None:

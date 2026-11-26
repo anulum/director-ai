@@ -48,6 +48,7 @@ _SCHEMA_A_KEYS = {
 
 
 def test_build_manifest_verbs_and_panel() -> None:
+    """The manifest offers the eight verbs and the studio panel over module federation."""
     manifest = build_manifest()
     verbs = {v.verb for v in manifest.verbs}
     assert verbs == {
@@ -73,6 +74,7 @@ def test_honest_safety_tiers() -> None:
 
 
 def test_to_dict_schema_a_surface() -> None:
+    """The rendered manifest has exactly the schema-A keys and their contract values."""
     payload = build_manifest().to_dict()
     ui_module = cast("dict[str, object]", payload["ui_module"])
     assert set(payload) == _SCHEMA_A_KEYS
@@ -136,6 +138,7 @@ def test_architecture_map_extension_is_grounded_in_director_ai_contracts() -> No
 
 
 def test_evidence_types_sorted_and_deduplicated() -> None:
+    """Evidence types are sorted, unique, and exactly those the verbs produce."""
     manifest = build_manifest()
     et = manifest.evidence_types
     assert list(et) == sorted(et)
@@ -146,6 +149,7 @@ def test_evidence_types_sorted_and_deduplicated() -> None:
 
 
 def test_content_digest_is_deterministic_and_prefixed() -> None:
+    """Two builds give the same ``sha256:``-prefixed content digest."""
     manifest = build_manifest()
     digest = manifest.content_digest()
     assert digest == build_manifest().content_digest()
@@ -170,6 +174,7 @@ def test_content_digest_moves_when_contract_changes() -> None:
 
 
 def test_verb_to_dict_with_and_without_fidelity() -> None:
+    """A verb renders its fidelity only when it states one."""
     with_fid = Verb(
         verb="score",
         safety_tier="production",
@@ -195,6 +200,7 @@ def test_verb_to_dict_with_and_without_fidelity() -> None:
 
 
 def test_ui_module_render() -> None:
+    """The UI module renders its remote entry, exposed panel and federation."""
     payload = build_manifest().ui_module.to_dict()
     assert payload == {
         "remote_entry": "/studio/remoteEntry.js",
@@ -221,13 +227,19 @@ def test_studio_version_fallback_when_not_installed(
     assert manifest_mod._studio_version() == "0+unknown"
 
 
-def test_manifest_is_frozen() -> None:
+@pytest.mark.parametrize(
+    "field", [field.name for field in dataclasses.fields(StudioManifest)]
+)
+def test_manifest_is_frozen(field: str) -> None:
+    """No field of the built manifest can be reassigned."""
     manifest = build_manifest()
     with pytest.raises(dataclasses.FrozenInstanceError):
-        manifest.studio_version = "x"  # type: ignore[misc]
+        setattr(manifest, field, "x")
+    assert manifest.to_dict() == build_manifest().to_dict()
 
 
 def test_public_surface_reexports() -> None:
+    """The package surface re-exports the manifest types of the manifest module."""
     from director_ai.federation import UiModule
 
     assert isinstance(build_manifest(), StudioManifest)

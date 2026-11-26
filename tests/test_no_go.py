@@ -5,8 +5,16 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — no-go policy tests
+"""The no-go policy's thresholds, reviewed forecast threshold and forecasting.
+
+Covers the provenance a reviewed irreversibility threshold needs, its telemetry
+attributes, the policy's configuration refusals, when the irreversibility
+forecaster is consulted and with which actions, and threshold blocking.
+"""
 
 from __future__ import annotations
+
+from collections.abc import Callable, Sequence
 
 import pytest
 
@@ -50,16 +58,20 @@ def _decision(
 
 
 class RecordingForecaster:
+    """A forecaster that returns a fixed forecast and records each call."""
+
     def __init__(self, forecast: Forecast) -> None:
         self.forecast_result = forecast
         self.calls: list[tuple[tuple[str, ...], int]] = []
 
-    def forecast(self, actions, *, seed=0):
+    def forecast(self, actions: Sequence[str], *, seed: int = 0) -> Forecast:
+        """Record the actions and seed, then return the fixed forecast."""
         self.calls.append((tuple(actions), seed))
         return self.forecast_result
 
 
 def test_reviewed_irreversibility_threshold_validates_required_provenance() -> None:
+    """A reviewed threshold needs a source, a reviewer, a calibration and approval."""
     with pytest.raises(ValueError, match="source_ref is required"):
         ReviewedIrreversibilityThreshold(
             threshold=0.5,
@@ -96,6 +108,7 @@ def test_reviewed_irreversibility_threshold_validates_required_provenance() -> N
 
 
 def test_reviewed_irreversibility_threshold_formats_telemetry_attributes() -> None:
+    """The reviewed threshold renders its provenance as rounded string attributes."""
     threshold = ReviewedIrreversibilityThreshold(
         threshold=0.6123459,
         source_ref="calibration://irreversibility/2026-05-31",
@@ -114,8 +127,10 @@ def test_reviewed_irreversibility_threshold_formats_telemetry_attributes() -> No
 
 
 def test_no_go_policy_rejects_invalid_forecast_configuration() -> None:
+    """A non-int seed and empty or blank action keys are refused by name."""
+    build: Callable[..., NoGoPolicy] = NoGoPolicy
     with pytest.raises(ValueError, match="forecast_seed must be an int"):
-        NoGoPolicy(forecast_seed=1.5)  # type: ignore[arg-type]
+        build(forecast_seed=1.5)
     with pytest.raises(ValueError, match="forecast_action_keys"):
         NoGoPolicy(forecast_action_keys=())
     with pytest.raises(ValueError, match="forecast_action_keys"):
@@ -123,6 +138,7 @@ def test_no_go_policy_rejects_invalid_forecast_configuration() -> None:
 
 
 def test_no_go_policy_respects_disabled_irreversibility_forecast() -> None:
+    """A disabled forecast never calls the forecaster and attaches no forecast."""
     forecaster = RecordingForecaster(
         Forecast(
             p_irreversible=1.0,
@@ -151,6 +167,7 @@ def test_no_go_policy_respects_disabled_irreversibility_forecast() -> None:
 
 
 def test_no_go_policy_uses_first_non_empty_configured_action_key() -> None:
+    """The first configured non-empty key gives the actions, split by line."""
     forecaster = RecordingForecaster(
         Forecast(
             p_irreversible=0.1,
@@ -182,6 +199,7 @@ def test_no_go_policy_uses_first_non_empty_configured_action_key() -> None:
 
 
 def test_no_go_policy_skips_forecast_when_actions_are_absent() -> None:
+    """Without non-blank actions the forecaster is not called."""
     forecaster = RecordingForecaster(
         Forecast(
             p_irreversible=1.0,
@@ -206,6 +224,7 @@ def test_no_go_policy_skips_forecast_when_actions_are_absent() -> None:
 
 
 def test_no_go_policy_blocks_on_lower_of_default_and_envelope_thresholds() -> None:
+    """The lower of the default and envelope thresholds decides the block."""
     policy = NoGoPolicy(default_threshold=0.9, enable_irreversibility_forecast=False)
 
     verdict = policy.evaluate(
@@ -221,6 +240,7 @@ def test_no_go_policy_blocks_on_lower_of_default_and_envelope_thresholds() -> No
 
 
 def test_no_go_policy_rejects_out_of_range_threshold() -> None:
+    """A threshold outside [0, 1] is refused by name."""
     with pytest.raises(ValueError, match=r"default_threshold must be in \[0, 1\]"):
         NoGoPolicy(default_threshold=1.5)
     with pytest.raises(ValueError, match=r"irreversible_threshold must be in \[0, 1\]"):
@@ -228,5 +248,6 @@ def test_no_go_policy_rejects_out_of_range_threshold() -> None:
 
 
 def test_no_go_policy_rejects_non_finite_threshold() -> None:
+    """A NaN threshold is refused."""
     with pytest.raises(ValueError, match=r"default_threshold must be in"):
         NoGoPolicy(default_threshold=float("nan"))
