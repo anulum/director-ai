@@ -23,6 +23,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from director_ai.core.config import DirectorConfig
     from director_ai.core.multimodal_guard import (
         MultimodalCheckRequest,
@@ -42,7 +44,7 @@ if TYPE_CHECKING:
         TemporalRefresher,
     )
     from director_ai.core.temporal_consistency import TemporalConsistencyGraph
-    from director_ai.core.temporal_logic import TrajectorySafetyMonitor
+    from director_ai.core.temporal_logic import Formula, TrajectorySafetyMonitor
 
 __all__ = ["ExtendedVerificationMixin"]
 
@@ -284,7 +286,7 @@ class ExtendedVerificationMixin:
         return NeuroSymbolicComplianceEngine(policy)
 
     def trajectory_monitor(
-        self, specs: dict[str, object] | None = None
+        self, specs: Mapping[str, Formula] | None = None
     ) -> TrajectorySafetyMonitor:
         """Return a fresh LTL safety monitor for one agent trajectory.
 
@@ -295,7 +297,9 @@ class ExtendedVerificationMixin:
         :class:`~director_ai.core.temporal_logic.StepObservation` per trajectory
         step; pass ``specs`` to override or extend the default set. Each call
         returns an independent monitor, so concurrent trajectories do not share
-        state.
+        state. A specification that is not a
+        :class:`~director_ai.core.temporal_logic.Formula` raises
+        :class:`TypeError`.
         """
         from director_ai.core.temporal_logic import TrajectorySafetyMonitor
 

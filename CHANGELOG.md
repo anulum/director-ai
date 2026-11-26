@@ -227,6 +227,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Trajectory safety specifications are typed as LTL formulas and checked.
+  `TrajectorySafetyMonitor` and `trajectory_monitor()` declared their
+  `specs` as a mapping to any object, so a caller could pass a formula
+  string, which failed later inside the monitor. They now take
+  `Mapping[str, Formula]`, `default_agent_safety_specs()` returns
+  `dict[str, Formula]`, and a specification that is not a `Formula` is
+  refused with `TypeError` naming it when the monitor is built.
 - The Schnorr attestation backend checks the random source it is given.
   An injected `rng` without a callable `randbelow` is refused with
   `ValueError` when the backend is built, not at the first proof, and

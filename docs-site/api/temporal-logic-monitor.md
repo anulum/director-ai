@@ -112,6 +112,11 @@ The formula constructors — `atom`, `not_`, `and_`, `or_`, `implies`, `G`, `F`,
 `X`, `U` — are canonical and self-simplifying, which keeps the progressed formula
 bounded no matter how long the trajectory runs.
 
+`specs` is any mapping from a name to a `Formula`. A value of another type,
+such as a formula written as a string, is refused with `TypeError` naming the
+specification when the monitor is built, and `guard.trajectory_monitor(specs)`
+checks its specifications the same way.
+
 ## Notes
 
 - Monitoring is pure control logic (per-step Boolean formula progression), not a

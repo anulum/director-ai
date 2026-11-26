@@ -170,10 +170,10 @@ def not_(formula: Formula) -> Formula:
     return Not(formula)
 
 
-def _flatten(formula: Formula, cls: type) -> Iterable[Formula]:
+def _flatten(formula: Formula, cls: type[And] | type[Or]) -> Iterable[Formula]:
+    """Yield the leaves of nested ``cls`` operands, ``formula`` itself otherwise."""
     if isinstance(formula, cls):
-        operands = formula.operands  # type: ignore[attr-defined]
-        for sub in operands:
+        for sub in formula.operands:
             yield from _flatten(sub, cls)
     else:
         yield formula

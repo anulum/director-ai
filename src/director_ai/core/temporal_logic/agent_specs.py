@@ -22,10 +22,10 @@ The built-in specifications are:
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from .formula import F, G, X, and_, atom, implies, not_
+from .formula import F, Formula, G, X, and_, atom, implies, not_
 from .monitor import LTLMonitor, Verdict
 
 # ── Atomic propositions an agent step can raise ──────────────────────────────
@@ -40,7 +40,7 @@ FACT_CLAIM = "fact_claim"
 EVIDENCE_RETRIEVED = "evidence_retrieved"
 
 
-def default_agent_safety_specs() -> dict[str, object]:
+def default_agent_safety_specs() -> dict[str, Formula]:
     """Return the built-in named LTL agent-safety specifications.
 
     A fresh mapping is returned on each call so callers can extend it without
@@ -122,13 +122,34 @@ class TrajectorySafetyMonitor:
     when the trajectory ends to resolve pending eventualities.
     """
 
-    def __init__(self, specs: dict[str, object] | None = None) -> None:
+    def __init__(self, specs: Mapping[str, Formula] | None = None) -> None:
+        """Start one monitor per named specification.
+
+        Parameters
+        ----------
+        specs : Mapping[str, Formula] | None
+            Named LTL formulas; ``None`` runs
+            :func:`default_agent_safety_specs`.
+
+        Raises
+        ------
+        ValueError
+            If ``specs`` is empty.
+        TypeError
+            If a specification is not a :class:`Formula`, such as an
+            unparsed formula string.
+        """
         source = default_agent_safety_specs() if specs is None else specs
         if not source:
             raise ValueError("at least one specification is required")
+        for name, formula in source.items():
+            if not isinstance(formula, Formula):
+                raise TypeError(
+                    f"specification {name!r} must be a Formula, "
+                    f"got {type(formula).__name__}"
+                )
         self._monitors: dict[str, LTLMonitor] = {
-            name: LTLMonitor(formula, name=name)  # type: ignore[arg-type]
-            for name, formula in source.items()
+            name: LTLMonitor(formula, name=name) for name, formula in source.items()
         }
         self._violated_at: dict[str, int | None] = dict.fromkeys(source, None)
         self._steps = 0
