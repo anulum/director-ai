@@ -23,12 +23,15 @@ result is directly comparable to LettuceDetect's example-level F1 of 79.22.
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import sys
 import time
 from collections import defaultdict
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -37,23 +40,23 @@ sys.path.insert(0, ".")
 try:
     import torch
 except ModuleNotFoundError:  # pragma: no cover - cache-only diagnostics mode
-    torch = None  # type: ignore[assignment]
+    torch = None
 
 try:
     from datasets import load_dataset
 except ModuleNotFoundError:  # pragma: no cover - cache-only diagnostics mode
-    load_dataset = None  # type: ignore[assignment]
+    load_dataset = None
 
 try:
     from transformers import AutoModelForTokenClassification, AutoTokenizer
 except ModuleNotFoundError:  # pragma: no cover - cache-only diagnostics mode
-    AutoModelForTokenClassification = None  # type: ignore[assignment]
-    AutoTokenizer = None  # type: ignore[assignment]
+    AutoModelForTokenClassification = None
+    AutoTokenizer = None
 
 try:
-    from training.train_ragtruth_token import parse_spans  # noqa: E402
+    from training.train_ragtruth_token import parse_spans
 except ModuleNotFoundError:  # pragma: no cover - Jarvis flat-file upload mode
-    from train_ragtruth_token import parse_spans  # type: ignore[no-redef]  # noqa: E402
+    parse_spans = importlib.import_module("train_ragtruth_token").parse_spans
 
 MODEL_DIR = os.environ.get(
     "MODEL_DIR",
@@ -76,12 +79,22 @@ DATASET_ROW_OFFSET = int(os.environ.get("DATASET_ROW_OFFSET", "0"))
 DATASET_ROW_STRIDE = int(os.environ.get("DATASET_ROW_STRIDE", "1"))
 BASE_TOKENIZER = os.environ.get("BASE_TOKENIZER", "answerdotai/ModernBERT-base")
 
+Record = dict[str, Any]
+"""One scored response as cached JSON: label, token probabilities and metadata.
+
+Older caches lack the metadata, so every field but ``label`` and ``resp_probs`` is
+read with a default.
+"""
+
+Report = dict[str, Any]
+"""The evaluation result as written to the result file: a JSON object."""
+
 
 def _as_text(value: object) -> str:
     return value if isinstance(value, str) else ""
 
 
-def _task_type(ex: dict) -> str:
+def _task_type(ex: Mapping[str, object]) -> str:
     for key in ("task_type", "source", "dataset", "split_source"):
         value = ex.get(key)
         if isinstance(value, str) and value.strip():
@@ -90,16 +103,16 @@ def _task_type(ex: dict) -> str:
 
 
 def _metadata(
-    ex: dict,
+    ex: Mapping[str, object],
     *,
     row_index: int,
     resp_token_count: int | None = None,
     context_token_count: int | None = None,
-) -> dict:
+) -> dict[str, object]:
     context = _as_text(ex.get("context"))
     response = _as_text(ex.get("output"))
     spans = parse_spans(ex.get("hallucination_labels"))
-    metadata = {
+    metadata: dict[str, object] = {
         "row_index": row_index,
         "task_type": _task_type(ex),
         "context_chars": len(context),
@@ -117,7 +130,8 @@ def _metadata(
     return metadata
 
 
-def row_label(ex: dict) -> int:
+def row_label(ex: Mapping[str, object]) -> int:
+    """Return 1 when the row has a hallucinated span, else 0."""
     return 1 if parse_spans(ex.get("hallucination_labels")) else 0
 
 
@@ -151,7 +165,7 @@ def _selected_indices(row_count: int) -> list[int]:
     return indices
 
 
-def collect_probs() -> list[dict]:
+def collect_probs() -> list[Record]:
     """Run the model over a dataset split; return per-example token probabilities."""
     if (
         torch is None
@@ -179,7 +193,7 @@ def collect_probs() -> list[dict]:
     model = AutoModelForTokenClassification.from_pretrained(MODEL_DIR).to(DEVICE).eval()
     ds = load_dataset(DATASET, split=DATASET_SPLIT)
     selected_indices = _selected_indices(len(ds))
-    out = []
+    out: list[Record] = []
     start = time.perf_counter()
     for offset in range(0, len(selected_indices), BATCH_SIZE):
         batch_indices = selected_indices[offset : offset + BATCH_SIZE]
@@ -229,7 +243,7 @@ def collect_probs() -> list[dict]:
     return out
 
 
-def _enrich_cached_records(records: list[dict]) -> list[dict]:
+def _enrich_cached_records(records: list[Record]) -> list[Record]:
     """Add dataset metadata to older probability caches without rerunning the model."""
     if not records:
         return records
@@ -261,7 +275,7 @@ def _enrich_cached_records(records: list[dict]) -> list[dict]:
     return enriched
 
 
-def _load_test_rows() -> list[dict] | None:
+def _load_test_rows() -> list[Mapping[str, object]] | None:
     if load_dataset is None:
         return None
     try:
@@ -274,7 +288,7 @@ def _load_test_rows() -> list[dict] | None:
         return None
 
 
-def _confusion_metrics(labels: np.ndarray, flagged: np.ndarray) -> dict:
+def _confusion_metrics(labels: np.ndarray, flagged: np.ndarray) -> dict[str, float]:
     tp = int((flagged & (labels == 1)).sum())
     fp = int((flagged & (labels == 0)).sum())
     fn = int((~flagged & (labels == 1)).sum())
@@ -310,35 +324,38 @@ def _bucket(value: int | float | None, bounds: tuple[int, ...]) -> str:
 
 
 def _group_metrics(
-    records: list[dict], labels: np.ndarray, flagged: np.ndarray, group_key
-) -> list[dict]:
+    records: list[Record],
+    labels: np.ndarray,
+    flagged: np.ndarray,
+    group_key: Callable[[Record], object],
+) -> list[dict[str, object]]:
     groups: dict[str, list[int]] = defaultdict(list)
     for idx, record in enumerate(records):
         groups[str(group_key(record))].append(idx)
-    rows = []
+    rows: list[dict[str, object]] = []
     for name, indices in sorted(groups.items()):
         idxs = np.array(indices)
-        item = _confusion_metrics(labels[idxs], flagged[idxs])
-        item.update(
-            {
-                "group": name,
-                "n": int(len(indices)),
-                "n_hallucinated": int(labels[idxs].sum()),
-                "n_grounded": int((labels[idxs] == 0).sum()),
-            }
-        )
+        item: dict[str, object] = {
+            **_confusion_metrics(labels[idxs], flagged[idxs]),
+            "group": name,
+            "n": int(len(indices)),
+            "n_hallucinated": int(labels[idxs].sum()),
+            "n_grounded": int((labels[idxs] == 0).sum()),
+        }
         rows.append(item)
     return rows
 
 
-def _diagnostics(records: list[dict], labels: np.ndarray, best: dict) -> dict:
+def _diagnostics(
+    records: list[Record], labels: np.ndarray, best: dict[str, float]
+) -> dict[str, object]:
     flagged = np.array(
         [
             sum(1 for x in r["resp_probs"] if x >= best["p"]) >= best["k"]
             for r in records
         ]
     )
-    false_positives = []
+    false_positives: list[Record] = []
     for record, label, is_flagged in zip(records, labels, flagged, strict=False):
         if label != 0 or not is_flagged:
             continue
@@ -396,15 +413,15 @@ def _diagnostics(records: list[dict], labels: np.ndarray, best: dict) -> dict:
 
 
 def _false_positive_records(
-    records: list[dict], labels: np.ndarray, best: dict
-) -> list[dict]:
+    records: list[Record], labels: np.ndarray, best: dict[str, float]
+) -> list[Record]:
     flagged = np.array(
         [
             sum(1 for x in r["resp_probs"] if x >= best["p"]) >= best["k"]
             for r in records
         ]
     )
-    false_positives = []
+    false_positives: list[Record] = []
     for record, label, is_flagged in zip(records, labels, flagged, strict=False):
         if label != 0 or not is_flagged:
             continue
@@ -437,7 +454,7 @@ def _false_positive_records(
 
 
 def _write_hard_negatives(
-    path: str, records: list[dict], labels: np.ndarray, best: dict
+    path: str, records: list[Record], labels: np.ndarray, best: dict[str, float]
 ) -> int:
     if not path or path == "0":
         return 0
@@ -451,7 +468,7 @@ def _write_hard_negatives(
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w") as fh:
         for item in false_positives:
-            row = (
+            row: Mapping[str, object] = (
                 rows[item["row_index"]]
                 if rows is not None and item["row_index"] >= 0
                 else {}
@@ -474,12 +491,12 @@ def _write_hard_negatives(
     return len(false_positives)
 
 
-def evaluate(records: list[dict]) -> dict:
+def evaluate(records: list[Record]) -> Report:
+    """Sweep the decision rule over cached records, report the best, and save the result."""
     records = _enrich_cached_records(records)
     labels = np.array([r["label"] for r in records])
     n_pos, n_neg = int(labels.sum()), int((labels == 0).sum())
-    best = None
-    grid = []
+    grid: list[dict[str, float]] = []
     for p in [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95]:
         for k in (1, 2, 3, 5):
             flagged = np.array(
@@ -488,9 +505,12 @@ def evaluate(records: list[dict]) -> dict:
             item = _confusion_metrics(labels, flagged)
             item.update({"p": p, "k": k})
             grid.append(item)
-            if best is None or item["f1"] > best["f1"]:
-                best = item
-    result = {
+    best = max(grid, key=lambda entry: entry["f1"])
+    hard_negatives: dict[str, object] = {
+        "path": HARD_NEGATIVES if HARD_NEGATIVES and HARD_NEGATIVES != "0" else None,
+        "count": 0,
+    }
+    result: Report = {
         "model_dir": MODEL_DIR,
         "model_sha256": _sha256(Path(MODEL_DIR) / "model.safetensors"),
         "max_length": MAX_LENGTH,
@@ -509,18 +529,13 @@ def evaluate(records: list[dict]) -> dict:
         "best": best,
         "grid": grid,
         "diagnostics": _diagnostics(records, labels, best),
-        "hard_negatives": {
-            "path": HARD_NEGATIVES
-            if HARD_NEGATIVES and HARD_NEGATIVES != "0"
-            else None,
-            "count": 0,
-        },
+        "hard_negatives": hard_negatives,
         "reference": {
             "current_best_example_f1": 0.7628985507246377,
             "lettucedetect_example_f1": 0.7922,
         },
     }
-    result["hard_negatives"]["count"] = _write_hard_negatives(
+    hard_negatives["count"] = _write_hard_negatives(
         HARD_NEGATIVES, records, labels, best
     )
     print(
