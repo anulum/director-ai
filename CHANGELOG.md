@@ -185,6 +185,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `commit_root` and `prove_inclusion` accept `bytearray` leaves in their
+  types too, as they always did at run time. Each leaf is copied to
+  `bytes`, and a leaf that is not bytes still raises `TypeError`.
 - `CoherenceScoringService` takes any `ClaimReviewer` as `scorer=`.
   That is a Protocol with the one `review(prompt, action, *,
   tenant_id=...)` call the service makes, returning approval and a

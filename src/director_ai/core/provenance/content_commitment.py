@@ -103,18 +103,19 @@ class InclusionProof:
         return _walk_path(self.leaf, self.index, self.siblings) == self.root
 
 
-def commit_root(leaves: Sequence[bytes]) -> bytes:
+def commit_root(leaves: Sequence[bytes | bytearray]) -> bytes:
     """Return the 32-byte Merkle root committing ``leaves`` in order.
 
     ``leaves`` must be a non-empty sequence of non-empty byte strings —
-    typically 32-byte content digests. Raises :class:`ValueError`
-    otherwise.
+    typically 32-byte content digests; ``bytearray`` leaves are copied to
+    ``bytes``. Raises :class:`ValueError` for an empty sequence or leaf,
+    and :class:`TypeError` for a leaf that is not bytes.
     """
     checked = _validate_leaves(leaves)
     return _merkle_root(checked)
 
 
-def prove_inclusion(leaves: Sequence[bytes], index: int) -> InclusionProof:
+def prove_inclusion(leaves: Sequence[bytes | bytearray], index: int) -> InclusionProof:
     """Return the :class:`InclusionProof` for ``leaves[index]``.
 
     Raises :class:`ValueError` when the leaf set is empty/invalid or the
@@ -133,8 +134,12 @@ def prove_inclusion(leaves: Sequence[bytes], index: int) -> InclusionProof:
     )
 
 
-def _validate_leaves(leaves: Sequence[bytes]) -> list[bytes]:
-    """Return leaves as a list of non-empty byte strings or raise."""
+def _validate_leaves(leaves: Sequence[bytes | bytearray]) -> list[bytes]:
+    """Return leaves as a list of non-empty byte strings or raise.
+
+    The type check stays at run time: callers without type checking can
+    pass anything, and a ``str`` leaf must fail loudly, not hash its text.
+    """
     materialised = list(leaves)
     if not materialised:
         raise ValueError("leaves must be non-empty")
