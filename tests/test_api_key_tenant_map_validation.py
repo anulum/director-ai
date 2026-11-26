@@ -12,7 +12,9 @@ The map binds each API key to its tenant. It used to be loaded with
 multi-tenant store, and a malformed tenant id was accepted as it was. The REST
 app and the gRPC server now check every entry with the tenant-id format the
 fine-tuning API already enforced for ``X-Tenant-ID``. A bad entry refuses
-startup, naming its position and never the key.
+startup, naming its position and never the key. A repeated key is refused too,
+because JSON would keep only its last tenant. In production the configuration
+parses the map with the same loader, so a malformed or empty map fails there.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from fastapi.testclient import TestClient
 from starlette.requests import Request
 
 from director_ai.core.config import DirectorConfig
+from director_ai.core.tenant_ids import load_api_key_tenant_map
 from director_ai.finetune_api import _tenant_from_request
 from director_ai.grpc_server import create_grpc_server
 from director_ai.server import create_app
@@ -147,3 +150,117 @@ def test_the_header_and_the_map_accept_the_same_ids(tenant_id: str) -> None:
         map_ok = True
 
     assert header_ok == map_ok
+
+
+_REPEATED = '{"key-secret-a": "tenant-a", "key-secret-a": "tenant-b"}'
+
+
+def test_a_repeated_key_is_refused_by_position() -> None:
+    """JSON keeps only the last of two equal keys, so a repeat is refused."""
+    with pytest.raises(RuntimeError, match="entry 1: the API key repeats") as caught:
+        load_api_key_tenant_map(_REPEATED)
+
+    assert _SECRET_KEY not in str(caught.value)
+
+
+def test_the_servers_refuse_a_repeated_key() -> None:
+    """Both servers load the map through the shared loader."""
+    with pytest.raises(RuntimeError, match="repeats an earlier entry"):
+        create_app(_config(_REPEATED))
+    with pytest.raises(RuntimeError, match="repeats an earlier entry"):
+        create_grpc_server(_config(_REPEATED))
+
+
+@pytest.mark.parametrize(
+    ("raw_map", "position"),
+    [
+        ('{" key-secret-a": "tenant-a"}', 0),
+        ('{"key-secret-a\\t": "tenant-a"}', 0),
+        ('{"key-secret-a": "tenant-a", " key-secret-a": "tenant-b"}', 1),
+    ],
+    ids=["leading space", "trailing tab", "padded repeat"],
+)
+def test_a_padded_key_is_refused(raw_map: str, position: int) -> None:
+    """The server strips a presented key, so a padded map key could never match."""
+    with pytest.raises(
+        RuntimeError, match=f"entry {position}: the API key has leading or trailing"
+    ) as caught:
+        load_api_key_tenant_map(raw_map)
+
+    assert _SECRET_KEY not in str(caught.value)
+
+
+def test_distinct_keys_may_share_a_tenant() -> None:
+    """Only a repeated key is refused, not a repeated tenant."""
+    loaded = load_api_key_tenant_map('{"key-1": "tenant-a", "key-2": "tenant-a"}')
+
+    assert loaded == {"key-1": "tenant-a", "key-2": "tenant-a"}
+
+
+def _production(
+    raw_map: str, *, api_keys: list[str] | None = None, tenant_routing: bool = True
+) -> DirectorConfig:
+    """Build a production configuration with the given map, routing by default."""
+    return DirectorConfig(
+        production_mode=True,
+        tenant_routing=tenant_routing,
+        api_keys=["key-1"] if api_keys is None else api_keys,
+        llm_api_url="http://127.0.0.1:1/v1",
+        knowledge_write_hmac_keys='{"kid-1":"signing-secret-at-least-32-chars-xx"}',
+        api_key_tenant_map=raw_map,
+    )
+
+
+@pytest.mark.parametrize("raw_map", ["{}", "{ }", " {}\n"], ids=["{}", "{ }", "padded"])
+def test_production_refuses_an_empty_map_with_tenant_routing(raw_map: str) -> None:
+    """An empty map binds nobody, so tenant routing would trust the header."""
+    with pytest.raises(ValueError, match="tenant_routing=True requires"):
+        _production(raw_map)
+
+
+def test_production_refuses_an_empty_map_as_the_only_credential() -> None:
+    """Without API keys an empty map leaves no credential at all."""
+    with pytest.raises(ValueError, match="requires api_keys or api_key_tenant_map"):
+        _production("{}", api_keys=[])
+
+
+@pytest.mark.parametrize(
+    "raw_map",
+    [_REPEATED, json.dumps({_SECRET_KEY: ""}), "[]", "not json"],
+    ids=["repeated key", "empty tenant", "array", "not JSON"],
+)
+def test_production_refuses_a_malformed_map_at_configuration(raw_map: str) -> None:
+    """Production checks the map when it is configured, not first at startup."""
+    with pytest.raises(
+        ValueError, match="production_mode: api_key_tenant_map"
+    ) as caught:
+        _production(raw_map)
+
+    assert _SECRET_KEY not in str(caught.value)
+
+
+def test_production_accepts_a_valid_map() -> None:
+    """A real binding passes, and the map is kept as configured."""
+    config = _production(json.dumps({"key-1": "tenant-a"}))
+
+    assert config.production_mode
+    assert load_api_key_tenant_map(config.api_key_tenant_map) == {"key-1": "tenant-a"}
+
+
+def test_outside_production_an_empty_map_is_still_allowed() -> None:
+    """Development keeps accepting an empty map; the servers load it as empty."""
+    assert load_api_key_tenant_map(_config("{}").api_key_tenant_map) == {}
+
+
+def test_production_without_a_map_relies_on_api_keys() -> None:
+    """With no map configured at all, API keys alone satisfy production."""
+    config = _production("", tenant_routing=False)
+
+    assert config.production_mode
+    assert config.api_key_tenant_map == ""
+
+
+def test_production_without_a_map_refuses_tenant_routing() -> None:
+    """Tenant routing without any map is refused, as before."""
+    with pytest.raises(ValueError, match="tenant_routing=True requires"):
+        _production("")

@@ -33,6 +33,23 @@ def _require_unit_interval(name: str, value: float) -> None:
         raise ValueError(f"{name} must be in [0, 1], got {value}")
 
 
+def _production_tenant_map(raw: str) -> dict[str, str]:
+    """Return the parsed key-to-tenant map, empty when none is configured.
+
+    Production validates the map with the shared loader at configuration
+    time. The loader's refusal becomes a ``ValueError`` and, like the loader's
+    own message, never names a key.
+    """
+    if not raw.strip():
+        return {}
+    from .tenant_ids import load_api_key_tenant_map
+
+    try:
+        return load_api_key_tenant_map(raw)
+    except RuntimeError as exc:
+        raise ValueError(f"production_mode: {exc}") from None
+
+
 def validate_and_normalize(cfg: DirectorConfig) -> None:
     """Apply profile-derived defaults and validate configuration bounds."""
     if cfg.mode not in ("general", "grounded", "auto"):
@@ -267,12 +284,15 @@ def validate_and_normalize(cfg: DirectorConfig) -> None:
         # limiter backend must refuse startup rather than silently run an
         # unthrottled public listener.
         object.__setattr__(cfg, "rate_limit_strict", True)
-        if not cfg.api_keys and not cfg.api_key_tenant_map:
+        # The map is parsed with the loader the REST and gRPC servers use, so a
+        # malformed map fails here, and "{}" counts as no map at all.
+        tenant_map = _production_tenant_map(cfg.api_key_tenant_map)
+        if not cfg.api_keys and not tenant_map:
             raise ValueError("production_mode requires api_keys or api_key_tenant_map")
         # Tenant isolation is only trustworthy with key→tenant binding;
         # accepting X-Tenant-ID without a binding is advisory. When tenant
         # routing is on in production, a binding map is mandatory.
-        if cfg.tenant_routing and not cfg.api_key_tenant_map:
+        if cfg.tenant_routing and not tenant_map:
             raise ValueError(
                 "production_mode with tenant_routing=True requires "
                 "api_key_tenant_map (key→tenant binding)"

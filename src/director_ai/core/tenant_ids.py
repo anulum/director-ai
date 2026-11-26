@@ -45,6 +45,10 @@ def is_valid_tenant_id(value: object) -> TypeGuard[str]:
     return isinstance(value, str) and _TENANT_ID_RE.fullmatch(value) is not None
 
 
+class _Members(list[tuple[str, object]]):
+    """The members of one JSON object, in order, with any repeated key kept."""
+
+
 def load_api_key_tenant_map(raw: str) -> dict[str, str]:
     """Parse ``api_key_tenant_map`` and check every entry.
 
@@ -61,23 +65,36 @@ def load_api_key_tenant_map(raw: str) -> dict[str, str]:
     Raises
     ------
     RuntimeError
-        If the text is not a JSON object, or an entry has a blank key or a
-        tenant id outside the format. The message names the entry's position
-        and never its key, which is a secret.
+        If the text is not a JSON object, or an entry has a blank key, a key
+        with leading or trailing whitespace, a key that repeats an earlier one,
+        or a tenant id outside the format. A repeated key would otherwise keep
+        only its last tenant, silently. A padded key can never match: the REST
+        server strips the key a request presents. The message names the
+        entry's position and never its key, which is a secret.
     """
     try:
-        parsed = json.loads(raw)
+        parsed = json.loads(raw, object_pairs_hook=_Members)
     except json.JSONDecodeError:
         raise RuntimeError("api_key_tenant_map is not valid JSON") from None
-    if not isinstance(parsed, dict):
+    if not isinstance(parsed, _Members):
         raise RuntimeError(
             "api_key_tenant_map must be a JSON object mapping API keys to tenant ids"
         )
     entries: dict[str, str] = {}
-    for position, (key, tenant) in enumerate(parsed.items()):
+    for position, (key, tenant) in enumerate(parsed):
         if not key.strip():
             raise RuntimeError(
                 f"api_key_tenant_map entry {position}: the API key is blank"
+            )
+        if key != key.strip():
+            raise RuntimeError(
+                f"api_key_tenant_map entry {position}: the API key has leading or "
+                "trailing whitespace, so no request can present it"
+            )
+        if key in entries:
+            raise RuntimeError(
+                f"api_key_tenant_map entry {position}: the API key repeats an "
+                "earlier entry"
             )
         if not is_valid_tenant_id(tenant):
             raise RuntimeError(

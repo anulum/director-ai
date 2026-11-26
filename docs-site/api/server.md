@@ -217,10 +217,15 @@ The map is a JSON object from API key to tenant id. The REST app and the gRPC
 server check every entry when they start: each key must be non-blank, and each
 tenant id must be 1–128 letters, numbers, dots, underscores, colons or dashes,
 starting with a letter or number. This is the same format the fine-tuning API
-enforces for `X-Tenant-ID`. A bad entry refuses startup, and the error names
-its position, never the key. Without a map, an `X-Tenant-ID` header is
-advisory only; `production_mode` with `tenant_routing` therefore requires the
-map.
+enforces for `X-Tenant-ID`. A key that repeats an earlier entry is refused too,
+because JSON would keep only its last tenant. So is a key with leading or
+trailing whitespace: the server strips the key a request presents, so such an
+entry could never match. A bad entry refuses startup, and
+the error names its position, never the key. Without a map, an `X-Tenant-ID`
+header is advisory only; `production_mode` with `tenant_routing` therefore
+requires the map. In `production_mode` the configuration parses the map with
+the same loader. A malformed map fails there, and an empty map such as `{}`
+counts as no map.
 
 ### Browser WebSocket authentication (tickets)
 

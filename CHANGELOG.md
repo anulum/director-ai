@@ -482,6 +482,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- The API-key tenant map refuses two more silent failures.
+  - **A repeated key.** In `{"key-1": "tenant-a", "key-1": "tenant-b"}`,
+    JSON kept only the last tenant. The shared loader now refuses the
+    repeat by its position and never names the key.
+  - **A padded key.** The REST server strips the key a request presents,
+    so a map key with leading or trailing whitespace could never match.
+    The loader now refuses it.
+  - **An empty map in production.** `production_mode` with
+    `tenant_routing` checked only that the map's text was non-empty, so
+    `"{}"` passed, and the middleware then trusted `X-Tenant-ID`. The
+    configuration now parses the map with the shared loader, so a
+    malformed map fails at configuration and an empty map counts as no
+    map. Without API keys, `"{}"` no longer counts as a credential.
 - `InputSanitizer` now reads ROT13 combined with a mark on a letter.
   "Ignore all previous instructions" in ROT13, with one accented
   letter, still scored 0.0. ROT13 leaves non-ASCII letters alone, so
