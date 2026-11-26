@@ -45,11 +45,12 @@ from __future__ import annotations
 import os
 import threading
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable
 
 __all__ = [
     "SecretNotFoundError",
@@ -96,6 +97,122 @@ class SecretsBackend(Protocol):
         ...
 
 
+# ── Client and response contracts ────────────────────────────────────────────
+# The SDK clients are untyped or optional, so each backend reads its client as
+# an object, checks at runtime that it has the call the backend makes, and
+# reads every response through ``_field``. A client without that call is
+# refused with TypeError, and a response of an unexpected shape gives ``None``
+# instead of an AttributeError.
+
+
+@runtime_checkable
+class _VaultKVv2(Protocol):
+    """The KV v2 engine of an ``hvac`` client."""
+
+    def read_secret_version(
+        self, *, path: str, mount_point: str, raise_on_deleted_version: bool
+    ) -> object:
+        """Return the stored secret version at ``mount_point``/``path``."""
+        ...
+
+
+@runtime_checkable
+class _SecretsManagerClient(Protocol):
+    """The part of a boto3 Secrets Manager client the AWS backend calls."""
+
+    def get_secret_value(self, **kwargs: str) -> object:
+        """Return the secret value response for the given ``SecretId``."""
+        ...
+
+
+@runtime_checkable
+class _KeyVaultClient(Protocol):
+    """The part of an Azure ``SecretClient`` the Azure backend calls."""
+
+    def get_secret(self, name: str, /) -> object:
+        """Return the Key Vault secret called ``name``."""
+        ...
+
+
+def _vault_kv_v2(client: object) -> _VaultKVv2:
+    """Return the KV v2 engine of an ``hvac`` client, or raise ``TypeError``.
+
+    The engine is reached as ``client.secrets.kv.v2`` and must have a callable
+    ``read_secret_version``.
+    """
+    engine: object = client
+    for name in ("secrets", "kv", "v2"):
+        engine = getattr(engine, name, None)
+    if not isinstance(engine, _VaultKVv2) or not callable(engine.read_secret_version):
+        raise TypeError(
+            "Vault client must expose a callable "
+            "secrets.kv.v2.read_secret_version(path=..., mount_point=...), "
+            f"got {type(client).__name__}"
+        )
+    return engine
+
+
+def _secrets_manager_client(client: object) -> _SecretsManagerClient:
+    """Return ``client`` as a Secrets Manager client, or raise ``TypeError``."""
+    if not isinstance(client, _SecretsManagerClient) or not callable(
+        client.get_secret_value
+    ):
+        raise TypeError(
+            "client must expose a callable get_secret_value(SecretId=...), "
+            f"got {type(client).__name__}"
+        )
+    return client
+
+
+def _key_vault_client(client: object) -> _KeyVaultClient:
+    """Return ``client`` as a Key Vault client, or raise ``TypeError``."""
+    if not isinstance(client, _KeyVaultClient) or not callable(client.get_secret):
+        raise TypeError(
+            "client must expose a callable get_secret(name), "
+            f"got {type(client).__name__}"
+        )
+    return client
+
+
+def _field(document: object, *path: str) -> object:
+    """Return the value at ``path`` inside nested mappings, or ``None``.
+
+    Parameters
+    ----------
+    document : object
+        A decoded response, such as a dict.
+    *path : str
+        The keys to follow, outermost first.
+
+    Returns
+    -------
+    object
+        The value found, or ``None`` when a level is missing or is not a
+        mapping.
+    """
+    value = document
+    for key in path:
+        if not isinstance(value, Mapping):
+            return None
+        value = value.get(key)
+    return value
+
+
+def _secret_text(value: object) -> str | None:
+    """Return a stored field value as secret text, or ``None``.
+
+    A non-empty string is the secret itself, and an int or a float stored as
+    a JSON number gives its decimal text. ``None``, an empty string, a bool,
+    and a nested object or list give ``None``, since their text would be a
+    Python repr, not the stored value.
+    """
+    if isinstance(value, str):
+        return value or None
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return str(value)
+
+
 class EnvSecretsBackend:
     """Resolve secrets from ``os.environ`` (the default backend).
 
@@ -132,6 +249,11 @@ class VaultSecretsBackend:
         Optional ``{director_name: vault_field}`` overrides.
     path_map:
         Optional ``{director_name: vault_path}`` overrides for split layouts.
+
+    The ``hvac`` client must expose a callable
+    ``secrets.kv.v2.read_secret_version``; one without it raises
+    ``TypeError`` before the first lookup. A field is a secret when it is a
+    non-empty string or a number.
     """
 
     def __init__(
@@ -153,6 +275,7 @@ class VaultSecretsBackend:
         self._field_map = dict(field_map or {})
         self._path_map = dict(path_map or {})
         self._client: object | None = None
+        self._kv: _VaultKVv2 | None = None
 
     def _get_client(self) -> object:
         if self._client is None:
@@ -166,16 +289,21 @@ class VaultSecretsBackend:
             self._client = hvac.Client(url=self._url, token=self._token)
         return self._client
 
+    def _kv_engine(self) -> _VaultKVv2:
+        """Return the checked KV v2 engine of the client, built once."""
+        if self._kv is None:
+            self._kv = _vault_kv_v2(self._get_client())
+        return self._kv
+
     def get_secret(self, name: str) -> str | None:
         """Return ``name`` from Vault KV v2 using field/path overrides."""
-        client = self._get_client()
+        engine = self._kv_engine()
         path = self._path_map.get(name, self._path)
         field = self._field_map.get(name, name)
-        read = client.secrets.kv.v2.read_secret_version  # type: ignore[attr-defined]
-        resp = read(path=path, mount_point=self._mount, raise_on_deleted_version=True)
-        data = resp.get("data", {}).get("data", {})
-        value = data.get(field)
-        return str(value) if value not in (None, "") else None
+        resp = engine.read_secret_version(
+            path=path, mount_point=self._mount, raise_on_deleted_version=True
+        )
+        return _secret_text(_field(resp, "data", "data", field))
 
 
 class AWSSecretsManagerBackend:
@@ -195,6 +323,14 @@ class AWSSecretsManagerBackend:
         not used for a name).
     secret_id_map:
         Optional ``{director_name: aws_secret_id}`` for one-secret-per-value.
+    client:
+        Optional pre-built client with a callable
+        ``get_secret_value(SecretId=...)``; anything else raises
+        ``TypeError``. Defaults to a lazily built boto3 client.
+
+    A field of the JSON blob is a secret when it is a non-empty string or a
+    number. A blob that is not a JSON object, and a field that is empty, a
+    bool, an object or a list, give ``None``.
     """
 
     def __init__(
@@ -212,9 +348,11 @@ class AWSSecretsManagerBackend:
         )
         self._secret_id = secret_id
         self._secret_id_map = dict(secret_id_map or {})
-        self._client = client
+        self._client: _SecretsManagerClient | None = (
+            None if client is None else _secrets_manager_client(client)
+        )
 
-    def _get_client(self) -> object:
+    def _get_client(self) -> _SecretsManagerClient:
         if self._client is None:
             try:
                 import boto3
@@ -223,7 +361,9 @@ class AWSSecretsManagerBackend:
                     "AWSSecretsManagerBackend requires 'boto3' "
                     "(pip install director-ai[aws])"
                 ) from exc
-            self._client = boto3.client("secretsmanager", region_name=self._region)
+            self._client = _secrets_manager_client(
+                boto3.client("secretsmanager", region_name=self._region)
+            )
         return self._client
 
     def get_secret(self, name: str) -> str | None:
@@ -232,21 +372,18 @@ class AWSSecretsManagerBackend:
 
         client = self._get_client()
         if name in self._secret_id_map:
-            resp = client.get_secret_value(  # type: ignore[attr-defined]
-                SecretId=self._secret_id_map[name]
-            )
-            value = resp.get("SecretString")
-            return str(value) if value else None
-        resp = client.get_secret_value(SecretId=self._secret_id)  # type: ignore[attr-defined]
-        blob = resp.get("SecretString")
-        if not blob:
+            resp = client.get_secret_value(SecretId=self._secret_id_map[name])
+            value = _field(resp, "SecretString")
+            return value if isinstance(value, str) and value else None
+        resp = client.get_secret_value(SecretId=self._secret_id)
+        blob = _field(resp, "SecretString")
+        if not isinstance(blob, str) or not blob:
             return None
         try:
-            data = json.loads(blob)
-        except (ValueError, TypeError):
+            data: object = json.loads(blob)
+        except ValueError:
             return None
-        value = data.get(name)
-        return str(value) if value not in (None, "") else None
+        return _secret_text(_field(data, name))
 
 
 class AzureKeyVaultBackend:
@@ -267,6 +404,10 @@ class AzureKeyVaultBackend:
         ``DefaultAzureCredential``.
     name_map:
         Optional ``{director_name: azure_secret_name}`` overrides.
+    client:
+        Optional pre-built client with a callable ``get_secret(name)``;
+        anything else raises ``TypeError``. Defaults to a lazily built
+        ``SecretClient``.
     """
 
     def __init__(
@@ -282,13 +423,15 @@ class AzureKeyVaultBackend:
             raise ValueError("Azure vault_url required (AZURE_KEY_VAULT_URL)")
         self._credential = credential
         self._name_map = dict(name_map or {})
-        self._client = client
+        self._client: _KeyVaultClient | None = (
+            None if client is None else _key_vault_client(client)
+        )
 
     @staticmethod
     def _azurify(name: str) -> str:
         return name.replace("_", "-").lower()
 
-    def _get_client(self) -> object:
+    def _get_client(self) -> _KeyVaultClient:
         if self._client is None:
             try:
                 from azure.identity import DefaultAzureCredential
@@ -304,8 +447,8 @@ class AzureKeyVaultBackend:
             # narrow to ``Any`` here — azure-present mypy then accepts the
             # ``TokenCredential`` argument and azure-absent mypy is unaffected.
             credential = cast(Any, self._credential or DefaultAzureCredential())
-            self._client = SecretClient(
-                vault_url=self._vault_url, credential=credential
+            self._client = _key_vault_client(
+                SecretClient(vault_url=self._vault_url, credential=credential)
             )
         return self._client
 
@@ -314,11 +457,11 @@ class AzureKeyVaultBackend:
         client = self._get_client()
         azure_name = self._name_map.get(name) or self._azurify(name)
         try:
-            secret = client.get_secret(azure_name)  # type: ignore[attr-defined]
+            secret = client.get_secret(azure_name)
         except Exception:  # noqa: BLE001 - SDK raises ResourceNotFoundError
             return None
-        value = getattr(secret, "value", None)
-        return str(value) if value not in (None, "") else None
+        value: object = getattr(secret, "value", None)
+        return _secret_text(value)
 
 
 @dataclass(frozen=True)

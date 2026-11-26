@@ -227,6 +227,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Vault, AWS and Azure secrets backends name the client calls they
+  make and read every response by its shape. The calls sat behind type
+  ignores on an untyped client. An AWS secret blob that was valid JSON
+  but not an object, such as a number or a list, stopped the lookup with
+  `AttributeError`, and so did a Vault response whose `data` was not an
+  object; both now give `None`, like a blob that is not JSON. A stored
+  value that is a bool, an object or a list is no longer returned as its
+  Python repr: it gives `None`, while a string or a number is returned as
+  before. An injected AWS or Azure client without a callable
+  `get_secret_value` or `get_secret` is refused with `TypeError` when
+  the backend is built, not at the first lookup, and a client built by
+  `hvac`, `boto3` or the Azure SDK that lacks the call the backend makes
+  is refused with `TypeError` before its first use.
 - The CI eval gate keeps a case's score only when it is a finite real
   number. It read the score behind a type ignore and passed any value
   to `float()`. A NaN or infinite score reached the JSON report as
