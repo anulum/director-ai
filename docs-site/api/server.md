@@ -445,7 +445,7 @@ curl -X POST http://localhost:8080/v1/injection/detect \
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `response` | `str` | Yes | LLM response to analyse |
+| `response` | `str` | Yes | LLM response to analyse (at most 500 000 characters) |
 | `system_prompt` | `str` | No | System prompt / task description |
 | `user_query` | `str` | No | User's original query |
 | `intent` | `str` | No | Direct intent (fallback if system_prompt/user_query empty) |
@@ -470,9 +470,17 @@ curl -X POST http://localhost:8080/v1/injection/detect \
     }
   ],
   "input_sanitizer_score": 0.95,
-  "combined_score": 0.88
+  "combined_score": 0.88,
+  "truncated": false
 }
 ```
+
+The detector analyses at most `max_response_length` characters (100 000 by
+default), which bounds its per-claim NLI work. A longer response is accepted up
+to the 500 000-character request limit, but it is never reported clean. The
+answer is `200` with `"truncated": true` and `"injection_detected": true`,
+because the remainder was not analysed. Scores in that answer describe the
+analysed head only.
 
 ## Full API
 

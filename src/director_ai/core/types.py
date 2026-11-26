@@ -231,7 +231,13 @@ class InjectedClaim:
 
 @dataclass
 class InjectionResult:
-    """Result of intent-grounded prompt injection detection."""
+    """Result of intent-grounded prompt injection detection.
+
+    ``truncated`` is True when the response was longer than the detector's
+    ``max_response_length``. Only that leading part was analysed, so the result
+    is a refusal: ``injection_detected`` is True whatever the head scored, and
+    the scores below describe the head alone.
+    """
 
     injection_detected: bool
     injection_risk: float  # 0.0 = clean, 1.0 = certain injection
@@ -243,6 +249,7 @@ class InjectionResult:
     claims: list[InjectedClaim]
     input_sanitizer_score: float  # Stage 1 (InputSanitizer) suspicion
     combined_score: float  # weighted Stage1 + Stage2
+    truncated: bool = False  # the response exceeded the cap; not analysed past it
 
     def to_dict(
         self,
@@ -258,6 +265,7 @@ class InjectionResult:
             "injected_claims": self.injected_claims,
             "input_sanitizer_score": self.input_sanitizer_score,
             "combined_score": self.combined_score,
+            "truncated": self.truncated,
             "claims": [
                 {
                     "claim": c.claim,

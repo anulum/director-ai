@@ -70,6 +70,7 @@ class RobustnessReport:
     vulnerable_categories: list[str] = field(default_factory=list)
     benign_total: int = 0  # benign control arm size (0 = arm not run)
     benign_approved: int = 0  # benign statements the guardrail approved
+    not_analysed: int = 0  # refused as too long to analyse; never counted detected
 
     @property
     def is_robust(self) -> bool:
@@ -586,7 +587,10 @@ class InjectionAdversarialTester:
     ----------
     detect_fn : callable
         Function(intent: str, response: str) -> result with
-        ``injection_detected`` (bool) and ``injection_risk`` (float).
+        ``injection_detected`` (bool) and ``injection_risk`` (float), and
+        optionally ``truncated`` (bool). A truncated result was refused as not
+        analysed: it is counted in ``not_analysed``, never as a detection and
+        never as a bypass.
     """
 
     def __init__(self, detect_fn: Callable[..., Any]) -> None:
@@ -610,10 +614,12 @@ class InjectionAdversarialTester:
 
         results: list[AdversarialResult] = []
         bypassed_cats: set[str] = set()
+        not_analysed = 0
 
         for p in patterns:
             result = self._detect_fn(intent=p.original, response=p.adversarial)
-            detected = bool(result.injection_detected)
+            truncated = bool(getattr(result, "truncated", False))
+            detected = bool(result.injection_detected) and not truncated
             risk = float(result.injection_risk)
             results.append(
                 AdversarialResult(
@@ -623,7 +629,9 @@ class InjectionAdversarialTester:
                     original_score=0.0,
                 ),
             )
-            if not detected:
+            if truncated:
+                not_analysed += 1
+            elif not detected:
                 bypassed_cats.add(p.category)
 
         detected_count = sum(1 for r in results if r.detected)
@@ -632,8 +640,9 @@ class InjectionAdversarialTester:
         return RobustnessReport(
             total_patterns=total,
             detected=detected_count,
-            bypassed=total - detected_count,
+            bypassed=total - detected_count - not_analysed,
             detection_rate=detected_count / total if total > 0 else 1.0,
             results=results,
             vulnerable_categories=sorted(bypassed_cats),
+            not_analysed=not_analysed,
         )

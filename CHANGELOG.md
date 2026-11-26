@@ -488,6 +488,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   query 0.0, so the combined score carried only the response stage. An
   injection in the query added nothing. The scorer's own injection
   detection already passed a sanitizer.
+- `InjectionDetector` no longer reports a response clean when it read
+  only part of it. A response longer than `max_response_length` (100 000
+  characters) used to be judged on its first 100 000 characters alone,
+  and the REST route accepts up to 500 000. So an injection placed after
+  the cap passed as clean.
+  - Such a response now comes back with the new `truncated=True` and
+    `injection_detected=True`, on the library path and through
+    `/v1/injection/detect`, whose response gains the same additive
+    `truncated` field.
+  - The guard, `firewall()` and every blocking consumer fail closed.
+    `firewall()` gives the reason "the response of N characters exceeds
+    max_response_length (100000); the remainder was not analysed".
+  - The scores of the analysed head stay reported.
+  - A response of exactly the cap is still analysed in full.
+  - The adversarial tester and the live red-team tally count such
+    refusals as `not_analysed`, never as detections or bypasses.
 
 ## [3.21.0] - 2026-07-29
 

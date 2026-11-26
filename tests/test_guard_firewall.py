@@ -38,7 +38,7 @@ def _stub_check(approved: bool, score: float) -> Callable[..., SimpleNamespace]:
 
 def _stub_injection(detected: bool, risk: float) -> Callable[..., SimpleNamespace]:
     return lambda **kw: SimpleNamespace(
-        injection_detected=detected, injection_risk=risk
+        injection_detected=detected, injection_risk=risk, truncated=False
     )
 
 

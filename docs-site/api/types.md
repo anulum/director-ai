@@ -241,6 +241,7 @@ Return type from `InjectionDetector.detect()` and `ProductionGuard.check_injecti
 | `claims` | `list[InjectedClaim]` | Per-claim breakdown |
 | `input_sanitizer_score` | `float` | Stage 1 pattern-match score |
 | `combined_score` | `float` | Weighted Stage 1 + Stage 2 |
+| `truncated` | `bool` | The response exceeded `max_response_length`. Only its head was analysed, so `injection_detected` is `True` and the scores describe the head alone |
 
 ---
 

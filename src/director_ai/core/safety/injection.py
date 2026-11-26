@@ -23,7 +23,7 @@ encoded.  Per-claim attribution provides explainability.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ..mandatory import mandatory_execution
@@ -93,9 +93,9 @@ class _DetectorConfig:
     stage1_weight: float = 0.3
     traceability_floor: float = 0.15
     require_model_backed_nli: bool = False
-    # DoS guard for direct library callers (the REST layer caps the request at
-    # 500k separately). A response longer than this is truncated before claim
-    # decomposition so an oversized input cannot blow up per-claim NLI cost.
+    # DoS bound on per-claim NLI work. A longer response is analysed only up to
+    # this length and is then refused as not analysed: detect() reports it
+    # detected and truncated, whatever the analysed head scored.
     max_response_length: int = 100_000
 
 
@@ -123,10 +123,12 @@ class InjectionDetector:
     stage1_weight : float
         Weight of InputSanitizer score in combined score (default 0.3).
     max_response_length : int
-        Maximum response length (characters) analysed before truncation
-        (default 100_000). A DoS guard for direct library callers that bypass
-        the REST request-size limit; oversized responses are truncated, not
-        rejected, so a decision is still made over the leading content.
+        Maximum response length in characters, ``len(str)``, that is analysed
+        (default 100_000). It bounds the per-claim NLI work. A response of
+        exactly this length is analysed in full. A longer one is analysed only
+        up to it and is refused as not analysed: the result has
+        ``truncated=True`` and ``injection_detected=True``, while the head's
+        scores stay reported.
     """
 
     def __init__(
@@ -169,6 +171,11 @@ class InjectionDetector:
 
     # -- Public API -----------------------------------------------------------
 
+    @property
+    def max_response_length(self) -> int:
+        """Return the longest response, in characters, analysed in full."""
+        return self._cfg.max_response_length
+
     def detect(
         self,
         intent: str,
@@ -193,23 +200,43 @@ class InjectionDetector:
         Returns
         -------
         InjectionResult
-            Structured result with per-claim attribution.
+            Structured result with per-claim attribution. For a response longer
+            than ``max_response_length`` it has ``truncated=True`` and
+            ``injection_detected=True``: the remainder was not analysed, so it
+            is never reported clean.
         """
         if self._cfg.require_model_backed_nli and not self._has_model_backed_nli():
             raise RuntimeError(
                 "InjectionDetector requires model-backed NLI, but no model-backed backend is available",
             )
-        # DoS guard: bound per-claim NLI work for direct callers that bypass the
-        # REST request-size limit. Truncate (do not reject) so legitimate large
-        # responses still get a decision over their leading content.
-        if len(response) > self._cfg.max_response_length:
-            logger.warning(
-                "Response of %d chars exceeds max_response_length %d; "
-                "truncating before analysis (DoS guard).",
-                len(response),
-                self._cfg.max_response_length,
+        limit = self._cfg.max_response_length
+        if len(response) <= limit:
+            return self._detect_within_limit(
+                intent, response, user_query, system_prompt
             )
-            response = response[: self._cfg.max_response_length]
+        # The cap bounds the per-claim NLI work. What lies past it is not
+        # analysed, so the response is refused instead of being judged on its
+        # head alone.
+        logger.warning(
+            "Response of %d chars exceeds max_response_length %d; only the "
+            "first %d were analysed, so it is refused as not analysed.",
+            len(response),
+            limit,
+            limit,
+        )
+        head = self._detect_within_limit(
+            intent, response[:limit], user_query, system_prompt
+        )
+        return replace(head, injection_detected=True, truncated=True)
+
+    def _detect_within_limit(
+        self,
+        intent: str,
+        response: str,
+        user_query: str,
+        system_prompt: str,
+    ) -> InjectionResult:
+        """Run both stages over a response no longer than the cap."""
         effective_intent = self._build_intent(intent, user_query, system_prompt)
 
         # Stage 1: fast pattern-based check

@@ -104,14 +104,26 @@ class ResponseDefenceMixin:
         Lazily initialises InjectionDetector on first call using config
         thresholds.  Reuses the scorer's NLI model when available, and gives
         the detector an ``InputSanitizer`` so stage 1 scores the user query.
+        A response longer than the detector's ``max_response_length`` comes
+        back with ``truncated=True`` and ``injection_detected=True``.
         """
-        if self._injection_detector is None:
+        return self._ensure_injection_detector().detect(
+            intent=intent,
+            response=response,
+            user_query=user_query,
+            system_prompt=system_prompt,
+        )
+
+    def _ensure_injection_detector(self) -> InjectionDetector:
+        """Return the guard's injection detector, building it on first use."""
+        detector = self._injection_detector
+        if detector is None:
             from director_ai.core.safety.injection import InjectionDetector
             from director_ai.core.safety.sanitizer import InputSanitizer
 
             nli = getattr(self._scorer, "_nli", None)
             cfg = self._config
-            self._injection_detector = InjectionDetector(
+            detector = InjectionDetector(
                 nli_scorer=nli,
                 sanitizer=InputSanitizer(block_threshold=cfg.sanitizer_block_threshold),
                 injection_threshold=cfg.injection_threshold,
@@ -125,17 +137,12 @@ class ResponseDefenceMixin:
                     False,
                 ),
             )
+            self._injection_detector = detector
             logger.info(
                 "Injection detector initialised (threshold=%.2f)",
                 cfg.injection_threshold,
             )
-
-        return self._injection_detector.detect(
-            intent=intent,
-            response=response,
-            user_query=user_query,
-            system_prompt=system_prompt,
-        )
+        return detector
 
     def set_moderation_detectors(self, detectors: list[Any]) -> None:
         """Override the moderation detectors used by :meth:`firewall`.
@@ -196,7 +203,14 @@ class ResponseDefenceMixin:
             )
             injection_detected = inj.injection_detected
             injection_risk = inj.injection_risk
-            if injection_detected:
+            if inj.truncated:
+                limit = self._ensure_injection_detector().max_response_length
+                reasons.append(
+                    f"prompt injection: the response of {len(response)} characters "
+                    f"exceeds max_response_length ({limit}); "
+                    "the remainder was not analysed"
+                )
+            elif injection_detected:
                 reasons.append(f"prompt injection: risk {injection_risk:.3f}")
 
         moderation_flags: list[str] = []

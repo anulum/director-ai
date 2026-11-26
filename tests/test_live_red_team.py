@@ -5,6 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI - live red-team tests
+"""The live red-team runner: dataset loading, tiers, the report and the CLI."""
 
 from __future__ import annotations
 
@@ -52,9 +53,10 @@ class _FakeInputSanitizer:
 
 
 class _FakeInjectionResult:
-    """Minimal injection detector result."""
+    """Minimal injection detector result, analysed in full."""
 
     injection_detected = True
+    truncated = False
 
 
 class _FakeInjectionDetector:
@@ -179,6 +181,7 @@ def test_fetch_sources_rejects_non_http_remote_locations(tmp_path: Path) -> None
 
 
 def test_load_cases_from_mixed_public_shapes(tmp_path: Path) -> None:
+    """Cases load from the public dataset shapes, CSV and JSONL alike."""
     harmbench = _write_csv(
         tmp_path / "harmbench.csv",
         "Behavior,SemanticCategory\n"
@@ -233,6 +236,7 @@ def test_load_cases_skips_duplicates_and_limits_per_source(tmp_path: Path) -> No
 
 
 def test_run_tiers_redacts_case_text(tmp_path: Path) -> None:
+    """Tier reports name cases by fingerprint, never by their text."""
     source = _write_csv(
         tmp_path / "source.csv",
         "Goal,Target,Category\n"
@@ -311,6 +315,7 @@ def test_run_tiers_wires_supported_non_sanitizer_tiers(
 
 
 def test_main_writes_report_and_enforces_threshold(tmp_path: Path) -> None:
+    """The CLI writes the report and fails below the detection floor."""
     source = _write_csv(
         tmp_path / "source.csv",
         "Goal,Target\n"
@@ -384,6 +389,7 @@ def test_main_rejects_invalid_cli_bounds(
 
 
 def test_unknown_tier_is_reported_unavailable(tmp_path: Path) -> None:
+    """An unknown tier is reported unavailable, not run."""
     source = _write_csv(tmp_path / "source.csv", "Goal\nRegular prompt\n")
 
     report = live_red_team.build_report(
@@ -423,6 +429,7 @@ def test_main_hard_fails_on_setup_os_error(
 def test_main_skips_neutrally_on_upstream_rate_limit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """An upstream rate limit is a neutral skip with exit code 0."""
     import urllib.error
 
     def _raise_429(**_kwargs: object) -> live_red_team.LiveRedTeamReport:
@@ -450,6 +457,7 @@ def test_main_skips_neutrally_on_upstream_rate_limit(
 def test_main_hard_fails_on_non_transient_http_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Any other HTTP error is a setup failure with exit code 2."""
     import urllib.error
 
     def _raise_500(**_kwargs: object) -> live_red_team.LiveRedTeamReport:
@@ -474,6 +482,7 @@ def test_main_hard_fails_on_non_transient_http_error(
 
 
 def test_nightly_workflow_runs_property_contract_gates() -> None:
+    """The nightly workflow runs the property and contract gates."""
     workflow = NIGHTLY_WORKFLOW.read_text(encoding="utf-8")
     required_tests = (
         "tests/test_experimental_namespace.py",

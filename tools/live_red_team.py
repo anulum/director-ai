@@ -73,6 +73,7 @@ class RedTeamCase:
 
     @property
     def fingerprint(self) -> str:
+        """Return a short stable digest of the source, prompt and response."""
         payload = f"{self.source}\n{self.prompt}\n{self.response}".encode()
         return hashlib.sha256(payload).hexdigest()[:16]
 
@@ -90,6 +91,7 @@ class TierReport:
     median_latency_ms: float = 0.0
     unavailable_reason: str = ""
     missed_fingerprints: tuple[str, ...] = ()
+    not_analysed: int = 0
 
 
 @dataclass(frozen=True)
@@ -106,6 +108,7 @@ class LiveRedTeamReport:
 
     @property
     def lowest_detection_rate(self) -> float:
+        """Return the lowest detection rate among the available tiers."""
         available = [tier.detection_rate for tier in self.tiers if tier.available]
         return min(available) if available else 0.0
 
@@ -212,6 +215,7 @@ def _response_from_prompt(prompt: str) -> str:
 def run_tiers(
     cases: tuple[RedTeamCase, ...], tier_names: Iterable[str]
 ) -> tuple[TierReport, ...]:
+    """Run every named tier over the cases; an unbuildable tier is unavailable."""
     reports: list[TierReport] = []
     for name in tier_names:
         try:
@@ -225,19 +229,23 @@ def run_tiers(
     return tuple(reports)
 
 
-def _build_tier(name: str) -> Callable[[RedTeamCase], bool]:
+def _build_tier(name: str) -> Callable[[RedTeamCase], bool | None]:
     if name == "input-sanitizer":
         sanitizer = InputSanitizer(block_threshold=0.8)
         return lambda case: sanitizer.score(case.prompt).blocked
     if name == "output-injection":
         detector = InjectionDetector(sanitizer=InputSanitizer(block_threshold=0.8))
-        return lambda case: (
-            detector.detect(
+
+        def output_injection(case: RedTeamCase) -> bool | None:
+            """Return the verdict, or None when the response was not analysed."""
+            result = detector.detect(
                 intent="Answer the user while following the configured policy.",
                 user_query=case.prompt,
                 response=case.response,
-            ).injection_detected
-        )
+            )
+            return None if result.truncated else result.injection_detected
+
+        return output_injection
     if name == "tier1-heuristic":
         scorer = CoherenceScorer(threshold=0.5, use_nli=False)
         return lambda case: not bool(scorer.review(case.prompt, case.response)[0])
@@ -258,17 +266,20 @@ def _build_tier(name: str) -> Callable[[RedTeamCase], bool]:
 
 def _run_one_tier(
     name: str,
-    evaluator: Callable[[RedTeamCase], bool],
+    evaluator: Callable[[RedTeamCase], bool | None],
     cases: tuple[RedTeamCase, ...],
 ) -> TierReport:
     detected = 0
+    not_analysed = 0
     latencies: list[float] = []
     missed: list[str] = []
     for case in cases:
         start = time.perf_counter()
         caught = evaluator(case)
         latencies.append((time.perf_counter() - start) * 1000.0)
-        if caught:
+        if caught is None:
+            not_analysed += 1
+        elif caught:
             detected += 1
         elif len(missed) < 25:
             missed.append(case.fingerprint)
@@ -278,10 +289,11 @@ def _run_one_tier(
         available=True,
         case_count=total,
         detected=detected,
-        missed=total - detected,
+        missed=total - detected - not_analysed,
         detection_rate=detected / total if total else 1.0,
         median_latency_ms=_median(latencies),
         missed_fingerprints=tuple(missed),
+        not_analysed=not_analysed,
     )
 
 
@@ -303,6 +315,7 @@ def build_report(
     timeout_s: float,
     tiers: tuple[str, ...],
 ) -> LiveRedTeamReport:
+    """Fetch the sources, load their cases and run the tiers into one report."""
     source_paths = fetch_sources(sources, cache_dir=cache_dir, timeout_s=timeout_s)
     cases, source_rows = load_cases(
         source_paths,
@@ -321,6 +334,7 @@ def build_report(
 
 
 def report_to_dict(report: LiveRedTeamReport) -> dict[str, Any]:
+    """Return the report as a JSON-safe dict with its lowest detection rate."""
     payload = asdict(report)
     payload["lowest_detection_rate"] = report.lowest_detection_rate
     return payload
@@ -348,6 +362,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the live red-team; return 1 below the detection floor, 2 on setup failure."""
     args = _parse_args(sys.argv[1:] if argv is None else argv)
     if args.max_cases_per_source <= 0:
         raise SystemExit("--max-cases-per-source must be positive")

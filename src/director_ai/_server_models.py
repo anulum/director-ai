@@ -261,7 +261,12 @@ class InjectionClaimResponse(BaseModel):
 
 
 class InjectionResponse(BaseModel):
-    """Injection detection summary with per-claim evidence."""
+    """Injection detection summary with per-claim evidence.
+
+    ``truncated`` is True when the response exceeded the detector's
+    ``max_response_length``: only that leading part was analysed, so
+    ``injection_detected`` is True and the scores describe the head alone.
+    """
 
     injection_detected: bool
     injection_risk: float
@@ -273,6 +278,7 @@ class InjectionResponse(BaseModel):
     claims: list[dict[str, Any]] = []
     input_sanitizer_score: float
     combined_score: float
+    truncated: bool = False
 
 
 class MultimodalDetectRequest(BaseModel):
