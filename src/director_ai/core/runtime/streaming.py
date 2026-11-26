@@ -76,7 +76,9 @@ if TYPE_CHECKING:
 try:
     from ..causal_verifier import CounterfactualVerifier
 except ModuleNotFoundError:  # pragma: no cover - advanced tier only
-    CounterfactualVerifier = None  # type: ignore[assignment,misc]
+    _counterfactual_verifier: type[CounterfactualVerifier] | None = None
+else:
+    _counterfactual_verifier = CounterfactualVerifier
 
 logger = logging.getLogger("DirectorAI.Streaming")
 
@@ -546,7 +548,7 @@ class StreamingKernel(HaltMonitor):
                     if scoring_evidence.chunk_scores:
                         nli_scores = list(scoring_evidence.chunk_scores)
                 counterfactual = (
-                    CounterfactualVerifier.explain_halt_fact_change(
+                    _counterfactual_verifier.explain_halt_fact_change(
                         observed_score=trigger_score,
                         threshold=threshold,
                         evidence_chunks=chunks,
@@ -556,7 +558,7 @@ class StreamingKernel(HaltMonitor):
                             else trigger_prefix
                         ),
                     )
-                    if CounterfactualVerifier is not None and threshold is not None
+                    if _counterfactual_verifier is not None and threshold is not None
                     else None
                 )
                 structured = HaltEvidence(
