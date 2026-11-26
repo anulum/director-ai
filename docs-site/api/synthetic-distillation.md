@@ -33,6 +33,11 @@ examples = builder.generate(
 `SyntheticDistillationManifest` deduplicates generated examples, separates real
 and synthetic counts, and remains marked `benchmark_evidence=False`.
 
+A distillation set is never all synthetic. At least a quarter of its events must
+be real, which is the rule the dataset contracts apply to every training set
+with synthetic rows. A manifest or a training plan below that share is refused.
+For example, 3 synthetic events need at least 1 real one.
+
 Use `build_training_plan()` to bind reviewed feedback, synthetic rows, manifest
 metadata, and a managed training job spec without submitting compute. The plan
 keeps the generated rows available for the controlled dataset writer, while

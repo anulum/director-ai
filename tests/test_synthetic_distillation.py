@@ -297,7 +297,7 @@ def test_distillation_manifest_and_plan_validate_counts_and_flags() -> None:
     )
     manifest = SyntheticDistillationManifest.from_examples(
         examples=[example],
-        real_event_count=0,
+        real_event_count=1,
         manifest_id="distill-1",
     )
     job = _valid_plan().training_job
@@ -413,3 +413,66 @@ def test_builder_handles_single_token_prompts_and_deduplicates_generated_rows() 
 
     assert len(examples) == 1
     assert examples[0].prompt == "synthetic reviewed variant: single"
+
+
+@pytest.mark.parametrize(
+    ("real", "synthetic"),
+    [(0, 1), (0, 40), (1, 4), (24, 73)],
+    ids=["no real", "no real, many synthetic", "20 percent", "just under a quarter"],
+)
+def test_a_manifest_under_a_quarter_real_is_refused(real: int, synthetic: int) -> None:
+    """A distillation set needs at least a quarter of real events."""
+    with pytest.raises(ValueError, match="at least a quarter"):
+        SyntheticDistillationManifest(
+            "distill-1", synthetic, real, {}, ("sevt-1",), ("gen",)
+        )
+
+
+@pytest.mark.parametrize(
+    ("real", "synthetic"),
+    [(1, 3), (25, 75), (10, 1)],
+    ids=["1:3", "25:75", "mostly real"],
+)
+def test_a_manifest_of_a_quarter_real_or_more_is_accepted(
+    real: int, synthetic: int
+) -> None:
+    """Exactly a quarter real is enough."""
+    manifest = SyntheticDistillationManifest(
+        "distill-1", synthetic, real, {}, ("sevt-1",), ("gen",)
+    )
+
+    assert manifest.real_event_count == real
+
+
+def test_the_quarter_is_the_dataset_contracts_rule() -> None:
+    """The boundary moves with the dataset contracts' real-share rule."""
+    import math
+
+    from director_ai.model_lifecycle import dataset_records
+
+    share = dataset_records.MIN_REAL_TRAIN_CLUSTER_FRACTION_WITH_SYNTHETIC
+    synthetic = 300
+    least_real = math.ceil(share * synthetic / (1 - share))
+
+    SyntheticDistillationManifest(
+        "distill-1", synthetic, least_real, {}, ("sevt-1",), ("gen",)
+    )
+    with pytest.raises(ValueError, match="at least a quarter"):
+        SyntheticDistillationManifest(
+            "distill-1", synthetic, least_real - 1, {}, ("sevt-1",), ("gen",)
+        )
+
+
+def test_an_all_synthetic_training_plan_is_refused() -> None:
+    """A training plan without real events cannot be built."""
+    builder = SyntheticDistillationBuilder(generator_id="deterministic-v1")
+
+    with pytest.raises(ValueError, match="at least a quarter"):
+        builder.build_training_plan(
+            _reviewed_events(),
+            reviewer_id="reviewer-passport-1",
+            seed=123,
+            max_examples=3,
+            real_event_count=0,
+            **_PLAN_NAMES,
+        )

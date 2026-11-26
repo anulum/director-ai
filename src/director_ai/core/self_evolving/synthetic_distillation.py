@@ -19,6 +19,9 @@ from typing import Any
 from urllib.parse import urlparse
 
 from director_ai.core.training.jobs import TrainingJobSpec
+from director_ai.model_lifecycle.dataset_records import (
+    MIN_REAL_TRAIN_CLUSTER_FRACTION_WITH_SYNTHETIC,
+)
 
 from .feedback import FeedbackEvent, FeedbackLabel
 
@@ -103,7 +106,11 @@ class SyntheticDistillationManifest:
     benchmark_evidence: bool = False
 
     def __post_init__(self) -> None:
-        """Require a manifest id and a positive synthetic-event count."""
+        """Require a manifest id, a positive synthetic count and a quarter real.
+
+        The real share follows the dataset contracts' rule for any training set
+        with synthetic rows, so a distillation set can never be all synthetic.
+        """
         if not self.manifest_id.strip():
             raise ValueError("manifest_id is required")
         if self.synthetic_event_count <= 0:
@@ -112,6 +119,16 @@ class SyntheticDistillationManifest:
             raise ValueError("real_event_count must be non-negative")
         if self.benchmark_evidence:
             raise ValueError("synthetic manifests cannot be benchmark evidence")
+        total = self.real_event_count + self.synthetic_event_count
+        if (
+            self.real_event_count
+            < MIN_REAL_TRAIN_CLUSTER_FRACTION_WITH_SYNTHETIC * total
+        ):
+            raise ValueError(
+                "real_event_count must be at least a quarter of the distillation "
+                f"set, as for every training set with synthetic rows "
+                f"({self.real_event_count} real of {total})"
+            )
         object.__setattr__(self, "label_counts", dict(self.label_counts))
         object.__setattr__(
             self, "source_event_ids", tuple(map(str, self.source_event_ids))

@@ -541,6 +541,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     in the report.
   - **The report** moves to `director.live_red_team.v2`, with each tier's
     status, floor and gate, and each corpus's digest.
+- A synthetic distillation set can no longer be all synthetic.
+  `SyntheticDistillationManifest`, and so `build_training_plan()`,
+  accepted `real_event_count=0`. The dataset contracts already require
+  at least a quarter of real training clusters whenever synthetic rows
+  are used. A manifest now needs at least a quarter of real events, by
+  that same shared constant, or it is refused.
 
 ## [3.21.0] - 2026-07-29
 
