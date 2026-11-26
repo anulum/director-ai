@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 from collections import defaultdict
 from collections.abc import Sequence
@@ -23,7 +24,9 @@ import numpy as np
 try:
     from training.eval_ragtruth_token import _confusion_metrics, _enrich_cached_records
 except ModuleNotFoundError:  # pragma: no cover - flat script mode
-    from eval_ragtruth_token import _confusion_metrics, _enrich_cached_records
+    _flat = importlib.import_module("eval_ragtruth_token")
+    _confusion_metrics = _flat._confusion_metrics
+    _enrich_cached_records = _flat._enrich_cached_records
 
 
 DEFAULT_CALIBRATION_CACHE = Path(
@@ -71,7 +74,7 @@ def _load_json(path: Path) -> Any:
         return json.load(handle)
 
 
-def _bucket(value: object, bounds: Sequence[int]) -> str:
+def _bucket(value: float | str | None, bounds: Sequence[int]) -> str:
     numeric = int(value or 0)
     lower = 0
     for upper in bounds:
@@ -133,7 +136,7 @@ def select_rule(
     min_recall: float,
 ) -> dict[str, Any]:
     """Select a threshold rule from calibration records only."""
-    scored = []
+    scored: list[dict[str, Any]] = []
     for rule in _candidate_rules():
         metrics = _metrics(records, _flags(records, rule))
         scored.append({"rule": asdict(rule), "metrics": metrics})

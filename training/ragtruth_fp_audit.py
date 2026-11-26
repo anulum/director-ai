@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 from collections.abc import Iterable
 from pathlib import Path
@@ -24,7 +25,9 @@ try:
         _enrich_cached_records,
     )
 except ModuleNotFoundError:  # pragma: no cover - flat script mode
-    from eval_ragtruth_token import _confusion_metrics, _enrich_cached_records
+    _flat = importlib.import_module("eval_ragtruth_token")
+    _confusion_metrics = _flat._confusion_metrics
+    _enrich_cached_records = _flat._enrich_cached_records
 
 
 DEFAULT_FP_A_RESULT = Path(
@@ -310,6 +313,7 @@ def write_markdown(packet: dict[str, Any], path: Path) -> None:
 
 
 def parse_args() -> argparse.Namespace:
+    """Parse the cache, result and output paths and the calibration limits."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--cache", type=Path, default=DEFAULT_FP_A_CACHE)
     parser.add_argument("--result", type=Path, action="append", dest="results")
@@ -321,6 +325,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Build the false-positive audit and write it as JSON and Markdown."""
     args = parse_args()
     result_paths = args.results or [
         DEFAULT_FP_A_RESULT,
