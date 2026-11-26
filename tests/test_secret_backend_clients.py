@@ -291,6 +291,41 @@ def test_an_hvac_client_without_kv_v2_reads_is_refused(
         backend.get_secret("DIRECTOR_ADMIN_KEY")
 
 
+class _CountingVaultClient:
+    """An hvac client that counts each walk of its ``secrets.kv.v2`` chain."""
+
+    def __init__(self, response: object) -> None:
+        """Keep the KV namespace and start the count at zero."""
+        self.walks = 0
+        self._kv = types.SimpleNamespace(v2=_VaultKV2(response))
+
+    @property
+    def secrets(self) -> object:
+        """Return the ``secrets`` namespace and count the walk."""
+        self.walks += 1
+        return types.SimpleNamespace(kv=self._kv)
+
+
+def test_the_vault_kv_engine_is_checked_once_for_every_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two reads use the engine checked at the first; the chain is walked once."""
+    client = _CountingVaultClient({"data": {"data": {"DIRECTOR_ADMIN_KEY": "v"}}})
+
+    def build(url: str, token: str) -> object:
+        """Return the counting client."""
+        return client
+
+    module = types.ModuleType("hvac")
+    monkeypatch.setattr(module, "Client", build, raising=False)
+    monkeypatch.setitem(sys.modules, "hvac", module)
+    backend = VaultSecretsBackend(url="http://vault", token="t")
+
+    assert backend.get_secret("DIRECTOR_ADMIN_KEY") == "v"
+    assert backend.get_secret("DIRECTOR_ADMIN_KEY") == "v"
+    assert client.walks == 1
+
+
 def test_an_azure_sdk_client_without_get_secret_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

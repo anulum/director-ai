@@ -337,6 +337,41 @@ def test_every_no_go_block_reason_is_a_passport_reason() -> None:
     assert not is_no_go_block_reason("tenant_freeze")
 
 
+@pytest.mark.parametrize("review_required", [False, True])
+def test_an_irreversible_block_asks_for_review_only_when_the_policy_requires_it(
+    review_required: bool,
+) -> None:
+    """An irreversible block without required review is not marked for review.
+
+    The block is the same either way; only its review flag follows the
+    policy's ``require_human_review_for_irreversible``.
+    """
+    policy = NoGoPolicy(
+        irreversible_threshold=0.5,
+        require_human_review_for_irreversible=review_required,
+        enable_irreversibility_forecast=False,
+    )
+    decision = GuardDecision(
+        decision="warn",
+        risk_score=0.62,
+        confidence_low=0.55,
+        confidence_high=0.78,
+        policy_id="policy.physical",
+        reason="trajectory_uncertain",
+        tenant_safe_explanation="The physical action has unresolved risk.",
+        evidence_refs=("physical:trajectory",),
+        verifier_signals=(),
+        risk_envelope=_risk(action_category="physical", reversibility="irreversible"),
+    )
+
+    verdict = policy.evaluate(decision)
+
+    assert verdict.decision == "block"
+    assert verdict.reason == "no_go_irreversible_risk"
+    assert verdict.requires_human_review is review_required
+    assert verdict.original_decision == decision
+
+
 def test_event_linked_coherence_history_exports_without_payloads() -> None:
     """The export links coherence to events and carries no payload text."""
     registry = _registry()

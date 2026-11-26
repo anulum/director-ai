@@ -230,6 +230,31 @@ class TestFieldTypes:
         assert p.coherence_threshold == 1.0
         assert isinstance(p.coherence_threshold, float)
 
+    def test_a_profile_keeps_its_own_copy_of_the_tools(self) -> None:
+        """Changing the caller's tool list later leaves the profile unchanged."""
+        decoded_tools = ["search"]
+        overridden_tools = ["cite"]
+        decoded = AgentProfile.from_dict(
+            {"agent_id": "a1", "allowed_tools": decoded_tools}
+        )
+        overridden = AgentProfile.for_role("coder", allowed_tools=overridden_tools)
+
+        decoded_tools.append("shell")
+        overridden_tools.append("shell")
+
+        assert decoded.allowed_tools == ["search"]
+        assert overridden.allowed_tools == ["cite"]
+
+    def test_decoded_data_without_an_agent_id_keeps_the_default(self) -> None:
+        """A mapping without ``agent_id`` gives the field's default, an empty id.
+
+        Every field absent from the mapping keeps its default, as for any
+        other field; ``from_dict`` generates no id, unlike ``for_role``.
+        """
+        p = AgentProfile.from_dict({"role": "coder", "max_steps": 7})
+        assert p == AgentProfile(role="coder", max_steps=7)
+        assert p.agent_id == ""
+
 
 # ── Role Defaults ───────────────────────────────────────────────────────
 
