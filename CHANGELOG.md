@@ -227,6 +227,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `director-ai-lite` streaming guard now halts when an injected
+  scorer returns a NaN or infinite coherence. Every comparison with NaN
+  is false, so such a score never fell below the threshold and the guard
+  let the whole stream through. The scorer is also checked: one without a
+  callable `review` is refused with `TypeError` when the guard is built,
+  not at the first token, and a score that is not an int or a float, a
+  bool or a numeric string included, is refused with `TypeError`. The
+  scorer call no longer sits behind a type ignore.
 - The ReDoS guard on operator-supplied regexes now also walks both arms
   of a conditional group. It skipped `(?(1)…|…)` entirely, so a pattern
   such as `(a)?(?(1)(b+)+$|c)` passed the guard although it backtracks

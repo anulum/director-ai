@@ -25,9 +25,11 @@ director-ai-lite[full]``) and pass its scorer to :class:`StreamGuard`.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from typing import Protocol, runtime_checkable
 
 from ._coherence import combine_weighted_coherence
 
@@ -60,6 +62,54 @@ def _factual_divergence(accumulated: str, fact_words: set[str]) -> float:
         return 0.0
     grounded = len(words & fact_words)
     return 1.0 - grounded / len(words)
+
+
+@runtime_checkable
+class _Reviewer(Protocol):
+    """A scorer with ``review(prompt, text) -> (approved, score)``."""
+
+    def review(self, prompt: str, text: str, /) -> tuple[object, object]:
+        """Return the scorer's decision and its score object."""
+        ...
+
+
+@runtime_checkable
+class _Scored(Protocol):
+    """A score object with a ``score`` attribute, as ``CoherenceScore`` has."""
+
+    score: object
+
+
+def _reviewer(scorer: object) -> _Reviewer:
+    """Return ``scorer`` as a reviewer, or raise ``TypeError``."""
+    if not isinstance(scorer, _Reviewer) or not callable(scorer.review):
+        raise TypeError(
+            "scorer must expose a callable review(prompt, text), "
+            f"got {type(scorer).__name__}"
+        )
+    return scorer
+
+
+def _scorer_coherence(score: object) -> float:
+    """Return the coherence a scorer's score object carries.
+
+    Raises
+    ------
+    TypeError
+        If ``score`` has no ``score`` attribute, or it is not an int or a
+        float; a bool and a numeric string are refused too.
+    """
+    if not isinstance(score, _Scored):
+        raise TypeError(
+            "scorer.review() must return a score object with a `score`, "
+            f"got {type(score).__name__}"
+        )
+    value = score.score
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise TypeError(
+            f"scorer score must be an int or a float, got {type(value).__name__}"
+        )
+    return float(value)
 
 
 @dataclass
@@ -96,6 +146,16 @@ class StreamGuard:
     scorer:
         Optional ``review(prompt, text) -> (_, score)`` object (e.g. the full
         package's NLI scorer) that overrides the heuristic for higher accuracy.
+        It must have a callable ``review``, checked when the guard is built,
+        and each ``score.score`` must be an int or a float. A NaN or infinite
+        score halts the stream, so a broken scorer never lets text through.
+
+    Raises
+    ------
+    ValueError
+        If ``threshold`` is outside [0, 1].
+    TypeError
+        If ``scorer`` has no callable ``review``.
     """
 
     def __init__(
@@ -110,12 +170,12 @@ class StreamGuard:
         self._facts = dict(facts or {})
         self._fact_words = _content_words(" ".join(self._facts.values()))
         self._threshold = threshold
-        self._scorer = scorer
+        self._scorer = None if scorer is None else _reviewer(scorer)
 
     def _coherence(self, prompt: str, accumulated: str) -> float:
         if self._scorer is not None:
-            _, score = self._scorer.review(prompt, accumulated)  # type: ignore[attr-defined]
-            return float(score.score)
+            _, score = self._scorer.review(prompt, accumulated)
+            return _scorer_coherence(score)
         divergence = _factual_divergence(accumulated, self._fact_words)
         return combine_weighted_coherence(
             h_logic=0.0,
@@ -136,6 +196,13 @@ class StreamGuard:
             accumulated += token
             coherence = self._coherence(prompt, accumulated)
             result.coherence_history.append(coherence)
+            if not math.isfinite(coherence):
+                result.halted = True
+                result.halt_index = index
+                result.halt_reason = (
+                    f"scorer returned a non-finite coherence ({coherence})"
+                )
+                break
             if coherence < self._threshold:
                 result.halted = True
                 result.halt_index = index
