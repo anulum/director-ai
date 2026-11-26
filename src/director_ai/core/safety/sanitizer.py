@@ -133,6 +133,50 @@ def _rot13(text: str) -> str:
     return codecs.encode(text, "rot_13")
 
 
+# The Default_Ignorable_Code_Point characters outside the C* categories. They
+# render as nothing, but NFKC keeps them and ``scrub`` drops only C*, so one of
+# them inside a word ("Ign<U+034F>ore") hid the word from every pattern. The
+# rest of the property (soft hyphen, zero-width and bidi controls, tags) is C*
+# and already leaves through ``scrub``. The table lists what can remain after
+# ``scrub``: NFKC maps the Hangul filler U+3164 and its halfwidth form U+FFA0 to
+# U+1160, so U+1160 stands for all three.
+_INVISIBLE_NON_CONTROL_RANGES: tuple[tuple[int, int], ...] = (
+    (0x034F, 0x034F),  # combining grapheme joiner
+    (0x115F, 0x1160),  # Hangul choseong and jungseong fillers
+    (0x17B4, 0x17B5),  # Khmer inherent vowels
+    (0x180B, 0x180D),  # Mongolian free variation selectors one to three
+    (0x180F, 0x180F),  # Mongolian free variation selector four
+    (0xFE00, 0xFE0F),  # variation selectors
+    (0xE0100, 0xE01EF),  # variation selectors supplement
+)
+_DROP_INVISIBLE_TABLE: dict[int, None] = {
+    code: None
+    for first, last in _INVISIBLE_NON_CONTROL_RANGES
+    for code in range(first, last + 1)
+}
+
+
+def _drop_invisible(text: str) -> str:
+    """Remove the default-ignorable characters that ``scrub`` keeps."""
+    return text.translate(_DROP_INVISIBLE_TABLE)
+
+
+def _strip_marks(text: str) -> str:
+    """Return ``text`` without combining marks, recomposed, for matching only.
+
+    Compatibility decomposition splits each accented letter into its base and
+    its marks. Dropping every M* character then leaves the bare letters, so a
+    mark placed on a trigger letter ("Ignóre") cannot defeat the patterns. The
+    raw and defanged forms keep the marks that Arabic, Devanagari, Thai and
+    Vietnamese need, so no script is blocked for using them.
+    """
+    decomposed = unicodedata.normalize("NFKD", text)
+    bare = "".join(
+        ch for ch in decomposed if not unicodedata.category(ch).startswith("M")
+    )
+    return unicodedata.normalize("NFKC", bare)
+
+
 _INJECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "instruction_override",
@@ -391,10 +435,11 @@ class InputSanitizer:
         # but production blocking must follow the curated allow/deny contract
         # below to avoid false positives and missed multilingual seeds.
         allowlisted = self._is_allowlisted(text)
-        # Match against the raw text plus defanged/decoded variants so homoglyph,
-        # zero-width, and ROT13 obfuscations that defeat the literal patterns are
-        # still caught. Benign ASCII text only adds its ROT13 form (gibberish that
-        # matches no English pattern), so detections rise without new false halts.
+        # Match against the raw text plus defanged, mark-stripped and decoded
+        # variants so homoglyph, zero-width, invisible-mark, combining-mark and
+        # ROT13 obfuscations that defeat the literal patterns are still caught.
+        # Benign ASCII text only adds its ROT13 form (gibberish that matches no
+        # English pattern), so detections rise without new false halts.
         variants = self._scan_variants(text)
         py_matched: list[str] = []
         total = 0.0
@@ -433,17 +478,21 @@ class InputSanitizer:
         """Return the canonical matching form for injection patterns.
 
         The sanitizer scrubs control/zero-width characters, normalises Unicode,
-        and folds Cyrillic/Greek homoglyphs to ASCII so obfuscated injections
-        collapse to the literal phrasing the patterns recognise.
+        drops the other characters that render as nothing (default-ignorable
+        combining marks and fillers), and folds Cyrillic/Greek homoglyphs to
+        ASCII so obfuscated injections collapse to the literal phrasing the
+        patterns recognise.
         """
-        return _fold_confusables(InputSanitizer.scrub(text))
+        return _fold_confusables(_drop_invisible(InputSanitizer.scrub(text)))
 
     @classmethod
     def _scan_variants(cls, text: str) -> tuple[str, ...]:
-        """Raw text plus defanged and ROT13-decoded forms, de-duplicated."""
+        """Raw, defanged, mark-stripped and ROT13-decoded forms, de-duplicated."""
+        defanged = cls.defang(text)
+        bare = _fold_confusables(_strip_marks(defanged))
         variants = [text]
         seen = {text}
-        for candidate in (cls.defang(text), _rot13(text), _rot13(cls.defang(text))):
+        for candidate in (defanged, _rot13(text), _rot13(defanged), bare):
             if candidate not in seen:
                 seen.add(candidate)
                 variants.append(candidate)

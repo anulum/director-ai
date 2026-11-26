@@ -9,7 +9,7 @@
     "python_model_classes": 1214,
     "python_model_source_modules": 622,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 909
+    "test_files": 910
   },
   "documentation": {
     "public_pages": [
@@ -6965,6 +6965,7 @@
       "tests/test_safety_ops_mixin.py",
       "tests/test_safety_protocol.py",
       "tests/test_sanitizer.py",
+      "tests/test_sanitizer_invisible_marks.py",
       "tests/test_sbom_generation.py",
       "tests/test_scorer_backend.py",
       "tests/test_scorer_config.py",

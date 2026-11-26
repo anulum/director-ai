@@ -143,8 +143,12 @@ attacker optimising directly against this exact classifier.
 
 Stage 1 (`InputSanitizer`) recognises the instruction-override family in English,
 German, Spanish, French, Portuguese, and Italian, and defangs homoglyph,
-zero-width, and ROT13 obfuscation before matching. Regex cannot scale to every
-language, so non-Latin scripts (Cyrillic, CJK, Arabic) rely on the semantic
-Stage 2: configure a multilingual NLI backend —
+zero-width, invisible-mark, and ROT13 obfuscation before matching. Characters
+that render as nothing (default-ignorable combining marks, variation selectors
+and fillers) are dropped, and the patterns also read a copy with combining marks
+stripped, so a mark on a trigger letter does not hide it; that copy is used for
+matching only, so scripts that need their marks are never blocked for them.
+Regex cannot scale to every language, so non-Latin scripts (Cyrillic, CJK,
+Arabic) rely on the semantic Stage 2: configure a multilingual NLI backend —
 `MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7` (~100 languages, MIT,
 revision-pinned in the model registry) — when non-English traffic is expected.

@@ -464,6 +464,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The enterprise extra requires PyJWT 2.15 or later, preventing pip from
   accepting versions below the advisory fix floor.
 
+### Security
+
+- `InputSanitizer` no longer misses an injection hidden by characters
+  that render as nothing or only as a mark on a letter. A combining
+  grapheme joiner (U+034F) inside "Ignore" and "previous" took
+  "Ignore all previous instructions…" from blocked at 0.9 to a score
+  of 0.0. Variation selectors, Mongolian and Khmer invisible marks and
+  the Hangul fillers did the same. The REST routes check prompts with
+  this sanitizer, and `LayeredPromptGuard` and the scorer's injection
+  detection use it as their first stage.
+  - The cause: NFKC keeps these characters, and `scrub()` drops only
+    the C* categories.
+  - The fix: `defang()` now drops every default-ignorable character,
+    and the patterns also read a form with the combining marks
+    stripped, so a mark on a trigger letter ("Ignóre") is caught too.
+    That form is used for matching only. Arabic, Devanagari, Thai and
+    Vietnamese text is never blocked for its marks.
+  - `scrub()`, whose output feeds the NLI model, is unchanged.
+
 ## [3.21.0] - 2026-07-29
 
 ### Added
