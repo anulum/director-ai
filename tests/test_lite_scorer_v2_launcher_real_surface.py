@@ -67,14 +67,19 @@ def _write_training_script(root: Path) -> None:
 
 
 def _write_uv_shim(root: Path) -> Path:
-    """Write a local ``uv`` executable that preserves the planned argv contract."""
+    """Write a local ``uv`` executable that preserves the planned argv contract.
+
+    The shim runs under this test's own interpreter, and it runs a planned
+    ``python`` with that interpreter too, as ``uv run`` would with the
+    project's. The test therefore needs no ``python`` on PATH.
+    """
     bin_dir = root / "bin"
     bin_dir.mkdir()
     uv = bin_dir / "uv"
     uv.write_text(
         "\n".join(
             [
-                "#!/usr/bin/env python3",
+                f"#!{sys.executable}",
                 "from __future__ import annotations",
                 "",
                 "import json",
@@ -89,7 +94,10 @@ def _write_uv_shim(root: Path) -> Path:
                 ")",
                 "if argv[:2] != ['run', '--frozen']:",
                 "    raise SystemExit(64)",
-                "raise SystemExit(subprocess.run(argv[2:], check=False).returncode)",
+                "command = argv[2:]",
+                "if command[:1] == ['python']:",
+                "    command[0] = sys.executable",
+                "raise SystemExit(subprocess.run(command, check=False).returncode)",
             ]
         )
         + "\n",

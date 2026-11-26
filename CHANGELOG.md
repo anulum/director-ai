@@ -259,6 +259,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `benchmarks/run_vertex_model_package_campaign.sh` no longer needs a
+  `python` command. It uses `$PYTHON` when set, otherwise `python3`,
+  otherwise `python`, and fails with a clear message when there is
+  none. The launcher test's `uv` stand-in also runs a planned `python`
+  with the test's own interpreter. Both tests now pass on a host that
+  has only `python3`.
 - Both gRPC servers check the generated registration function before
   they call it. The `*_pb2_grpc` modules are generated without types, so
   the servers called `add_…Servicer_to_server` behind type ignores. Each

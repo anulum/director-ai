@@ -9,6 +9,16 @@
 
 set -euo pipefail
 
+# The interpreter for the inline checks and the JSON print: $PYTHON when set,
+# otherwise python3, otherwise python. Hosts often ship only one of the two.
+if [ -z "${PYTHON:-}" ]; then
+    PYTHON="$(command -v python3 || command -v python || true)"
+fi
+if [ -z "${PYTHON}" ]; then
+    echo "No Python interpreter found: set PYTHON, or install python3." >&2
+    exit 1
+fi
+
 PROJECT="${PROJECT:-gotm-director-ai}"
 REGION="${REGION:-europe-west4}"
 BUCKET="${BUCKET:-gs://gotm-director-ai-training}"
@@ -75,7 +85,7 @@ RUN_PREFIX="${CUSTOM_PREFIX:-benchmarks/model-packages/campaigns/${RUN_ID}}"
 IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT}/${REPO}/${IMAGE_NAME}:${COMMIT_SHA}"
 
 export BOOT_DISK_SIZE_GB MIN_FREE_GB
-python - <<'PY'
+"${PYTHON}" - <<'PY'
 import os
 
 boot_disk_size_gb = int(os.environ["BOOT_DISK_SIZE_GB"])
@@ -110,7 +120,7 @@ fi
 export MACHINE_TYPE ACCELERATOR ACCELERATOR_COUNT IMAGE_URI
 export BOOT_DISK_TYPE BOOT_DISK_SIZE_GB BUCKET RUN_PREFIX MIN_FREE_GB
 export FULL_COMMIT_SHA GIT_BRANCH MODEL_ALIASES STAGE_IDS CONFIG_FILE
-python - <<'PY'
+"${PYTHON}" - <<'PY'
 import json
 import os
 
@@ -171,7 +181,7 @@ PY
 if [[ "${DRY_RUN}" -eq 1 ]]; then
     echo "=== dry run ==="
     echo "  config              = ${CONFIG_FILE}"
-    python -m json.tool "${CONFIG_FILE}"
+    "${PYTHON}" -m json.tool "${CONFIG_FILE}"
     exit 0
 fi
 
