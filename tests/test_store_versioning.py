@@ -19,6 +19,8 @@ interplay, retrieval filtering) stays in ``tests/test_vector_store.py``.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 
 from director_ai.core.retrieval.vector_store import VectorGroundTruthStore
@@ -43,22 +45,30 @@ _LEDGER_METHODS = (
 
 
 class TestMixinComposition:
-    def test_store_composes_the_mixin(self):
+    """Where the version-ledger methods live."""
+
+    def test_store_composes_the_mixin(self) -> None:
+        """The vector store derives from the version-ledger mixin."""
         assert issubclass(VectorGroundTruthStore, VersionLedgerMixin)
 
-    def test_ledger_methods_live_on_the_mixin_only(self):
+    def test_ledger_methods_live_on_the_mixin_only(self) -> None:
+        """Every ledger method is defined on the mixin and not on the store."""
         for name in _LEDGER_METHODS:
             assert name in vars(VersionLedgerMixin)
             assert name not in vars(VectorGroundTruthStore)
 
-    def test_module_exports_only_the_mixin(self):
+    def test_module_exports_only_the_mixin(self) -> None:
+        """The versioning module exports the mixin alone."""
         import director_ai.core.retrieval.vector_store._versioning as module
 
         assert module.__all__ == ["VersionLedgerMixin"]
 
 
 class TestLedgerRoundTrip:
-    def test_replace_bumps_version_and_records_superseded_hash(self):
+    """Writing ledger events and reading them back."""
+
+    def test_replace_bumps_version_and_records_superseded_hash(self) -> None:
+        """A replacement bumps the patch version and records the old content hash."""
         store = VectorGroundTruthStore(tenant_id="t1")
         store.add_fact("dose", "10 mg daily")
         first = store.fact_version_record("dose")
@@ -70,7 +80,8 @@ class TestLedgerRoundTrip:
         assert event["from_hash"] == first["content_hash"]
         assert store.replacement_records()[0]["reason"] == "new guidance"
 
-    def test_retract_removes_fact_and_appends_ledger_event(self):
+    def test_retract_removes_fact_and_appends_ledger_event(self) -> None:
+        """A retraction removes the fact and records its reason."""
         store = VectorGroundTruthStore(tenant_id="t1")
         store.add_fact("dose", "10 mg daily")
         event = store.retract_fact("dose", reason="withdrawn")
@@ -78,20 +89,26 @@ class TestLedgerRoundTrip:
         assert store.retraction_records()[0]["reason"] == "withdrawn"
         assert store.facts == {}
 
-    def test_retract_unknown_fact_raises_key_error(self):
+    def test_retract_unknown_fact_raises_key_error(self) -> None:
+        """Retracting a fact that does not exist raises KeyError."""
         store = VectorGroundTruthStore()
         with pytest.raises(KeyError, match="cannot retract unknown fact"):
             store.retract_fact("ghost")
 
-    def test_non_string_reason_is_rejected(self):
+    def test_non_string_reason_is_rejected(self) -> None:
+        """A reason that is not a string is refused by name."""
         store = VectorGroundTruthStore(tenant_id="t1")
         store.add_fact("dose", "10 mg daily")
+        retract: Callable[..., object] = store.retract_fact
         with pytest.raises(ValueError, match="reason must be a string"):
-            store.retract_fact("dose", reason=None)  # type: ignore[arg-type]
+            retract("dose", reason=None)
 
 
 class TestFreshnessSignals:
-    def test_status_metadata_surfaces_as_numeric_signal(self):
+    """Freshness and status signals derived from fact metadata."""
+
+    def test_status_metadata_surfaces_as_numeric_signal(self) -> None:
+        """Citation status and source timestamp surface as a numeric signal."""
         store = VectorGroundTruthStore(tenant_id="t1")
         store.add_fact(
             "dose",
@@ -102,7 +119,8 @@ class TestFreshnessSignals:
         assert signal["status"] == "active"
         assert signal["published_at"] == 1700.0
 
-    def test_non_numeric_timestamp_is_rejected(self):
+    def test_non_numeric_timestamp_is_rejected(self) -> None:
+        """A source timestamp that is not numeric is refused by name."""
         store = VectorGroundTruthStore(tenant_id="t1")
         store.add_fact(
             "dose",

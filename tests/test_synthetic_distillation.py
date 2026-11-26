@@ -35,7 +35,31 @@ def _reviewed_events() -> list[FeedbackEvent]:
     ]
 
 
-def test_synthetic_example_requires_source_events_and_reviewer():
+_PLAN_NAMES: dict[str, str] = {
+    "manifest_id": "distill-20260513-a",
+    "dataset_uri": "env://DIRECTOR_SYNTHETIC_DISTILLATION_DATASET",
+    "output_uri": "env://DIRECTOR_SYNTHETIC_DISTILLATION_OUTPUT",
+    "base_model_ref": "factcg-deberta-v3-large",
+    "schedule_id": "nightly-reviewed-feedback",
+}
+"""The string arguments of a valid training plan."""
+
+
+def _valid_plan(**names: str) -> SyntheticDistillationPlan:
+    """Build a training plan from the reviewed events, with names overridden."""
+    builder = SyntheticDistillationBuilder(generator_id="deterministic-v1")
+    return builder.build_training_plan(
+        _reviewed_events(),
+        reviewer_id="reviewer-passport-1",
+        seed=123,
+        max_examples=3,
+        real_event_count=4,
+        **{**_PLAN_NAMES, **names},
+    )
+
+
+def test_synthetic_example_requires_source_events_and_reviewer() -> None:
+    """An example needs its source events and a reviewer."""
     with pytest.raises(ValueError, match="source_event_ids"):
         SyntheticExample(
             prompt="synthetic prompt",
@@ -59,7 +83,8 @@ def test_synthetic_example_requires_source_events_and_reviewer():
         )
 
 
-def test_synthetic_example_audit_payload_excludes_generated_text_by_default():
+def test_synthetic_example_audit_payload_excludes_generated_text_by_default() -> None:
+    """The audit payload leaves the generated text out; the training row keeps it."""
     example = SyntheticExample(
         prompt="synthetic prompt with private tenant detail",
         response="synthetic response with private tenant detail",
@@ -78,7 +103,8 @@ def test_synthetic_example_audit_payload_excludes_generated_text_by_default():
     assert example.to_training_row()["prompt"].startswith("synthetic prompt")
 
 
-def test_distillation_builder_is_seed_deterministic_and_provenance_preserving():
+def test_distillation_builder_is_seed_deterministic_and_provenance_preserving() -> None:
+    """The same seed gives the same examples, each tracing to its source event."""
     builder = SyntheticDistillationBuilder(generator_id="deterministic-v1")
 
     first = builder.generate(
@@ -100,7 +126,10 @@ def test_distillation_builder_is_seed_deterministic_and_provenance_preserving():
     assert {example.generator_id for example in first} == {"deterministic-v1"}
 
 
-def test_distillation_manifest_rejects_duplicates_and_separates_dataset_counts():
+def test_distillation_manifest_rejects_duplicates_and_separates_dataset_counts() -> (
+    None
+):
+    """The manifest refuses duplicates and counts synthetic and real events apart."""
     example = SyntheticExample(
         prompt="duplicate synthetic prompt",
         response="",
@@ -132,7 +161,8 @@ def test_distillation_manifest_rejects_duplicates_and_separates_dataset_counts()
     assert "duplicate synthetic prompt" not in str(payload)
 
 
-def test_builder_rejects_unreviewed_source_events():
+def test_builder_rejects_unreviewed_source_events() -> None:
+    """A source event without a reviewer is refused."""
     builder = SyntheticDistillationBuilder(generator_id="deterministic-v1")
     events = [
         FeedbackEvent(
@@ -152,7 +182,8 @@ def test_builder_rejects_unreviewed_source_events():
         )
 
 
-def test_builder_creates_training_plan_without_submitting_job():
+def test_builder_creates_training_plan_without_submitting_job() -> None:
+    """The plan describes the training job, its labels and env, without submitting it."""
     builder = SyntheticDistillationBuilder(generator_id="deterministic-v1")
 
     plan = builder.build_training_plan(
@@ -195,7 +226,8 @@ def test_builder_creates_training_plan_without_submitting_job():
     assert audit_payload["training_job"]["submitted"] is False
 
 
-def test_training_plan_rejects_dataset_uri_with_embedded_credentials():
+def test_training_plan_rejects_dataset_uri_with_embedded_credentials() -> None:
+    """A dataset URI with embedded credentials is refused."""
     builder = SyntheticDistillationBuilder(generator_id="deterministic-v1")
 
     with pytest.raises(ValueError, match="embedded credentials"):
@@ -213,7 +245,10 @@ def test_training_plan_rejects_dataset_uri_with_embedded_credentials():
         )
 
 
-def test_synthetic_example_validates_prompt_generator_and_includes_text_on_request():
+def test_synthetic_example_validates_prompt_generator_and_includes_text_on_request() -> (
+    None
+):
+    """An example checks its prompt and generator, and includes text only on request."""
     with pytest.raises(ValueError, match="prompt"):
         SyntheticExample(
             prompt="",
@@ -249,7 +284,8 @@ def test_synthetic_example_validates_prompt_generator_and_includes_text_on_reque
     assert example.to_dict(include_generated_text=True)["prompt"].startswith("One")
 
 
-def test_distillation_manifest_and_plan_validate_counts_and_flags():
+def test_distillation_manifest_and_plan_validate_counts_and_flags() -> None:
+    """Manifests and plans refuse inconsistent counts and benchmark-evidence flags."""
     example = SyntheticExample(
         prompt="unique synthetic prompt",
         response="",
@@ -264,6 +300,7 @@ def test_distillation_manifest_and_plan_validate_counts_and_flags():
         real_event_count=0,
         manifest_id="distill-1",
     )
+    job = _valid_plan().training_job
 
     with pytest.raises(ValueError, match="examples"):
         SyntheticDistillationManifest.from_examples(
@@ -288,18 +325,15 @@ def test_distillation_manifest_and_plan_validate_counts_and_flags():
             benchmark_evidence=True,
         )
     with pytest.raises(ValueError, match="examples"):
-        SyntheticDistillationPlan((), manifest, object())  # type: ignore[arg-type]
+        SyntheticDistillationPlan((), manifest, job)
     # A non-empty example set whose size disagrees with the manifest count is a
     # provenance error — the manifest above attests exactly one synthetic event.
     with pytest.raises(ValueError, match="example count must match manifest"):
-        SyntheticDistillationPlan(
-            (example, example),
-            manifest,
-            object(),  # type: ignore[arg-type]
-        )
+        SyntheticDistillationPlan((example, example), manifest, job)
 
 
-def test_builder_rejects_source_event_without_event_id():
+def test_builder_rejects_source_event_without_event_id() -> None:
+    """A source event without an event id is refused."""
     builder = SyntheticDistillationBuilder(generator_id="deterministic-v1")
     events = [
         FeedbackEvent(
@@ -319,7 +353,8 @@ def test_builder_rejects_source_event_without_event_id():
         )
 
 
-def test_builder_validates_generation_and_training_plan_arguments():
+def test_builder_validates_generation_and_training_plan_arguments() -> None:
+    """Blank or credential-bearing generation and plan arguments are refused."""
     with pytest.raises(ValueError, match="generator_id"):
         SyntheticDistillationBuilder(generator_id="")
 
@@ -339,7 +374,7 @@ def test_builder_validates_generation_and_training_plan_arguments():
             max_examples=0,
         )
 
-    invalid_plan_args = [
+    invalid_plan_args: list[dict[str, str]] = [
         {"dataset_uri": ""},
         {"output_uri": ""},
         {"base_model_ref": ""},
@@ -347,23 +382,12 @@ def test_builder_validates_generation_and_training_plan_arguments():
         {"output_uri": "https://user@example.test/out"},
     ]
     for override in invalid_plan_args:
-        kwargs = {
-            "reviewer_id": "reviewer-passport-1",
-            "seed": 123,
-            "max_examples": 3,
-            "real_event_count": 4,
-            "manifest_id": "distill-20260513-a",
-            "dataset_uri": "env://DIRECTOR_SYNTHETIC_DISTILLATION_DATASET",
-            "output_uri": "env://DIRECTOR_SYNTHETIC_DISTILLATION_OUTPUT",
-            "base_model_ref": "factcg-deberta-v3-large",
-            "schedule_id": "nightly-reviewed-feedback",
-            **override,
-        }
         with pytest.raises(ValueError):
-            builder.build_training_plan(_reviewed_events(), **kwargs)
+            _valid_plan(**override)
 
 
-def test_builder_handles_single_token_prompts_and_deduplicates_generated_rows():
+def test_builder_handles_single_token_prompts_and_deduplicates_generated_rows() -> None:
+    """Single-token prompts produce one deduplicated synthetic row."""
     builder = SyntheticDistillationBuilder(generator_id="deterministic-v1")
     events = [
         FeedbackEvent(
