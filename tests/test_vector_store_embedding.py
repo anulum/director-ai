@@ -5,11 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — embedding vector backend tests
+"""The sentence-transformer and Chroma vector backends, against fake libraries."""
 
 from __future__ import annotations
 
 import sys
 import types
+from collections.abc import Callable
+from dataclasses import dataclass
 
 import pytest
 
@@ -22,14 +25,18 @@ from director_ai.core.retrieval.vector_store.embedding import (
 
 
 def _install_sentence_transformer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Install a fake ``sentence_transformers`` whose model embeds by keyword."""
     module = types.ModuleType("sentence_transformers")
 
     class FakeSentenceTransformer:
+        """A model with the real ``encode(text, normalize_embeddings=False)``."""
+
         def __init__(self, model_name: str, device: str | None = None) -> None:
             self.model_name = model_name
             self.device = device
 
-        def encode(self, text: str, *, normalize_embeddings: bool):
+        def encode(self, text: str, normalize_embeddings: bool = False) -> list[float]:
+            """Return a unit vector chosen by a keyword of the text."""
             assert normalize_embeddings is True
             if "opposite" in text:
                 return [-1.0, 0.0]
@@ -37,13 +44,14 @@ def _install_sentence_transformer(monkeypatch: pytest.MonkeyPatch) -> None:
                 return [0.0, 1.0]
             return [1.0, 0.0]
 
-    module.SentenceTransformer = FakeSentenceTransformer
+    module.__dict__["SentenceTransformer"] = FakeSentenceTransformer
     monkeypatch.setitem(sys.modules, "sentence_transformers", module)
 
 
 def test_sentence_transformer_backend_requires_optional_dependency(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Without sentence-transformers the backend raises an actionable ImportError."""
     monkeypatch.setitem(sys.modules, "sentence_transformers", None)
 
     with pytest.raises(ImportError, match="sentence-transformers"):
@@ -53,6 +61,7 @@ def test_sentence_transformer_backend_requires_optional_dependency(
 def test_sentence_transformer_backend_add_query_count_and_delete(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Documents are added, queried per tenant, counted and deleted by id list."""
     _install_sentence_transformer(monkeypatch)
     backend = SentenceTransformerBackend("local-embedder")
 
@@ -69,8 +78,9 @@ def test_sentence_transformer_backend_add_query_count_and_delete(
         row["id"] for row in backend.query("opposite question", tenant_id="tenant-a")
     ] == ["doc-c"]
 
+    delete: Callable[..., object] = backend.delete
     with pytest.raises(ValueError, match="doc_ids must be a list"):
-        backend.delete("doc-a")  # type: ignore[arg-type]
+        delete("doc-a")
     with pytest.raises(ValueError, match="non-empty strings"):
         backend.delete(["doc-a", " "])
     assert backend.delete([]) == 0
@@ -81,10 +91,14 @@ def test_sentence_transformer_backend_add_query_count_and_delete(
 def test_sentence_transformer_backend_accepts_injected_model(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """An injected embedding model is used without the optional dependency."""
     monkeypatch.setitem(sys.modules, "sentence_transformers", None)
 
     class InjectedModel:
-        def encode(self, text: str, *, normalize_embeddings: bool):
+        """An injected model with the real ``encode`` signature."""
+
+        def encode(self, text: str, normalize_embeddings: bool = False) -> list[float]:
+            """Return a vertical or horizontal unit vector."""
             assert normalize_embeddings is True
             return [0.0, 1.0] if "vertical" in text else [1.0, 0.0]
 
@@ -96,78 +110,120 @@ def test_sentence_transformer_backend_accepts_injected_model(
 
 
 def test_sentence_transformer_backend_rejects_model_without_encode() -> None:
+    """A model whose ``encode`` is not callable is refused."""
+
     class NotAModel:
+        """An object whose ``encode`` is a plain attribute."""
+
         encode = "not callable"
 
+    build: Callable[..., SentenceTransformerBackend] = SentenceTransformerBackend
     with pytest.raises(ValueError, match="callable encode method"):
-        SentenceTransformerBackend(model=NotAModel())  # type: ignore[arg-type]
+        build(model=NotAModel())
 
 
 class _FakeCollection:
+    """A Chroma collection that records what it is given."""
+
     def __init__(self) -> None:
         self.added: list[dict[str, object]] = []
         self.deleted: list[list[str]] = []
         self.query_result: dict[str, object] = {}
         self._count = 0
 
-    def add(self, *, ids, documents, metadatas) -> None:
+    def add(
+        self,
+        *,
+        ids: list[str],
+        documents: list[str],
+        metadatas: list[dict[str, object]],
+    ) -> None:
+        """Record an added batch."""
         self.added.append({"ids": ids, "documents": documents, "metadatas": metadatas})
         self._count += len(ids)
 
-    def query(self, *, query_texts, n_results, where):
+    def query(
+        self,
+        *,
+        query_texts: list[str],
+        n_results: int,
+        where: dict[str, object] | None,
+    ) -> dict[str, object]:
+        """Return the prepared query result."""
         return self.query_result
 
     def count(self) -> int:
+        """Return the number of stored documents."""
         return self._count
 
-    def delete(self, *, ids) -> None:
+    def delete(self, *, ids: list[str]) -> None:
+        """Record a deleted batch."""
         self.deleted.append(ids)
         self._count = max(self._count - len(ids), 0)
 
 
 class _FakeChromaClient:
+    """A Chroma client with one recorded collection."""
+
     def __init__(self) -> None:
         self.collection = _FakeCollection()
-        self.create_kwargs: dict[str, object] | None = None
+        self.create_kwargs: dict[str, object] = {}
 
-    def get_or_create_collection(self, **kwargs):
+    def get_or_create_collection(self, **kwargs: object) -> _FakeCollection:
+        """Record the collection arguments and return the collection."""
         self.create_kwargs = kwargs
         return self.collection
+
+
+class _FakeEmbeddingFunction:
+    """Chroma's sentence-transformer embedding function, by model name."""
+
+    def __init__(self, *, model_name: str) -> None:
+        self.model_name = model_name
+
+
+@dataclass
+class _ChromaCalls:
+    """What the fake ``chromadb`` module was asked to build."""
+
+    client: _FakeChromaClient | None = None
+    persistent_path: str | None = None
+
+    @property
+    def last_client(self) -> _FakeChromaClient:
+        """Return the client built last; a test reads it only after a build."""
+        assert self.client is not None
+        return self.client
 
 
 def _install_chroma(
     monkeypatch: pytest.MonkeyPatch,
     *,
     include_embedding_function: bool = True,
-) -> dict[str, object]:
-    calls: dict[str, object] = {}
+) -> _ChromaCalls:
+    """Install a fake ``chromadb`` and return the record of what it built."""
+    calls = _ChromaCalls()
     chromadb = types.ModuleType("chromadb")
 
-    def client_factory():
-        client = _FakeChromaClient()
-        calls["client"] = client
-        return client
+    def client_factory() -> _FakeChromaClient:
+        calls.client = _FakeChromaClient()
+        return calls.client
 
-    def persistent_factory(*, path: str):
-        client = _FakeChromaClient()
-        calls["persistent_path"] = path
-        calls["client"] = client
-        return client
+    def persistent_factory(*, path: str) -> _FakeChromaClient:
+        calls.persistent_path = path
+        calls.client = _FakeChromaClient()
+        return calls.client
 
-    chromadb.Client = client_factory
-    chromadb.PersistentClient = persistent_factory
+    chromadb.__dict__["Client"] = client_factory
+    chromadb.__dict__["PersistentClient"] = persistent_factory
     monkeypatch.setitem(sys.modules, "chromadb", chromadb)
 
     if include_embedding_function:
         utils = types.ModuleType("chromadb.utils")
         embedding_functions = types.ModuleType("chromadb.utils.embedding_functions")
 
-        class SentenceTransformerEmbeddingFunction:
-            def __init__(self, *, model_name: str) -> None:
-                self.model_name = model_name
-
-        embedding_functions.SentenceTransformerEmbeddingFunction = (
-            SentenceTransformerEmbeddingFunction
+        embedding_functions.__dict__["SentenceTransformerEmbeddingFunction"] = (
+            _FakeEmbeddingFunction
         )
         monkeypatch.setitem(sys.modules, "chromadb.utils", utils)
         monkeypatch.setitem(
@@ -187,6 +243,7 @@ def _install_chroma(
 def test_chroma_backend_requires_optional_dependency(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Without chromadb the backend raises an actionable ImportError."""
     monkeypatch.setitem(sys.modules, "chromadb", None)
 
     with pytest.raises(ImportError, match="ChromaDB backend"):
@@ -196,6 +253,7 @@ def test_chroma_backend_requires_optional_dependency(
 def test_chroma_backend_add_query_count_delete_and_embedding_function(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """A persistent Chroma backend adds, queries, counts and deletes with its embedder."""
     calls = _install_chroma(monkeypatch)
 
     backend = ChromaBackend(
@@ -203,10 +261,10 @@ def test_chroma_backend_add_query_count_delete_and_embedding_function(
         persist_directory="/tmp/chroma",
         embedding_model="local-embedder",
     )
-    client = calls["client"]
+    client = calls.last_client
     collection = client.collection
 
-    assert calls["persistent_path"] == "/tmp/chroma"
+    assert calls.persistent_path == "/tmp/chroma"
     assert collection.count() == 0
     assert backend.query("policy") == []
 
@@ -228,7 +286,9 @@ def test_chroma_backend_add_query_count_delete_and_embedding_function(
         }
     ]
     assert client.create_kwargs["name"] == "tenant_facts"
-    assert client.create_kwargs["embedding_function"].model_name == "local-embedder"
+    function = client.create_kwargs["embedding_function"]
+    assert isinstance(function, _FakeEmbeddingFunction)
+    assert function.model_name == "local-embedder"
     assert results == [
         {
             "id": "doc-a",
@@ -245,33 +305,37 @@ def test_chroma_backend_add_query_count_delete_and_embedding_function(
 def test_chroma_backend_defaults_and_delete_validation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Defaults need no embedding function; deletion takes only non-empty id lists."""
     calls = _install_chroma(monkeypatch, include_embedding_function=False)
     default_backend = ChromaBackend()
-    default_collection = calls["client"].collection
-    assert "embedding_function" not in calls["client"].create_kwargs
+    default_collection = calls.last_client.collection
+    assert "embedding_function" not in calls.last_client.create_kwargs
     assert default_backend.count() == 0
     assert default_collection.count() == 0
 
     backend = ChromaBackend(embedding_model="missing-extra")
-    collection = calls["client"].collection
+    collection = calls.last_client.collection
     collection._count = 2
     collection.query_result = {"documents": [["alpha"]]}
 
     assert backend.query("policy") == [
         {"id": "doc_0", "text": "alpha", "metadata": {}, "distance": 0.0}
     ]
+    delete: Callable[..., object] = backend.delete
     with pytest.raises(ValueError, match="doc_ids must be a list"):
-        backend.delete("doc-a")  # type: ignore[arg-type]
+        delete("doc-a")
     with pytest.raises(ValueError, match="non-empty strings"):
         backend.delete([""])
     assert backend.delete([]) == 0
 
 
 def _local_embedder(input: list[str]) -> list[list[float]]:
+    """Embed each text as its length on the first axis."""
     return [[float(len(text)), 0.0] for text in input]
 
 
 def test_chroma_embedding_adapter_wraps_local_callable() -> None:
+    """The adapter wraps a local embedder as a full Chroma embedding function."""
     adapter = _DirectorChromaEmbeddingAdapter(_local_embedder)
 
     assert adapter(["ab", "c"]) == [[2.0, 0.0], [1.0, 0.0]]
@@ -284,6 +348,7 @@ def test_chroma_embedding_adapter_wraps_local_callable() -> None:
 
 
 def test_chroma_embedding_adapter_rejects_config_deserialisation() -> None:
+    """The adapter cannot be rebuilt from a stored config."""
     with pytest.raises(ValueError, match="must be provided at runtime"):
         _DirectorChromaEmbeddingAdapter.build_from_config(
             {"provider": "director-ai-local-embedding"},
@@ -291,12 +356,14 @@ def test_chroma_embedding_adapter_rejects_config_deserialisation() -> None:
 
 
 def test_normalise_chroma_embedding_function_passes_through_full_providers() -> None:
+    """A full embedding provider is passed through unchanged."""
     adapter = _DirectorChromaEmbeddingAdapter(_local_embedder)
 
     assert _normalise_chroma_embedding_function(adapter) is adapter
 
 
 def test_normalise_chroma_embedding_function_wraps_plain_callables() -> None:
+    """A plain callable is wrapped in the adapter."""
     normalised = _normalise_chroma_embedding_function(_local_embedder)
 
     assert isinstance(normalised, _DirectorChromaEmbeddingAdapter)
@@ -306,6 +373,7 @@ def test_normalise_chroma_embedding_function_wraps_plain_callables() -> None:
 def test_chroma_backend_rejects_model_and_function_together(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """An embedding model name and an embedding function are mutually exclusive."""
     _install_chroma(monkeypatch)
 
     with pytest.raises(ValueError, match="mutually exclusive"):
@@ -318,10 +386,11 @@ def test_chroma_backend_rejects_model_and_function_together(
 def test_chroma_backend_normalises_injected_embedding_function(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """An injected plain embedder reaches Chroma wrapped in the adapter."""
     calls = _install_chroma(monkeypatch)
 
     ChromaBackend(embedding_function=_local_embedder)
 
-    injected = calls["client"].create_kwargs["embedding_function"]
+    injected = calls.last_client.create_kwargs["embedding_function"]
     assert isinstance(injected, _DirectorChromaEmbeddingAdapter)
     assert injected(["ab"]) == [[2.0, 0.0]]

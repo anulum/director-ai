@@ -7,39 +7,16 @@
 # Director-Class AI — Property-Based Fuzz Tests
 """Multi-angle property-based fuzz tests for pipeline robustness."""
 
+from __future__ import annotations
+
 import os
 
-import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
-try:
-    from hypothesis import given, settings
-    from hypothesis import strategies as st
-
-    _HAS_HYPOTHESIS = True
-except ImportError:
-    _HAS_HYPOTHESIS = False
-
-    def settings(**_kw):  # type: ignore[misc]
-        return lambda f: f
-
-    def given(**_kw):  # type: ignore[misc]
-        return lambda f: f
-
-    class st:  # type: ignore[no-redef]  # noqa: N801
-        @staticmethod
-        def text(**_kw):
-            return None
-
-        @staticmethod
-        def floats(**_kw):
-            return None
-
-        @staticmethod
-        def lists(*_a, **_kw):
-            return None
-
-
-pytestmark = pytest.mark.skipif(not _HAS_HYPOTHESIS, reason="hypothesis not installed")
+from director_ai.core.safety.sanitizer import InputSanitizer
+from director_ai.core.scoring.lite_scorer import LiteScorer
+from director_ai.core.scoring.scorer import CoherenceScorer
 
 _MAX_EXAMPLES = int(os.environ.get("HYPOTHESIS_MAX_EXAMPLES", "200"))
 
@@ -49,9 +26,8 @@ _MAX_EXAMPLES = int(os.environ.get("HYPOTHESIS_MAX_EXAMPLES", "200"))
     prompt=st.text(min_size=0, max_size=500),
     action=st.text(min_size=0, max_size=500),
 )
-def test_review_never_crashes(prompt, action):
-    from director_ai.core.scorer import CoherenceScorer
-
+def test_review_never_crashes(prompt: str, action: str) -> None:
+    """Reviewing any text gives a bool verdict and a score in [0, 1]."""
     scorer = CoherenceScorer(threshold=0.3, use_nli=False)
     approved, score = scorer.review(prompt, action)
     assert isinstance(approved, bool)
@@ -60,9 +36,8 @@ def test_review_never_crashes(prompt, action):
 
 @settings(max_examples=_MAX_EXAMPLES, deadline=5000)
 @given(text=st.text(min_size=0, max_size=1000))
-def test_sanitizer_check_never_crashes(text):
-    from director_ai.core.sanitizer import InputSanitizer
-
+def test_sanitizer_check_never_crashes(text: str) -> None:
+    """Checking any text gives a bool blocked flag."""
     san = InputSanitizer()
     result = san.check(text)
     assert isinstance(result.blocked, bool)
@@ -70,9 +45,8 @@ def test_sanitizer_check_never_crashes(text):
 
 @settings(max_examples=_MAX_EXAMPLES, deadline=5000)
 @given(text=st.text(min_size=0, max_size=1000))
-def test_sanitizer_scrub_never_crashes(text):
-    from director_ai.core.sanitizer import InputSanitizer
-
+def test_sanitizer_scrub_never_crashes(text: str) -> None:
+    """Scrubbing any text returns a string without NUL characters."""
     result = InputSanitizer.scrub(text)
     assert isinstance(result, str)
     assert "\x00" not in result
@@ -80,9 +54,8 @@ def test_sanitizer_scrub_never_crashes(text):
 
 @settings(max_examples=_MAX_EXAMPLES, deadline=5000)
 @given(premise=st.text(min_size=1, max_size=300), hyp=st.text(min_size=1, max_size=300))
-def test_scores_always_in_range(premise, hyp):
-    from director_ai.core.lite_scorer import LiteScorer
-
+def test_scores_always_in_range(premise: str, hyp: str) -> None:
+    """The lite scorer's score of any pair lies in [0, 1]."""
     scorer = LiteScorer()
     s = scorer.score(premise, hyp)
     assert 0.0 <= s <= 1.0
@@ -94,9 +67,8 @@ def test_scores_always_in_range(premise, hyp):
     action=st.text(min_size=0, max_size=500),
     threshold=st.floats(min_value=0.0, max_value=1.0),
 )
-def test_review_with_any_threshold(prompt, action, threshold):
-    from director_ai.core.scorer import CoherenceScorer
-
+def test_review_with_any_threshold(prompt: str, action: str, threshold: float) -> None:
+    """Reviewing at any threshold in [0, 1] gives a valid verdict and score."""
     scorer = CoherenceScorer(threshold=threshold, use_nli=False)
     approved, score = scorer.review(prompt, action)
     assert isinstance(approved, bool)
@@ -108,10 +80,8 @@ def test_review_with_any_threshold(prompt, action, threshold):
     premise=st.text(min_size=1, max_size=200),
     hyp=st.text(min_size=1, max_size=200),
 )
-def test_lite_scorer_deterministic(premise, hyp):
+def test_lite_scorer_deterministic(premise: str, hyp: str) -> None:
     """Same input must always produce same score."""
-    from director_ai.core.lite_scorer import LiteScorer
-
     scorer = LiteScorer()
     s1 = scorer.score(premise, hyp)
     s2 = scorer.score(premise, hyp)
@@ -122,10 +92,8 @@ def test_lite_scorer_deterministic(premise, hyp):
 @given(
     texts=st.lists(st.text(min_size=1, max_size=100), min_size=1, max_size=10),
 )
-def test_batch_scoring_length_matches(texts):
+def test_batch_scoring_length_matches(texts: list[str]) -> None:
     """score_batch must return exactly len(pairs) scores."""
-    from director_ai.core.lite_scorer import LiteScorer
-
     scorer = LiteScorer()
     pairs = [(t, t) for t in texts]
     results = scorer.score_batch(pairs)

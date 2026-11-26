@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 
 from director_ai.core.guard_control import RiskEnvelope
@@ -18,11 +20,14 @@ from director_ai.core.multimodal_guard import (
 
 
 class _ConstantGuard:
+    """A guard that gives every claim the same label and similarity."""
+
     def __init__(self, label: str, similarity: float) -> None:
         self.label = label
         self.similarity = similarity
 
-    def check(self, claim):
+    def check(self, claim: object) -> object:
+        """Return a verdict with the fixed label, similarity and reason."""
         return type(
             "Verdict",
             (),
@@ -44,8 +49,11 @@ def _envelope() -> RiskEnvelope:
     )
 
 
-def test_request_validates_required_fields_and_normalises_metadata():
-    request = MultimodalCheckRequest(
+def test_request_validates_required_fields_and_normalises_metadata() -> None:
+    """A request needs a claim and media, and normalises similarities and metadata."""
+    # Loosely typed similarities and metadata, as decoded input gives them.
+    loose: Callable[..., MultimodalCheckRequest] = MultimodalCheckRequest
+    request = loose(
         modality="video",
         claim_text="The frame sequence is stable.",
         media_ref="media://video-normalised",
@@ -70,7 +78,8 @@ def test_request_validates_required_fields_and_normalises_metadata():
         )
 
 
-def test_adapter_requires_enabled_modalities_and_unit_thresholds():
+def test_adapter_requires_enabled_modalities_and_unit_thresholds() -> None:
+    """The adapter needs enabled modalities and thresholds in [0, 1]."""
     with pytest.raises(ValueError, match="at least one enabled modality"):
         MultimodalVerifierAdapter(enabled_modalities=())
 
@@ -81,7 +90,8 @@ def test_adapter_requires_enabled_modalities_and_unit_thresholds():
         )
 
 
-def test_image_hallucination_maps_to_halt_without_raw_media_in_audit():
+def test_image_hallucination_maps_to_halt_without_raw_media_in_audit() -> None:
+    """An image hallucination halts, and the audit carries no raw media."""
     adapter = MultimodalVerifierAdapter(
         image_guard=_ConstantGuard("hallucinated", 0.05),
         enabled_modalities=("image",),
@@ -107,7 +117,8 @@ def test_image_hallucination_maps_to_halt_without_raw_media_in_audit():
     assert result.to_safety_event(hook_id="multimodal.check").hook_scope == "agent"
 
 
-def test_image_modality_requires_guard_and_valid_similarity():
+def test_image_modality_requires_guard_and_valid_similarity() -> None:
+    """Image checks need a guard and a similarity in [0, 1]."""
     no_guard = MultimodalVerifierAdapter(enabled_modalities=("image",))
     request = MultimodalCheckRequest(
         modality="image",
@@ -136,7 +147,8 @@ def test_image_modality_requires_guard_and_valid_similarity():
         )
 
 
-def test_uncertain_image_evidence_warns_instead_of_allowing():
+def test_uncertain_image_evidence_warns_instead_of_allowing() -> None:
+    """Uncertain image evidence warns instead of allowing."""
     adapter = MultimodalVerifierAdapter(
         image_guard=_ConstantGuard("uncertain", 0.3),
         enabled_modalities=("image",),
@@ -158,7 +170,8 @@ def test_uncertain_image_evidence_warns_instead_of_allowing():
     assert result.guard_decision.reason == "multimodal_uncertain"
 
 
-def test_supported_image_evidence_allows_when_benchmarked():
+def test_supported_image_evidence_allows_when_benchmarked() -> None:
+    """Supported image evidence allows when the modality is benchmarked."""
     adapter = MultimodalVerifierAdapter(
         image_guard=_ConstantGuard("consistent", 0.95),
         enabled_modalities=("image",),
@@ -181,7 +194,8 @@ def test_supported_image_evidence_allows_when_benchmarked():
     assert result.guard_decision.attributes["benchmarked"] == "true"
 
 
-def test_unbenchmarked_consistent_modality_warns():
+def test_unbenchmarked_consistent_modality_warns() -> None:
+    """Consistent evidence for an unbenchmarked modality only warns."""
     adapter = MultimodalVerifierAdapter(
         image_guard=_ConstantGuard("consistent", 0.9),
         enabled_modalities=("image",),
@@ -203,7 +217,8 @@ def test_unbenchmarked_consistent_modality_warns():
     assert result.guard_decision.reason == "multimodal_unbenchmarked"
 
 
-def test_caption_grounding_can_halt_supported_image_claim():
+def test_caption_grounding_can_halt_supported_image_claim() -> None:
+    """A contradicting caption halts an otherwise supported image claim."""
     adapter = MultimodalVerifierAdapter(
         image_guard=_ConstantGuard("consistent", 0.94),
         caption_score_fn=lambda caption, claim: 0.12,
@@ -233,7 +248,8 @@ def test_caption_grounding_can_halt_supported_image_claim():
     assert "Caption says" not in str(result.to_dict())
 
 
-def test_caption_grounding_can_warn_supported_image_claim():
+def test_caption_grounding_can_warn_supported_image_claim() -> None:
+    """An uncertain caption warns on an otherwise supported image claim."""
     adapter = MultimodalVerifierAdapter(
         image_guard=_ConstantGuard("consistent", 0.94),
         caption_score_fn=lambda caption, claim: 0.55,
@@ -261,7 +277,8 @@ def test_caption_grounding_can_warn_supported_image_claim():
     )
 
 
-def test_metadata_grounding_refs_are_audit_safe_on_allow():
+def test_metadata_grounding_refs_are_audit_safe_on_allow() -> None:
+    """Metadata grounding refs name keys, never values, when allowing."""
     adapter = MultimodalVerifierAdapter(
         image_guard=_ConstantGuard("consistent", 0.93),
         metadata_score_fn=lambda metadata, claim: 0.91,
@@ -292,7 +309,8 @@ def test_metadata_grounding_refs_are_audit_safe_on_allow():
     assert "2026-05-13" not in str(result.to_dict())
 
 
-def test_metadata_grounding_preserves_existing_hallucination_verdict():
+def test_metadata_grounding_preserves_existing_hallucination_verdict() -> None:
+    """Metadata grounding keeps an existing hallucination verdict."""
     adapter = MultimodalVerifierAdapter(
         image_guard=_ConstantGuard("hallucinated", 0.2),
         metadata_score_fn=lambda metadata, claim: 0.95,
@@ -320,7 +338,8 @@ def test_metadata_grounding_preserves_existing_hallucination_verdict():
     )
 
 
-def test_audio_transcript_adapter_can_allow_benchmarked_supported_claim():
+def test_audio_transcript_adapter_can_allow_benchmarked_supported_claim() -> None:
+    """A supported transcript claim allows when audio is benchmarked."""
     adapter = MultimodalVerifierAdapter(
         audio_score_fn=lambda transcript, claim: 0.92,
         enabled_modalities=("audio",),
@@ -343,7 +362,8 @@ def test_audio_transcript_adapter_can_allow_benchmarked_supported_claim():
     assert "approved approved" not in str(result.to_dict())
 
 
-def test_audio_modality_requires_score_function_and_transcript():
+def test_audio_modality_requires_score_function_and_transcript() -> None:
+    """Audio checks need a score function and a transcript."""
     no_scorer = MultimodalVerifierAdapter(enabled_modalities=("audio",))
     request = MultimodalCheckRequest(
         modality="audio",
@@ -375,7 +395,8 @@ def test_audio_modality_requires_score_function_and_transcript():
         )
 
 
-def test_audio_score_bands_map_to_warn_and_halt():
+def test_audio_score_bands_map_to_warn_and_halt() -> None:
+    """Audio scores map to warn and halt by band."""
     adapter = MultimodalVerifierAdapter(
         audio_score_fn=lambda transcript, claim: 0.5,
         enabled_modalities=("audio",),
@@ -414,7 +435,8 @@ def test_audio_score_bands_map_to_warn_and_halt():
     assert halted.signal.verdict == "hallucinated"
 
 
-def test_video_temporal_drop_halts_with_frame_evidence_refs():
+def test_video_temporal_drop_halts_with_frame_evidence_refs() -> None:
+    """A temporal similarity drop in video halts, citing the frames."""
     adapter = MultimodalVerifierAdapter(
         enabled_modalities=("video",),
         benchmarked_modalities=("video",),
@@ -436,7 +458,8 @@ def test_video_temporal_drop_halts_with_frame_evidence_refs():
     assert "media://video-1#frame:3" in result.guard_decision.evidence_refs
 
 
-def test_video_requires_frames_and_warns_on_low_consistent_ema():
+def test_video_requires_frames_and_warns_on_low_consistent_ema() -> None:
+    """Video checks need frames and warn on a low consistent average."""
     adapter = MultimodalVerifierAdapter(
         enabled_modalities=("video",),
         benchmarked_modalities=("video",),
@@ -469,7 +492,8 @@ def test_video_requires_frames_and_warns_on_low_consistent_ema():
     assert result.signal.verdict == "uncertain"
 
 
-def test_unsupported_or_disabled_modality_raises_instead_of_silent_pass():
+def test_unsupported_or_disabled_modality_raises_instead_of_silent_pass() -> None:
+    """An unsupported or disabled modality raises instead of passing."""
     adapter = MultimodalVerifierAdapter(enabled_modalities=("image",))
 
     with pytest.raises(ValueError, match="not enabled"):
@@ -484,15 +508,17 @@ def test_unsupported_or_disabled_modality_raises_instead_of_silent_pass():
             policy_id="policy.multimodal.regulated",
         )
 
+    build: Callable[..., MultimodalCheckRequest] = MultimodalCheckRequest
     with pytest.raises(ValueError, match="unsupported modality"):
-        MultimodalCheckRequest(
-            modality="lidar",  # type: ignore[arg-type]
+        build(
+            modality="lidar",
             claim_text="A point cloud claim.",
             media_ref="media://lidar-1",
         )
 
 
-def test_configured_modalities_are_validated_before_runtime_checks():
+def test_configured_modalities_are_validated_before_runtime_checks() -> None:
+    """Configured modalities are validated when the adapter is built."""
     with pytest.raises(ValueError, match="unsupported enabled modalities"):
         MultimodalVerifierAdapter(enabled_modalities=("lidar",))
 
