@@ -5,8 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — ScorerConfig / from_config tests
+"""ScorerConfig: its defaults, ``from_config``, ``to_kwargs``, validation and immutability."""
 
 from __future__ import annotations
+
+import dataclasses
+import inspect
+from collections.abc import Callable
 
 import pytest
 
@@ -15,7 +20,8 @@ from director_ai.core.scoring.scorer import CoherenceScorer
 from director_ai.core.scoring.scorer_config import ScorerConfig
 
 
-def test_defaults_match_constructor():
+def test_defaults_match_constructor() -> None:
+    """A default config builds the same scorer as the default constructor."""
     # ScorerConfig defaults must mirror the per-argument constructor defaults,
     # so from_config(ScorerConfig()) is equivalent to CoherenceScorer().
     cfg = ScorerConfig()
@@ -28,7 +34,8 @@ def test_defaults_match_constructor():
     assert a.scorer_backend == b.scorer_backend == "deberta"
 
 
-def test_from_config_applies_values():
+def test_from_config_applies_values() -> None:
+    """Every configured value reaches the built scorer."""
     cfg = ScorerConfig(
         threshold=0.7,
         soft_limit=0.85,
@@ -45,7 +52,8 @@ def test_from_config_applies_values():
     assert scorer.strict_mode is True
 
 
-def test_from_config_injects_dependencies():
+def test_from_config_injects_dependencies() -> None:
+    """The ground-truth store is passed beside the config, not inside it."""
     store = GroundTruthStore()
     store.add("sky", "the sky is blue")
     scorer = CoherenceScorer.from_config(
@@ -54,7 +62,8 @@ def test_from_config_injects_dependencies():
     assert scorer.ground_truth_store is store
 
 
-def test_from_config_scores_like_constructor():
+def test_from_config_scores_like_constructor() -> None:
+    """A configured scorer scores exactly like the constructor with the same values."""
     store = GroundTruthStore()
     store.add("boiling", "water boils at 100 C")
     cfg = ScorerConfig(threshold=0.6, use_nli=False)
@@ -64,14 +73,13 @@ def test_from_config_scores_like_constructor():
     assert via_config.review(p, r)[1].score == direct.review(p, r)[1].score
 
 
-def test_to_kwargs_round_trips():
+def test_to_kwargs_round_trips() -> None:
+    """``to_kwargs`` gives only real constructor parameters, with the config's values."""
     cfg = ScorerConfig(threshold=0.65, strict_mode=True)
     kwargs = cfg.to_kwargs()
     assert kwargs["threshold"] == 0.65
     assert kwargs["strict_mode"] is True
     # every key must be a real constructor parameter (no drift)
-    import inspect
-
     params = set(inspect.signature(CoherenceScorer.__init__).parameters)
     assert set(kwargs).issubset(params)
 
@@ -86,12 +94,19 @@ def test_to_kwargs_round_trips():
         {"history_window": 0},
     ],
 )
-def test_validation_rejects_bad_values(bad):
+def test_validation_rejects_bad_values(bad: dict[str, float]) -> None:
+    """Out-of-range or inconsistent values are refused when the config is built."""
+    build: Callable[..., ScorerConfig] = ScorerConfig
     with pytest.raises(ValueError):
-        ScorerConfig(**bad)
+        build(**bad)
 
 
-def test_frozen():
+@pytest.mark.parametrize(
+    "field", [field.name for field in dataclasses.fields(ScorerConfig)]
+)
+def test_frozen(field: str) -> None:
+    """No field of a config can be reassigned once it is built."""
     cfg = ScorerConfig()
-    with pytest.raises((AttributeError, TypeError)):
-        cfg.threshold = 0.9  # type: ignore[misc]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        setattr(cfg, field, 0.9)
+    assert cfg == ScorerConfig()

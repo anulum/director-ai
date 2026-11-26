@@ -6,11 +6,11 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — FEVER benchmark tests
 
-"""FEVER dev benchmark: artefact-shape + label-space-guard unit tests plus
-slow, model-backed runs.
+"""FEVER dev benchmark: artefact shape, the label-space guard, and model runs.
 
-The two model-backed tests moved out of ``benchmarks/fever_eval.py`` so the
-benchmark module no longer imports pytest at module scope (KIMI3/#66); they are
+The artefact-shape and label-space-guard tests are unit tests. The two
+model-backed tests moved out of ``benchmarks/fever_eval.py`` so the benchmark
+module no longer imports pytest at module scope (KIMI3/#66); they are
 guarded on the presence of a 3-class NLI model so offline CI skips them. FEVER
 dev is a 3-class benchmark, so the runs use the held-out hallucination model,
 never the 2-class FactCG production default.
@@ -51,7 +51,8 @@ class _FakePredictor:
 
 
 @_needs_sklearn
-def test_build_fever_artefact_carries_rows_model_and_provenance():
+def test_build_fever_artefact_carries_rows_model_and_provenance() -> None:
+    """The artefact names the benchmark and model, lists each row and its provenance."""
     metrics = NLIMetrics()
     metrics.y_true = [0, 1, 2]
     metrics.y_pred = [0, 1, 1]
@@ -65,7 +66,9 @@ def test_build_fever_artefact_carries_rows_model_and_provenance():
     assert artefact["provenance"]["git_sha"] == "a" * 40
 
 
-def test_run_fever_benchmark_rejects_non_3class_model(monkeypatch):
+def test_run_fever_benchmark_rejects_non_3class_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A 2-class model cannot produce a valid FEVER verdict — fail loudly."""
     monkeypatch.setattr(
         fe,
@@ -77,7 +80,10 @@ def test_run_fever_benchmark_rejects_non_3class_model(monkeypatch):
 
 
 @_needs_sklearn
-def test_main_writes_artefact_with_model_and_provenance(tmp_path, monkeypatch):
+def test_main_writes_artefact_with_model_and_provenance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The command line writes the artefact with the chosen model and git sha."""
     metrics = NLIMetrics()
     metrics.y_true = [0, 2]
     metrics.y_pred = [0, 2]
@@ -97,7 +103,10 @@ def test_main_writes_artefact_with_model_and_provenance(tmp_path, monkeypatch):
 
 
 @_needs_sklearn
-def test_main_default_records_default_model(tmp_path, monkeypatch):
+def test_main_default_records_default_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without a model argument the artefact records the default NLI model."""
     metrics = NLIMetrics()
     metrics.y_true = [1]
     metrics.y_pred = [1]
@@ -113,12 +122,15 @@ def test_main_default_records_default_model(tmp_path, monkeypatch):
     )
     assert fe.main([]) == 0
     assert captured["filename"] == "fever_results.json"
-    assert captured["payload"]["model"] == DEFAULT_NLI_MODEL  # type: ignore[index]
+    payload = captured["payload"]
+    assert isinstance(payload, dict)
+    assert payload["model"] == DEFAULT_NLI_MODEL
 
 
 @pytest.mark.slow
 @pytest.mark.skipif(not _model_ok, reason="3-class FEVER NLI model not available")
-def test_fever_dev_sample():
+def test_fever_dev_sample() -> None:
+    """A 200-sample FEVER dev run with the 3-class model exceeds 60% accuracy."""
     metrics = run_fever_benchmark(max_samples=200, model_name=_FEVER_MODEL)
     assert metrics.total > 0
     assert metrics.accuracy > 0.60
@@ -126,7 +138,8 @@ def test_fever_dev_sample():
 
 @pytest.mark.slow
 @pytest.mark.skipif(not _model_ok, reason="3-class FEVER NLI model not available")
-def test_fever_dev_full():
+def test_fever_dev_full() -> None:
+    """The full FEVER dev run with the 3-class model exceeds 60% accuracy."""
     metrics = run_fever_benchmark(model_name=_FEVER_MODEL)
     assert metrics.total > 0
     assert metrics.accuracy > 0.60

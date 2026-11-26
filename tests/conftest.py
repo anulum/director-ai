@@ -5,6 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Shared Test Fixtures
+"""Shared fixtures, optional-dependency stubs and test isolation for the suite."""
 
 import importlib.machinery
 import importlib.util
@@ -12,6 +13,7 @@ import logging
 import os
 import sys
 import types
+from collections.abc import Iterator
 
 import pytest
 
@@ -46,7 +48,7 @@ os.environ.setdefault("FAISS_OPT_LEVEL", "generic")
 if "llama_cpp" not in sys.modules and importlib.util.find_spec("llama_cpp") is None:
     _stub = types.ModuleType("llama_cpp")
     _stub.__spec__ = importlib.machinery.ModuleSpec("llama_cpp", None)
-    _stub.Llama = None  # type: ignore[attr-defined]
+    _stub.__dict__["Llama"] = None
     sys.modules["llama_cpp"] = _stub
 
 # NOTE: we intentionally do NOT stub ``datasets`` here because
@@ -155,7 +157,7 @@ tests/test_zk_attestation.py::TestMerkleCommitment::test_rust_merkle_walk_path_n
 
 
 @pytest.hookimpl(tryfirst=True)
-def pytest_pyfunc_call(pyfuncitem):
+def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
     """Assert stale Rust fallback tests now propagate mandatory FFI failures."""
     if pyfuncitem.nodeid not in _MANDATORY_ACCELERATOR_FAILURE_NODEIDS:
         return None
@@ -181,7 +183,7 @@ def _remove_missing_dependency_sentinels() -> None:
 
 
 @pytest.fixture(autouse=True)
-def _isolate_missing_dependency_sentinels():
+def _isolate_missing_dependency_sentinels() -> Iterator[None]:
     """Keep missing-dependency simulations from poisoning later tests.
 
     Several tests intentionally set ``sys.modules["torch"] = None`` or the
@@ -195,7 +197,7 @@ def _isolate_missing_dependency_sentinels():
 
 
 @pytest.fixture(autouse=False)
-def _ensure_datasets_stub():
+def _ensure_datasets_stub() -> Iterator[None]:
     """Temporarily ensure a ``datasets`` module exists in sys.modules.
 
     Benchmark tests that call ``patch("datasets.load_dataset")`` need
@@ -207,7 +209,7 @@ def _ensure_datasets_stub():
     if "datasets" not in sys.modules:
         _ds = types.ModuleType("datasets")
         _ds.__spec__ = importlib.machinery.ModuleSpec("datasets", None)
-        _ds.load_dataset = None  # type: ignore[attr-defined]
+        _ds.__dict__["load_dataset"] = None
         sys.modules["datasets"] = _ds
         _inserted = True
     yield
@@ -216,7 +218,7 @@ def _ensure_datasets_stub():
 
 
 @pytest.fixture
-def agent():
+def agent() -> CoherenceAgent:
     """Pre-configured CoherenceAgent (mock mode, demo facts)."""
     store = GroundTruthStore.with_demo_facts()
     scorer = CoherenceScorer(threshold=0.6, ground_truth_store=store, use_nli=False)
@@ -224,32 +226,32 @@ def agent():
 
 
 @pytest.fixture
-def scorer():
+def scorer() -> CoherenceScorer:
     """CoherenceScorer with heuristic scoring and demo facts."""
     store = GroundTruthStore.with_demo_facts()
     return CoherenceScorer(threshold=0.6, ground_truth_store=store, use_nli=False)
 
 
 @pytest.fixture
-def strict_scorer():
+def strict_scorer() -> CoherenceScorer:
     """CoherenceScorer with a strict threshold (0.7), heuristic scoring."""
     store = GroundTruthStore.with_demo_facts()
     return CoherenceScorer(threshold=0.7, ground_truth_store=store, use_nli=False)
 
 
 @pytest.fixture
-def kernel():
+def kernel() -> SafetyKernel:
     """SafetyKernel instance."""
     return SafetyKernel()
 
 
 @pytest.fixture
-def store():
+def store() -> GroundTruthStore:
     """GroundTruthStore with demo facts."""
     return GroundTruthStore.with_demo_facts()
 
 
 @pytest.fixture
-def generator():
+def generator() -> MockGenerator:
     """MockGenerator instance."""
     return MockGenerator()

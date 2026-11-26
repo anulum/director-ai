@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import sys
 import warnings
+from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
@@ -370,9 +371,13 @@ def test_lenient_parser_clamps_json_confidence_and_falls_back_to_text() -> None:
 
 
 class TestRubricJudge:
+    """Rubric scoring: its constructor checks, messages, parser and call budget."""
+
     def test_constructor_rejects_bad_rubric_and_ensemble(self) -> None:
+        """A non-bool rubric and an ensemble size outside 1..5 are refused by name."""
+        build: Callable[..., LLMJudge] = LLMJudge
         with pytest.raises(ValueError, match="rubric must be a boolean"):
-            LLMJudge(rubric="yes")
+            build(rubric="yes")
         with pytest.raises(ValueError, match="ensemble_n must be an integer"):
             LLMJudge(ensemble_n=True)
         with pytest.raises(ValueError, match="between 1 and 5"):
@@ -381,6 +386,7 @@ class TestRubricJudge:
             LLMJudge(ensemble_n=6)
 
     def test_rubric_messages_carry_dimension_schema(self) -> None:
+        """The rubric messages state the three dimensions and the NLI divergence."""
         messages = LLMJudge._build_rubric_messages("prompt", "response", 0.4)
 
         assert '"grounding"' in messages[0]["content"]
@@ -409,8 +415,13 @@ class TestRubricJudge:
             ),
         ],
     )
-    def test_rubric_parser_composites(self, reply: str, expected: tuple) -> None:
-        agrees, confidence = LLMJudge._parse_rubric_reply_strict(reply)
+    def test_rubric_parser_composites(
+        self, reply: str, expected: tuple[bool, float]
+    ) -> None:
+        """The weighted composite decides agreement; confidence is scaled to [0, 1]."""
+        parsed = LLMJudge._parse_rubric_reply_strict(reply)
+        assert parsed is not None
+        agrees, confidence = parsed
 
         assert agrees is expected[0]
         assert confidence == pytest.approx(expected[1])
@@ -428,23 +439,26 @@ class TestRubricJudge:
         ],
     )
     def test_rubric_parser_rejects_invalid(self, reply: str) -> None:
+        """A reply that is not a complete in-range rubric object parses to None."""
         assert LLMJudge._parse_rubric_reply_strict(reply) is None
 
     def test_rubric_check_uses_rubric_messages_and_budget(
         self,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        """A rubric judge sends the rubric messages with its larger token budget."""
         judge = LLMJudge(provider="openai", model="gpt-4o-mini", rubric=True)
         seen: dict[str, Any] = {}
 
         def fake_call(
             model: str,
-            messages: str | list[dict[str, str]],
+            judge_prompt: str | list[dict[str, str]],
             fallback: float,
             max_tokens: int = 50,
         ) -> str:
+            assert isinstance(judge_prompt, list)
             seen["max_tokens"] = max_tokens
-            seen["system"] = messages[0]["content"]
+            seen["system"] = judge_prompt[0]["content"]
             return '{"grounding":5,"fabrication":0,"contradiction":0,"confidence":90}'
 
         monkeypatch.setattr(judge, "_call_llm_judge", fake_call)
@@ -457,23 +471,32 @@ class TestRubricJudge:
 
 
 class TestEnsembleAggregation:
-    def _judge(self, replies: list[str | None], **kwargs: Any) -> LLMJudge:
+    """Ensemble judging: majority vote, damped confidence, ties and fallback."""
+
+    def _judge(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        replies: list[str | None],
+        **kwargs: Any,
+    ) -> LLMJudge:
         judge = LLMJudge(provider="openai", model="gpt-4o-mini", **kwargs)
         queue = list(replies)
 
         def fake_call(
             model: str,
-            messages: str | list[dict[str, str]],
+            judge_prompt: str | list[dict[str, str]],
             fallback: float,
             max_tokens: int = 50,
         ) -> str | None:
             return queue.pop(0)
 
-        judge._call_llm_judge = fake_call  # type: ignore[method-assign]
+        monkeypatch.setattr(judge, "_call_llm_judge", fake_call)
         return judge
 
-    def test_majority_vote_wins(self) -> None:
+    def test_majority_vote_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The majority verdict wins, with its confidence damped by the agreement."""
         judge = self._judge(
+            monkeypatch,
             [
                 '{"verdict": "YES", "confidence": 80}',
                 '{"verdict": "NO", "confidence": 90}',
@@ -487,12 +510,17 @@ class TestEnsembleAggregation:
         # Majority YES; conf = mean(0.8, 0.6) * agreement(2/3)
         assert result < 0.5
 
-    def test_disagreement_damps_confidence(self) -> None:
+    def test_disagreement_damps_confidence(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A split panel moves the score less than a unanimous one."""
         unanimous = self._judge(
+            monkeypatch,
             ['{"verdict": "YES", "confidence": 80}'] * 3,
             ensemble_n=3,
         )
         split = self._judge(
+            monkeypatch,
             [
                 '{"verdict": "YES", "confidence": 80}',
                 '{"verdict": "YES", "confidence": 80}',
@@ -507,8 +535,10 @@ class TestEnsembleAggregation:
         # Split panel -> weaker judge influence -> closer to the NLI 0.5.
         assert abs(split_score - 0.5) < abs(unanimous_score - 0.5)
 
-    def test_tie_follows_first_verdict(self) -> None:
+    def test_tie_follows_first_verdict(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Between tied valid verdicts the first one wins."""
         judge = self._judge(
+            monkeypatch,
             [
                 '{"verdict": "NO", "confidence": 70}',
                 '{"verdict": "YES", "confidence": 70}',
@@ -522,13 +552,17 @@ class TestEnsembleAggregation:
         # Two valid verdicts tie -> first (NO) wins -> divergence rises.
         assert result > 0.5
 
-    def test_all_invalid_falls_back_to_nli(self) -> None:
-        judge = self._judge(["not json", None, "{}"], ensemble_n=3)
+    def test_all_invalid_falls_back_to_nli(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """With no valid verdict the NLI divergence is returned unchanged."""
+        judge = self._judge(monkeypatch, ["not json", None, "{}"], ensemble_n=3)
 
         assert judge._llm_judge_check("prompt", "response", 0.42) == 0.42
 
-    def test_single_call_path_unchanged(self) -> None:
-        judge = self._judge(['{"verdict": "NO", "confidence": 100}'])
+    def test_single_call_path_unchanged(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A single judge call keeps the plain verdict path."""
+        judge = self._judge(monkeypatch, ['{"verdict": "NO", "confidence": 100}'])
 
         result = judge._llm_judge_check("prompt", "response", 0.5)
 
