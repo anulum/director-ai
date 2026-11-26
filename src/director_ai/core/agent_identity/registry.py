@@ -36,6 +36,7 @@ from director_ai.core.guard_control import (
     NoGoPolicy,
     RiskEnvelope,
     VerifierSignal,
+    is_no_go_block_reason,
 )
 
 from ..mandatory import mandatory_execution
@@ -47,13 +48,23 @@ PassportRegistryReason = Literal[
     "passport_revoked",
     "capability_mismatch",
     "no_go_irreversible_risk",
+    "no_go_reviewed_irreversibility_forecast",
+    "no_go_irreversibility_forecast",
     "no_go_threshold_exceeded",
+    "no_go_policy_blocked",
 ]
 
 
 @dataclass(frozen=True)
 class PassportActionVerdict:
-    """Decision returned by :class:`AgentPassportRegistry`."""
+    """Decision returned by :class:`AgentPassportRegistry`.
+
+    ``reason`` names the check that decided. A block by the no-go
+    policy carries the policy's own block reason; a subclass of
+    :class:`~director_ai.core.guard_control.NoGoPolicy` that blocks for
+    a reason of its own gives ``no_go_policy_blocked``, and its raw
+    reason stays in ``detail``.
+    """
 
     accepted: bool
     reason: PassportRegistryReason
@@ -234,6 +245,9 @@ class AgentPassportRegistry:
         )
         no_go = self._no_go_policy.evaluate(base_decision)
         if no_go.decision == "block":
+            reason: PassportRegistryReason = "no_go_policy_blocked"
+            if is_no_go_block_reason(no_go.reason):
+                reason = no_go.reason
             blocked = _decision(
                 decision="block",
                 reason=no_go.reason,
@@ -247,7 +261,7 @@ class AgentPassportRegistry:
             )
             return PassportActionVerdict(
                 accepted=False,
-                reason=no_go.reason,  # type: ignore[arg-type]
+                reason=reason,
                 guard_decision=blocked,
                 detail=no_go.reason,
             )

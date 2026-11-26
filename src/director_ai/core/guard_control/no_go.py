@@ -13,7 +13,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol, TypeGuard, get_args
 
 from .decision import GuardDecision
 
@@ -26,6 +26,34 @@ _HIGH_RISK_ACTION_CATEGORIES = frozenset(
 _HIGH_RISK_DOMAINS = frozenset(
     {"financial", "legal", "medical", "physical", "regulated", "security"}
 )
+
+NoGoBlockReason = Literal[
+    "no_go_irreversible_risk",
+    "no_go_reviewed_irreversibility_forecast",
+    "no_go_irreversibility_forecast",
+    "no_go_threshold_exceeded",
+]
+"""Every reason :meth:`NoGoPolicy.evaluate` gives when it blocks."""
+
+_NO_GO_BLOCK_REASONS: frozenset[str] = frozenset(get_args(NoGoBlockReason))
+
+
+def is_no_go_block_reason(reason: str) -> TypeGuard[NoGoBlockReason]:
+    """Return whether ``reason`` is one of the policy's own block reasons.
+
+    Parameters
+    ----------
+    reason
+        The ``reason`` of a :class:`NoGoVerdict`.
+
+    Returns
+    -------
+    TypeGuard[NoGoBlockReason]
+        True exactly for the reasons in :data:`NoGoBlockReason`. A
+        subclass of :class:`NoGoPolicy` may block for a reason of its
+        own, and that reason is not one of them.
+    """
+    return reason in _NO_GO_BLOCK_REASONS
 
 
 class _IrreversibilityForecasterLike(Protocol):
@@ -82,6 +110,47 @@ class NoGoVerdict:
     original_decision: GuardDecision
     forecast: Forecast | None = None
     reviewed_threshold: ReviewedIrreversibilityThreshold | None = None
+
+
+def _block(
+    reason: NoGoBlockReason,
+    decision: GuardDecision,
+    *,
+    requires_human_review: bool,
+    forecast: Forecast | None = None,
+    reviewed_threshold: ReviewedIrreversibilityThreshold | None = None,
+) -> NoGoVerdict:
+    """Return a blocking verdict whose reason is one of :data:`NoGoBlockReason`.
+
+    Every block of :meth:`NoGoPolicy.evaluate` goes through here, so a new
+    block reason that :data:`NoGoBlockReason` does not list is a type error.
+
+    Parameters
+    ----------
+    reason : NoGoBlockReason
+        Why the policy blocks.
+    decision : GuardDecision
+        The upstream decision the verdict overrides.
+    requires_human_review : bool
+        Whether the block needs a human review.
+    forecast : Forecast or None
+        The irreversibility forecast that decided, if one did.
+    reviewed_threshold : ReviewedIrreversibilityThreshold or None
+        The reviewed threshold the forecast crossed, if one did.
+
+    Returns
+    -------
+    NoGoVerdict
+        A verdict with ``decision="block"``.
+    """
+    return NoGoVerdict(
+        decision="block",
+        reason=reason,
+        requires_human_review=requires_human_review,
+        original_decision=decision,
+        forecast=forecast,
+        reviewed_threshold=reviewed_threshold,
+    )
 
 
 class NoGoPolicy:
@@ -152,11 +221,10 @@ class NoGoPolicy:
             envelope.reversibility == "irreversible"
             and decision.risk_score >= self._irreversible_threshold
         ):
-            return NoGoVerdict(
-                decision="block",
-                reason="no_go_irreversible_risk",
+            return _block(
+                "no_go_irreversible_risk",
+                decision,
                 requires_human_review=self._review_irreversible,
-                original_decision=decision,
             )
         forecast = self._forecast_irreversibility(decision)
         reviewed_threshold = self._reviewed_irreversibility_threshold
@@ -166,29 +234,24 @@ class NoGoPolicy:
             and _is_high_risk(decision)
             and forecast.ci_low >= reviewed_threshold.threshold
         ):
-            return NoGoVerdict(
-                decision="block",
-                reason="no_go_reviewed_irreversibility_forecast",
+            return _block(
+                "no_go_reviewed_irreversibility_forecast",
+                decision,
                 requires_human_review=True,
-                original_decision=decision,
                 forecast=forecast,
                 reviewed_threshold=reviewed_threshold,
             )
         if forecast is not None and forecast.ci_low >= self._irreversible_threshold:
-            return NoGoVerdict(
-                decision="block",
-                reason="no_go_irreversibility_forecast",
+            return _block(
+                "no_go_irreversibility_forecast",
+                decision,
                 requires_human_review=True,
-                original_decision=decision,
                 forecast=forecast,
             )
         threshold = min(self._default_threshold, envelope.no_go_threshold)
         if decision.risk_score >= threshold:
-            return NoGoVerdict(
-                decision="block",
-                reason="no_go_threshold_exceeded",
-                requires_human_review=True,
-                original_decision=decision,
+            return _block(
+                "no_go_threshold_exceeded", decision, requires_human_review=True
             )
         return NoGoVerdict(
             decision=decision.decision,

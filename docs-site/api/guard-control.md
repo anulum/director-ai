@@ -26,6 +26,10 @@ decision crosses the calibrated risk threshold and the forecast lower bound
 crosses the reviewed threshold, the policy returns
 `no_go_reviewed_irreversibility_forecast`.
 
+`NoGoBlockReason` lists every reason the policy gives when it blocks, and
+`is_no_go_block_reason()` tells a caller whether a verdict's reason is one
+of them.
+
 ```python
 from director_ai.core.guard_control import (
     GuardDecision,
@@ -129,3 +133,5 @@ Reviewed thresholds also add reviewed threshold provenance attributes.
 ::: director_ai.core.guard_control.NoGoVerdict
 
 ::: director_ai.core.guard_control.ReviewedIrreversibilityThreshold
+
+::: director_ai.core.guard_control.is_no_go_block_reason

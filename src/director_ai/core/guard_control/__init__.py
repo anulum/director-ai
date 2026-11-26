@@ -9,13 +9,21 @@
 """Shared guard-control contracts for advanced safety decisions."""
 
 from .decision import GuardDecision, RiskEnvelope, VerifierSignal
-from .no_go import NoGoPolicy, NoGoVerdict, ReviewedIrreversibilityThreshold
+from .no_go import (
+    NoGoBlockReason,
+    NoGoPolicy,
+    NoGoVerdict,
+    ReviewedIrreversibilityThreshold,
+    is_no_go_block_reason,
+)
 
 __all__ = [
     "GuardDecision",
+    "NoGoBlockReason",
     "NoGoPolicy",
     "NoGoVerdict",
     "RiskEnvelope",
     "ReviewedIrreversibilityThreshold",
     "VerifierSignal",
+    "is_no_go_block_reason",
 ]

@@ -15,6 +15,14 @@ It fails closed when a passport cannot be verified:
   training actions
 - no-go policy escalation is applied after passport and capability checks
 
+`PassportActionVerdict.reason` names the check that decided:
+`passport_allowed`, `passport_invalid`, `passport_revoked`,
+`capability_mismatch`, or the no-go policy's own block reason
+(`no_go_irreversible_risk`, `no_go_reviewed_irreversibility_forecast`,
+`no_go_irreversibility_forecast` or `no_go_threshold_exceeded`). A
+`NoGoPolicy` subclass that blocks for a reason of its own gives
+`no_go_policy_blocked`, and its raw reason stays in `detail`.
+
 ```python
 from director_ai.core.agent_identity import AgentPassportRegistry, PassportSigner
 from director_ai.core.guard_control import RiskEnvelope

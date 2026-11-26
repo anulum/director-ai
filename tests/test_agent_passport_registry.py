@@ -5,17 +5,31 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — agent passport registry tests
+"""Agent passport registry: identity, capability, no-go and coherence history."""
 
 from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import get_args
 
 import pytest
 
 import director_ai.core.agent_identity.registry as registry_mod
 from director_ai.core.agent_identity import (
     AgentPassportRegistry,
+    PassportRegistryReason,
     PassportSigner,
 )
-from director_ai.core.guard_control import RiskEnvelope
+from director_ai.core.guard_control import (
+    GuardDecision,
+    NoGoBlockReason,
+    NoGoPolicy,
+    NoGoVerdict,
+    ReviewedIrreversibilityThreshold,
+    RiskEnvelope,
+    is_no_go_block_reason,
+)
+from director_ai.core.irreversibility import Forecast
 
 
 class _ManualClock:
@@ -26,14 +40,17 @@ class _ManualClock:
         return self.now
 
 
-def _registry(clock: _ManualClock | None = None) -> AgentPassportRegistry:
+def _registry(
+    clock: _ManualClock | None = None, *, policy: NoGoPolicy | None = None
+) -> AgentPassportRegistry:
     return AgentPassportRegistry(
         signer=PassportSigner(
             active_key=b"p" * 32,
             active_key_id="k1",
             default_ttl_seconds=60.0,
             clock=clock or _ManualClock(),
-        )
+        ),
+        no_go_policy=policy,
     )
 
 
@@ -42,17 +59,57 @@ def _risk(
     action_category: str = "tool",
     domain: str = "regulated",
     reversibility: str = "reversible",
+    calibrated_threshold: float = 0.5,
+    no_go_threshold: float = 0.85,
 ) -> RiskEnvelope:
     return RiskEnvelope(
         action_category=action_category,
         reversibility=reversibility,
         domain=domain,
-        calibrated_threshold=0.5,
-        no_go_threshold=0.85,
+        calibrated_threshold=calibrated_threshold,
+        no_go_threshold=no_go_threshold,
+    )
+
+
+class _FixedForecaster:
+    """Forecast the same high irreversibility for every action sequence."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, ...]] = []
+
+    def forecast(self, actions: Sequence[str], *, seed: int = 0) -> Forecast:
+        """Record the actions and return a forecast with lower bound 0.84."""
+        self.calls.append(tuple(actions))
+        return Forecast(
+            p_irreversible=0.91, ci_low=0.84, ci_high=0.96, crossed=91, samples=100
+        )
+
+
+class _TenantFreezePolicy(NoGoPolicy):
+    """A no-go policy that blocks every action for a reason of its own."""
+
+    def evaluate(self, decision: GuardDecision) -> NoGoVerdict:
+        """Block with the ``tenant_freeze`` reason, which is not a policy reason."""
+        return NoGoVerdict(
+            decision="block",
+            reason="tenant_freeze",
+            requires_human_review=True,
+            original_decision=decision,
+        )
+
+
+def _reviewed_threshold() -> ReviewedIrreversibilityThreshold:
+    return ReviewedIrreversibilityThreshold(
+        threshold=0.6,
+        source_ref="calibration://irreversibility/passport",
+        reviewer_id="reviewer-passport-a",
+        calibration_size=256,
+        coverage=0.95,
     )
 
 
 def test_registry_issues_and_allows_matching_capability() -> None:
+    """A valid passport with the required capability is allowed."""
     registry = _registry()
     passport = registry.issue_passport(
         agent_id="tenant-a/worker/tool",
@@ -75,6 +132,7 @@ def test_registry_issues_and_allows_matching_capability() -> None:
 
 
 def test_expired_passport_fails_closed() -> None:
+    """An expired passport is blocked as invalid."""
     clock = _ManualClock()
     registry = _registry(clock)
     passport = registry.issue_passport(
@@ -100,6 +158,7 @@ def test_expired_passport_fails_closed() -> None:
 
 
 def test_revoked_passport_fails_closed_and_rotation_preserves_old_key() -> None:
+    """A revoked passport is blocked, and new passports use the rotated key."""
     registry = _registry()
     old = registry.issue_passport(
         agent_id="tenant-a/worker/tool",
@@ -130,6 +189,7 @@ def test_revoked_passport_fails_closed_and_rotation_preserves_old_key() -> None:
 
 
 def test_capability_mismatch_blocks_tool_physical_and_training_actions() -> None:
+    """A missing capability blocks tool, physical and training actions."""
     registry = _registry()
     passport = registry.issue_passport(
         agent_id="tenant-a/worker/text",
@@ -153,6 +213,7 @@ def test_capability_mismatch_blocks_tool_physical_and_training_actions() -> None
 
 
 def test_no_go_policy_can_escalate_identity_decision() -> None:
+    """An irreversible high-risk action is blocked by the no-go policy."""
     registry = _registry()
     passport = registry.issue_passport(
         agent_id="tenant-a/worker/physical",
@@ -173,7 +234,111 @@ def test_no_go_policy_can_escalate_identity_decision() -> None:
     assert verdict.guard_decision.decision == "block"
 
 
+@pytest.mark.parametrize(
+    ("reviewed", "expected"),
+    [
+        (False, "no_go_irreversibility_forecast"),
+        (True, "no_go_reviewed_irreversibility_forecast"),
+    ],
+    ids=["forecast", "reviewed-forecast"],
+)
+def test_forecast_block_keeps_the_policy_reason(
+    reviewed: bool, expected: NoGoBlockReason
+) -> None:
+    """A block through the irreversibility forecast keeps its declared reason."""
+    forecaster = _FixedForecaster()
+    policy = NoGoPolicy(
+        default_threshold=0.95,
+        irreversible_threshold=0.95 if reviewed else 0.5,
+        irreversibility_forecaster=forecaster,
+        forecast_action_keys=("capability",),
+        reviewed_irreversibility_threshold=_reviewed_threshold() if reviewed else None,
+    )
+    registry = _registry(policy=policy)
+    passport = registry.issue_passport(
+        agent_id="tenant-a/worker/tool",
+        role="worker",
+        tenant_id="tenant-a",
+        capabilities=("tool:search",),
+    )
+
+    verdict = registry.evaluate_action(
+        passport=passport,
+        required_capability="tool:search",
+        risk_envelope=_risk(calibrated_threshold=0.05),
+        event_ref="event://forecast-1",
+    )
+
+    assert verdict.accepted is False
+    assert verdict.reason == expected
+    assert verdict.detail == expected
+    assert verdict.guard_decision.decision == "block"
+    assert forecaster.calls == [("tool:search",)]
+
+
+def test_threshold_block_keeps_the_policy_reason() -> None:
+    """A risk score at the envelope no-go threshold blocks with its reason."""
+    registry = _registry()
+    passport = registry.issue_passport(
+        agent_id="tenant-a/worker/tool",
+        role="worker",
+        tenant_id="tenant-a",
+        capabilities=("tool:search",),
+    )
+
+    verdict = registry.evaluate_action(
+        passport=passport,
+        required_capability="tool:search",
+        risk_envelope=_risk(calibrated_threshold=0.05, no_go_threshold=0.05),
+        event_ref="event://threshold-1",
+    )
+
+    assert verdict.accepted is False
+    assert verdict.reason == "no_go_threshold_exceeded"
+
+
+def test_a_policy_block_reason_of_its_own_is_reported_as_policy_blocked() -> None:
+    """A subclass reason outside the declared set keeps the raw reason in detail."""
+    registry = _registry(
+        policy=_TenantFreezePolicy(enable_irreversibility_forecast=False)
+    )
+    passport = registry.issue_passport(
+        agent_id="tenant-a/worker/tool",
+        role="worker",
+        tenant_id="tenant-a",
+        capabilities=("tool:search",),
+    )
+
+    verdict = registry.evaluate_action(
+        passport=passport,
+        required_capability="tool:search",
+        risk_envelope=_risk(),
+        event_ref="event://freeze-1",
+    )
+
+    assert verdict.accepted is False
+    assert verdict.reason == "no_go_policy_blocked"
+    assert verdict.detail == "tenant_freeze"
+    assert verdict.guard_decision.reason == "tenant_freeze"
+
+
+def test_every_no_go_block_reason_is_a_passport_reason() -> None:
+    """The passport reasons list every reason the no-go policy blocks with."""
+    block_reasons = set(get_args(NoGoBlockReason))
+
+    assert block_reasons == {
+        "no_go_irreversible_risk",
+        "no_go_reviewed_irreversibility_forecast",
+        "no_go_irreversibility_forecast",
+        "no_go_threshold_exceeded",
+    }
+    assert block_reasons <= set(get_args(PassportRegistryReason))
+    assert all(is_no_go_block_reason(reason) for reason in block_reasons)
+    assert not is_no_go_block_reason("tenant_freeze")
+
+
 def test_event_linked_coherence_history_exports_without_payloads() -> None:
+    """The export links coherence to events and carries no payload text."""
     registry = _registry()
     passport = registry.issue_passport(
         agent_id="tenant-a/worker/tool",
@@ -207,7 +372,10 @@ def test_event_linked_coherence_history_exports_without_payloads() -> None:
     assert "secret" not in rendered.lower()
 
 
-def test_registry_uses_rust_mean_when_available(monkeypatch) -> None:
+def test_registry_uses_rust_mean_when_available(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The summary mean comes from the Rust kernel when it is available."""
     monkeypatch.setattr(registry_mod, "_RUST_AGENT_IDENTITY", True)
     called = {"count": 0}
 
@@ -241,7 +409,10 @@ def test_registry_uses_rust_mean_when_available(monkeypatch) -> None:
     assert called["count"] >= 1
 
 
-def test_registry_rust_mean_type_error_is_mandatory_failure(monkeypatch) -> None:
+def test_registry_rust_mean_type_error_is_mandatory_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Rust kernel type error is raised, not replaced by Python."""
     monkeypatch.setattr(registry_mod, "_RUST_AGENT_IDENTITY", True)
     monkeypatch.setattr(
         registry_mod,
@@ -274,6 +445,7 @@ def test_registry_rust_mean_type_error_is_mandatory_failure(monkeypatch) -> None
 
 
 def test_history_entry_rejects_empty_event_and_decision() -> None:
+    """A history entry refuses a blank event, a blank decision and NaN."""
     with pytest.raises(ValueError, match="event_ref"):
         registry_mod.CoherenceHistoryEntry(
             event_ref=" ",
@@ -295,6 +467,7 @@ def test_history_entry_rejects_empty_event_and_decision() -> None:
 
 
 def test_registry_rejects_bad_history_limit() -> None:
+    """A history limit of zero is refused."""
     with pytest.raises(ValueError, match="history_limit"):
         AgentPassportRegistry(
             signer=PassportSigner(
@@ -308,6 +481,7 @@ def test_registry_rejects_bad_history_limit() -> None:
 
 
 def test_record_coherence_rejects_blank_agent_id_and_export_rejects_blank_id() -> None:
+    """Recording and exporting refuse a blank agent id."""
     registry = _registry()
 
     with pytest.raises(ValueError, match="agent_id"):
@@ -321,7 +495,10 @@ def test_record_coherence_rejects_blank_agent_id_and_export_rejects_blank_id() -
         registry.export_agent(" ")
 
 
-def test_history_limit_keeps_latest_event_summaries(monkeypatch) -> None:
+def test_history_limit_keeps_latest_event_summaries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The history keeps only the latest entries up to its limit."""
     monkeypatch.setattr(registry_mod, "_RUST_AGENT_IDENTITY", False)
     registry = AgentPassportRegistry(
         signer=PassportSigner(
@@ -361,6 +538,7 @@ def test_history_limit_keeps_latest_event_summaries(monkeypatch) -> None:
 
 
 def test_registered_agent_without_history_exports_empty_summary() -> None:
+    """An agent with no history exports an all-zero summary."""
     registry = _registry()
     passport = registry.issue_passport(
         agent_id="tenant-a/worker/tool",
@@ -380,7 +558,8 @@ def test_registered_agent_without_history_exports_empty_summary() -> None:
     }
 
 
-def test_python_mean_and_sum_helpers(monkeypatch) -> None:
+def test_python_mean_and_sum_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Python mean and sum helpers match their definitions."""
     monkeypatch.setattr(registry_mod, "_RUST_AGENT_IDENTITY", False)
 
     assert registry_mod._mean_float([]) == 0.0
@@ -388,7 +567,10 @@ def test_python_mean_and_sum_helpers(monkeypatch) -> None:
     assert registry_mod._mean_float([0.2, 0.3, 0.4]) == pytest.approx(0.3)
 
 
-def test_rust_sum_helper_is_used_when_available(monkeypatch) -> None:
+def test_rust_sum_helper_is_used_when_available(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The sum comes from the Rust kernel when it is available."""
     monkeypatch.setattr(registry_mod, "_RUST_AGENT_IDENTITY", True)
     called = {"count": 0}
 

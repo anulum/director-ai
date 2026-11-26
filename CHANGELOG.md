@@ -227,6 +227,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An agent passport verdict blocked by the no-go policy now always
+  carries a declared reason. A policy that blocked through the
+  irreversibility forecast gave `no_go_irreversibility_forecast` or
+  `no_go_reviewed_irreversibility_forecast`, which
+  `PassportRegistryReason` did not list. Both are listed now, the
+  policy's block reasons are exported as `NoGoBlockReason` with
+  `is_no_go_block_reason()`, and a `NoGoPolicy` subclass that blocks for
+  a reason of its own gives `no_go_policy_blocked` with the raw reason
+  in `detail`.
 - Every test file runs in exactly one CI lane that has the tools it needs.
   The Rust and Lean quality CLI tests sat in `tests/`, so the Python
   partitions collected them without the pinned Rust or Lean toolchain and
