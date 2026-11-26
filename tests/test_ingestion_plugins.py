@@ -6,17 +6,19 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Auto-KB ingestion plugin tests
 
-"""Multi-angle coverage for the ingestion package: shared ``ingest``
-loop, S3 paginator with content-type and encoding filters, Notion
-block walker with rich-text extraction, and Google Drive with
-native-export handling. Every test runs against an in-memory stub
-client — no network, no cloud creds, no boto3/notion-client/
-googleapiclient imports required."""
+"""Tests of the ingestion plugins and their shared ``ingest`` loop.
+
+Covers the S3 paginator with its content-type and encoding filters, the Notion
+block walker with rich-text extraction, and Google Drive with native-export
+handling. Every test runs against an in-memory stub client: no network, no
+cloud credentials, and no boto3, notion-client or googleapiclient imports.
+"""
 
 from __future__ import annotations
 
 import sys
 import types
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -31,19 +33,30 @@ from director_ai.core.retrieval.ingestion import (
 )
 from director_ai.core.retrieval.ingestion.base import chunks
 from director_ai.core.retrieval.ingestion.gdrive import _decode
+from director_ai.core.retrieval.knowledge import GroundTruthStore
 
 # --- Shared in-memory store ------------------------------------------
 
 
-class _RecordingStore:
-    """Minimal GroundTruthStore double — only the methods the plugin
-    base class exercises."""
+class _RecordingStore(GroundTruthStore):
+    """A grounding store that records each ``add`` the plugins make."""
 
     def __init__(self) -> None:
+        """Start an empty store with no records."""
+        super().__init__()
         self.records: list[dict[str, Any]] = []
 
-    def add(self, key: str, value: str, **kwargs: Any) -> None:
-        self.records.append({"key": key, "value": value, **kwargs})
+    def add(
+        self,
+        key: str,
+        value: str,
+        metadata: dict[str, object] | None = None,
+        tenant_id: str = "",
+    ) -> None:
+        """Record the call instead of indexing it."""
+        self.records.append(
+            {"key": key, "value": value, "metadata": metadata, "tenant_id": tenant_id}
+        )
 
 
 # --- Base class + chunks ---------------------------------------------
@@ -55,11 +68,13 @@ class _FixedPlugin(IngestionPlugin):
     def __init__(self, docs: list[IngestedDocument]) -> None:
         self._docs = docs
 
-    def iter_documents(self):
+    def iter_documents(self) -> Iterator[IngestedDocument]:
         yield from self._docs
 
 
 class TestBase:
+    """The plugin base class, documents and chunking."""
+
     @pytest.mark.parametrize(
         ("kwargs", "message"),
         [
@@ -82,11 +97,16 @@ class TestBase:
             ),
         ],
     )
-    def test_ingested_document_rejects_invalid_values(self, kwargs, message):
+    def test_ingested_document_rejects_invalid_values(
+        self, kwargs: dict[str, object], message: str
+    ) -> None:
+        """A document with invalid fields is refused."""
         with pytest.raises(ValueError, match=message):
-            IngestedDocument(**kwargs)
+            build: Callable[..., object] = IngestedDocument
+            build(**kwargs)
 
-    def test_ingested_document_copies_metadata(self):
+    def test_ingested_document_copies_metadata(self) -> None:
+        """A document keeps its own copy of the metadata."""
         metadata = {"tenant": "t1"}
 
         doc = IngestedDocument(
@@ -96,7 +116,8 @@ class TestBase:
 
         assert doc.metadata == {"tenant": "t1"}
 
-    def test_ingest_skips_empty_text(self):
+    def test_ingest_skips_empty_text(self) -> None:
+        """Documents with empty text are not stored."""
         docs = [
             IngestedDocument(key="a", text="hello", source="x", source_id="1"),
             IngestedDocument(key="b", text="   ", source="x", source_id="2"),
@@ -110,7 +131,8 @@ class TestBase:
         assert store.records[0]["tenant_id"] == "t1"
         assert store.records[0]["metadata"]["source"] == "x"
 
-    def test_ingest_honours_max_documents(self):
+    def test_ingest_honours_max_documents(self) -> None:
+        """Ingest stops at ``max_documents``."""
         docs = [
             IngestedDocument(key=f"k{i}", text="t", source="x", source_id=str(i))
             for i in range(5)
@@ -120,16 +142,21 @@ class TestBase:
         assert len(store.records) == 2
 
     @pytest.mark.parametrize("max_documents", [0, -1])
-    def test_ingest_rejects_non_positive_max_documents(self, max_documents):
+    def test_ingest_rejects_non_positive_max_documents(
+        self, max_documents: int
+    ) -> None:
+        """A non-positive ``max_documents`` is refused."""
         docs = [IngestedDocument(key="k", text="t", source="x", source_id="1")]
 
         with pytest.raises(ValueError, match="max_documents"):
             _FixedPlugin(docs).ingest(_RecordingStore(), max_documents=max_documents)
 
-    def test_chunks_batches_correctly(self):
+    def test_chunks_batches_correctly(self) -> None:
+        """Chunks split a sequence into batches."""
         assert list(chunks(range(7), 3)) == [[0, 1, 2], [3, 4, 5], [6]]
 
-    def test_chunks_rejects_non_positive_size(self):
+    def test_chunks_rejects_non_positive_size(self) -> None:
+        """A non-positive chunk size is refused."""
         with pytest.raises(ValueError):
             list(chunks([1, 2], 0))
 
@@ -146,7 +173,9 @@ class _FakeBody:
 
 
 class _FakeS3:
-    def __init__(self, pages: list[dict[str, Any]], objects: dict[str, dict[str, Any]]):
+    def __init__(
+        self, pages: list[dict[str, Any]], objects: dict[str, dict[str, Any]]
+    ) -> None:
         self._pages = pages
         self._objects = objects
         self.list_calls: list[dict[str, Any]] = []
@@ -170,10 +199,15 @@ class _FakeS3:
 
 
 class TestS3:
-    def test_from_default_client_imports_boto3_client(self, monkeypatch):
+    """The S3 plugin against a stub client."""
+
+    def test_from_default_client_imports_boto3_client(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The default client comes from boto3."""
         fake_client = _FakeS3([{"Contents": [], "IsTruncated": False}], {})
         fake_boto3 = types.ModuleType("boto3")
-        fake_boto3.client = lambda service: fake_client
+        fake_boto3.__dict__["client"] = lambda service: fake_client
         monkeypatch.setitem(sys.modules, "boto3", fake_boto3)
 
         plugin = S3Plugin.from_default_client("kb", prefix="docs/")
@@ -182,11 +216,16 @@ class TestS3:
         assert plugin._bucket == "kb"
         assert plugin._prefix == "docs/"
 
-    def test_from_default_client_reports_missing_boto3(self, monkeypatch):
+    def test_from_default_client_reports_missing_boto3(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Without boto3 the error names the extra to install."""
         monkeypatch.delitem(sys.modules, "boto3", raising=False)
 
         class BlockBoto3:
-            def find_spec(self, fullname, path=None, target=None):
+            def find_spec(
+                self, fullname: str, path: object = None, target: object = None
+            ) -> None:
                 if fullname == "boto3":
                     return None
                 return None
@@ -196,7 +235,8 @@ class TestS3:
         with pytest.raises(ImportError, match="requires boto3"):
             S3Plugin.from_default_client("kb")
 
-    def test_single_page_ingestion(self):
+    def test_single_page_ingestion(self) -> None:
+        """A single listing page is ingested."""
         pages = [
             {
                 "Contents": [
@@ -206,7 +246,7 @@ class TestS3:
                 "IsTruncated": False,
             }
         ]
-        objs = {
+        objs: dict[str, dict[str, object]] = {
             "a.md": {
                 "ContentType": "text/markdown",
                 "ContentLength": 5,
@@ -225,7 +265,8 @@ class TestS3:
         assert docs[0].metadata["content_type"] == "text/markdown"
         assert docs[0].metadata["size_bytes"] == 5
 
-    def test_pagination(self):
+    def test_pagination(self) -> None:
+        """Continuation tokens are followed."""
         pages = [
             {
                 "Contents": [{"Key": "a"}],
@@ -248,7 +289,8 @@ class TestS3:
         assert [d.source_id for d in docs] == ["a", "b", "c"]
         assert len(fake.list_calls) == 3
 
-    def test_content_type_filter(self):
+    def test_content_type_filter(self) -> None:
+        """Only the allowed content types are ingested."""
         pages = [{"Contents": [{"Key": "a.bin"}], "IsTruncated": False}]
         objs = {
             "a.bin": {
@@ -259,7 +301,8 @@ class TestS3:
         docs = list(S3Plugin(_FakeS3(pages, objs), bucket="k").iter_documents())
         assert docs == []
 
-    def test_empty_key_summary_is_skipped_without_fetching(self):
+    def test_empty_key_summary_is_skipped_without_fetching(self) -> None:
+        """An entry without a key is skipped and never fetched."""
         pages = [
             {
                 "Contents": [{"Key": ""}, {"Size": 8}, {"Key": "valid.txt"}],
@@ -274,7 +317,8 @@ class TestS3:
         assert [doc.source_id for doc in docs] == ["valid.txt"]
         assert fake.get_calls == ["valid.txt"]
 
-    def test_truncated_page_without_continuation_token_stops_safely(self):
+    def test_truncated_page_without_continuation_token_stops_safely(self) -> None:
+        """A truncated page without a token stops the walk."""
         pages = [
             {
                 "Contents": [{"Key": "a.txt"}],
@@ -289,25 +333,30 @@ class TestS3:
         assert [doc.source_id for doc in docs] == ["a.txt"]
         assert len(fake.list_calls) == 1
 
-    def test_non_utf8_skipped(self):
+    def test_non_utf8_skipped(self) -> None:
+        """A body that is not UTF-8 is skipped."""
         pages = [{"Contents": [{"Key": "a.txt"}], "IsTruncated": False}]
         objs = {"a.txt": {"ContentType": "text/plain", "_body": b"\xff\xfe\xfd"}}
         docs = list(S3Plugin(_FakeS3(pages, objs), bucket="k").iter_documents())
         assert docs == []
 
-    def test_rejects_empty_bucket(self):
+    def test_rejects_empty_bucket(self) -> None:
+        """An empty bucket name is refused."""
         with pytest.raises(ValueError, match="bucket is required"):
             S3Plugin(_FakeS3([], {}), bucket="")
 
-    def test_rejects_whitespace_bucket(self):
+    def test_rejects_whitespace_bucket(self) -> None:
+        """A blank bucket name is refused."""
         with pytest.raises(ValueError, match="bucket is required"):
             S3Plugin(_FakeS3([], {}), bucket="   ")
 
-    def test_rejects_none_client(self):
+    def test_rejects_none_client(self) -> None:
+        """A missing client is refused."""
         with pytest.raises(ValueError, match="client is required"):
-            S3Plugin(None, bucket="k")  # type: ignore[arg-type]
+            S3Plugin(None, bucket="k")
 
-    def test_rejects_non_positive_page_size(self):
+    def test_rejects_non_positive_page_size(self) -> None:
+        """A non-positive page size is refused."""
         with pytest.raises(ValueError, match="page_size"):
             S3Plugin(_FakeS3([], {}), bucket="k", page_size=0)
 
@@ -320,17 +369,23 @@ class TestS3:
             ({"allowed_content_types": ["text/plain", ""]}, "allowed_content_types"),
         ],
     )
-    def test_rejects_invalid_optional_configuration(self, kwargs, message):
+    def test_rejects_invalid_optional_configuration(
+        self, kwargs: dict[str, object], message: str
+    ) -> None:
+        """Invalid optional settings are refused by name."""
         with pytest.raises(ValueError, match=message):
-            S3Plugin(_FakeS3([], {}), bucket="k", **kwargs)
+            build: Callable[..., object] = S3Plugin
+            build(_FakeS3([], {}), bucket="k", **kwargs)
 
-    def test_prefix_forwarded(self):
+    def test_prefix_forwarded(self) -> None:
+        """The prefix reaches the listing call."""
         pages = [{"Contents": [], "IsTruncated": False}]
         fake = _FakeS3(pages, {})
         list(S3Plugin(fake, bucket="k", prefix="docs/").iter_documents())
         assert fake.list_calls[0]["Prefix"] == "docs/"
 
-    def test_bucket_and_prefix_are_normalized(self):
+    def test_bucket_and_prefix_are_normalized(self) -> None:
+        """The bucket and prefix are trimmed."""
         pages = [{"Contents": [], "IsTruncated": False}]
         fake = _FakeS3(pages, {})
 
@@ -339,7 +394,8 @@ class TestS3:
         assert fake.list_calls[0]["Bucket"] == "kb"
         assert fake.list_calls[0]["Prefix"] == "docs/"
 
-    def test_end_to_end_ingest(self):
+    def test_end_to_end_ingest(self) -> None:
+        """Documents flow from the client into the store."""
         pages = [{"Contents": [{"Key": "x"}], "IsTruncated": False}]
         objs = {"x": {"ContentType": "text/plain", "_body": b"hello"}}
         store = _RecordingStore()
@@ -416,21 +472,29 @@ def _text_block(
 
 
 class TestNotion:
-    def test_from_token_requires_optional_client_package(self, monkeypatch):
+    """The Notion plugin against a stub client."""
+
+    def test_from_token_requires_optional_client_package(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Without notion-client the error names the extra to install."""
         monkeypatch.setitem(sys.modules, "notion_client", None)
 
         with pytest.raises(ImportError, match="ingestion-notion"):
             NotionPlugin.from_token("secret")
 
-    def test_from_token_constructs_stock_client_with_kwargs(self, monkeypatch):
+    def test_from_token_constructs_stock_client_with_kwargs(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The token builds a stock client with the given options."""
         captured = {}
 
         class Client:
-            def __init__(self, *, auth):
+            def __init__(self, *, auth: str) -> None:
                 captured["auth"] = auth
 
         module = types.ModuleType("notion_client")
-        module.Client = Client
+        module.__dict__["Client"] = Client
         monkeypatch.setitem(sys.modules, "notion_client", module)
 
         plugin = NotionPlugin.from_token(
@@ -455,11 +519,16 @@ class TestNotion:
             ({"max_pages": -1}, "max_pages"),
         ],
     )
-    def test_rejects_invalid_optional_configuration(self, kwargs, message):
+    def test_rejects_invalid_optional_configuration(
+        self, kwargs: dict[str, object], message: str
+    ) -> None:
+        """Invalid optional settings are refused by name."""
         with pytest.raises(ValueError, match=message):
-            NotionPlugin(_FakeNotion(), **kwargs)
+            build: Callable[..., object] = NotionPlugin
+            build(_FakeNotion(), **kwargs)
 
-    def test_normalizes_database_ids_and_block_types(self):
+    def test_normalizes_database_ids_and_block_types(self) -> None:
+        """Database ids and block types are normalised."""
         plugin = NotionPlugin(
             _FakeNotion(),
             database_ids=[" db-1 "],
@@ -469,7 +538,8 @@ class TestNotion:
         assert plugin._database_ids == ["db-1"]
         assert plugin._block_types == frozenset({"paragraph"})
 
-    def test_database_query_walks_pages_and_blocks(self):
+    def test_database_query_walks_pages_and_blocks(self) -> None:
+        """A database query walks its pages and their blocks."""
         page_id = "page-1"
         pages = [
             {
@@ -498,8 +568,11 @@ class TestNotion:
         assert "Header two" in docs[0].text
         assert docs[0].metadata["title"] == "Hello"
 
-    def test_iter_documents_skips_missing_ids_and_empty_pages_and_records_created(self):
-        pages = [
+    def test_iter_documents_skips_missing_ids_and_empty_pages_and_records_created(
+        self,
+    ) -> None:
+        """Pages without ids or text are skipped, and creation times recorded."""
+        pages: list[dict[str, object]] = [
             {"properties": {}},
             {"id": "empty", "properties": {}},
             {
@@ -524,7 +597,8 @@ class TestNotion:
         assert docs[0].metadata["created_time"] == "2026-04-02T00:00:00Z"
         assert docs[0].metadata["title"] == "Created"
 
-    def test_nested_blocks_are_followed(self):
+    def test_nested_blocks_are_followed(self) -> None:
+        """Nested blocks are followed."""
         page_id = "page-1"
         pages = [{"id": page_id, "properties": {}, "last_edited_time": ""}]
         blocks = {
@@ -544,7 +618,8 @@ class TestNotion:
         assert "parent text" in docs[0].text
         assert "child text" in docs[0].text
 
-    def test_child_marker_without_id_is_not_recursed(self):
+    def test_child_marker_without_id_is_not_recursed(self) -> None:
+        """A child marker without an id is not followed."""
         page_id = "page-1"
         pages = [{"id": page_id, "properties": {}}]
         blocks = {
@@ -565,7 +640,8 @@ class TestNotion:
 
         assert docs[0].text == "parent"
 
-    def test_search_used_when_no_database_ids(self):
+    def test_search_used_when_no_database_ids(self) -> None:
+        """Without database ids the search endpoint is used."""
         pages = [{"id": "p", "properties": {}, "last_edited_time": ""}]
         client = _FakeNotion(
             search=_FakeNotionSearch(pages),
@@ -580,7 +656,8 @@ class TestNotion:
         assert len(docs) == 1
         assert client.search.calls, "search should be invoked"
 
-    def test_max_pages_cap(self):
+    def test_max_pages_cap(self) -> None:
+        """The walk stops at ``max_pages``."""
         pages = [
             {"id": f"p{i}", "properties": {}, "last_edited_time": ""} for i in range(5)
         ]
@@ -595,12 +672,16 @@ class TestNotion:
         docs = list(plugin.iter_documents())
         assert len(docs) == 2
 
-    def test_database_and_block_pagination_uses_next_cursor(self):
-        class PaginatedDatabases:
-            def __init__(self):
-                self.cursors = []
+    def test_database_and_block_pagination_uses_next_cursor(self) -> None:
+        """Database and block pagination follow the next cursor."""
 
-            def query(self, *, database_id: str, start_cursor: str | None = None):
+        class PaginatedDatabases(_FakeNotionDatabases):
+            def __init__(self) -> None:
+                self.cursors: list[str | None] = []
+
+            def query(
+                self, *, database_id: str, start_cursor: str | None = None
+            ) -> dict[str, object]:
                 self.cursors.append(start_cursor)
                 if start_cursor is None:
                     return {
@@ -614,11 +695,13 @@ class TestNotion:
                     "next_cursor": None,
                 }
 
-        class PaginatedChildren:
-            def __init__(self):
-                self.cursors = []
+        class PaginatedChildren(_FakeNotionBlocksChildren):
+            def __init__(self) -> None:
+                self.cursors: list[tuple[str, str | None]] = []
 
-            def list(self, *, block_id: str, start_cursor: str | None = None):
+            def list(
+                self, *, block_id: str, start_cursor: str | None = None
+            ) -> dict[str, object]:
                 self.cursors.append((block_id, start_cursor))
                 if start_cursor is None:
                     return {
@@ -651,9 +734,16 @@ class TestNotion:
             ("page-2", "next-block"),
         ]
 
-    def test_pagination_stops_when_has_more_without_cursor(self):
-        class NoCursorSearch:
-            def __call__(self, *, filter: dict[str, str], start_cursor: str | None):
+    def test_pagination_stops_when_has_more_without_cursor(self) -> None:
+        """Pagination stops when more is promised without a cursor."""
+
+        class NoCursorSearch(_FakeNotionSearch):
+            def __init__(self) -> None:
+                super().__init__([])
+
+            def __call__(
+                self, *, filter: dict[str, str], start_cursor: str | None = None
+            ) -> dict[str, object]:
                 return {
                     "results": [{"id": "p", "properties": {}}],
                     "has_more": True,
@@ -673,7 +763,8 @@ class TestNotion:
 
         assert [doc.source_id for doc in docs] == ["p"]
 
-    def test_block_text_uses_allowlist_and_handles_missing_payloads(self):
+    def test_block_text_uses_allowlist_and_handles_missing_payloads(self) -> None:
+        """Block text uses the allowlist and tolerates missing payloads."""
         plugin = NotionPlugin(_FakeNotion(), include_block_types=["paragraph", "code"])
 
         assert plugin._block_text({"type": "divider", "divider": {}}) == []
@@ -692,9 +783,10 @@ class TestNotion:
             }
         ) == ["a", "", "b"]
 
-    def test_rejects_none_client(self):
+    def test_rejects_none_client(self) -> None:
+        """A missing client is refused."""
         with pytest.raises(ValueError, match="client is required"):
-            NotionPlugin(None)  # type: ignore[arg-type]
+            NotionPlugin(None)
 
 
 # --- Google Drive -----------------------------------------------------
@@ -748,7 +840,12 @@ class _FakeDriveService:
 
 
 class TestGoogleDrive:
-    def test_from_service_account_builds_drive_v3_service(self, monkeypatch):
+    """The Google Drive plugin against a stub service."""
+
+    def test_from_service_account_builds_drive_v3_service(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A service account builds a Drive v3 service."""
         built: dict[str, Any] = {}
         endpoint = _FakeFilesEndpoint([{"files": [], "nextPageToken": None}], {})
         service = _FakeDriveService(endpoint)
@@ -760,9 +857,9 @@ class TestGoogleDrive:
             return service
 
         fake_discovery = types.ModuleType("googleapiclient.discovery")
-        fake_discovery.build = fake_build
+        fake_discovery.__dict__["build"] = fake_build
         fake_package = types.ModuleType("googleapiclient")
-        fake_package.discovery = fake_discovery
+        fake_package.__dict__["discovery"] = fake_discovery
         monkeypatch.setitem(sys.modules, "googleapiclient", fake_package)
         monkeypatch.setitem(sys.modules, "googleapiclient.discovery", fake_discovery)
 
@@ -781,7 +878,8 @@ class TestGoogleDrive:
         }
         assert endpoint.list_calls[0]["pageSize"] == 1000
 
-    def test_ingests_text_files(self):
+    def test_ingests_text_files(self) -> None:
+        """Text files are ingested."""
         pages = [
             {
                 "files": [
@@ -810,8 +908,9 @@ class TestGoogleDrive:
         assert docs[0].metadata["size_bytes"] == 42
         assert endpoint.get_media_calls == ["f1"]
 
-    def test_ingests_paginated_files_and_skips_entries_without_ids(self):
-        pages = [
+    def test_ingests_paginated_files_and_skips_entries_without_ids(self) -> None:
+        """Pages are followed and entries without ids skipped."""
+        pages: list[dict[str, object]] = [
             {
                 "files": [
                     {
@@ -846,7 +945,8 @@ class TestGoogleDrive:
         assert [call["pageToken"] for call in endpoint.list_calls] == [None, "1"]
         assert endpoint.get_media_calls == ["f1", "f2"]
 
-    def test_google_docs_are_exported(self):
+    def test_google_docs_are_exported(self) -> None:
+        """Google Docs are exported as plain text."""
         pages = [
             {
                 "files": [
@@ -864,8 +964,9 @@ class TestGoogleDrive:
         assert docs[0].text == "doc text"
         assert endpoint.export_calls == [("doc", "text/plain")]
 
-    def test_folder_and_query_clauses(self):
-        pages = [{"files": [], "nextPageToken": None}]
+    def test_folder_and_query_clauses(self) -> None:
+        """The folder and query clauses reach the listing call."""
+        pages: list[dict[str, object]] = [{"files": [], "nextPageToken": None}]
         endpoint = _FakeFilesEndpoint(pages, {})
         plugin = GoogleDrivePlugin(
             _FakeDriveService(endpoint),
@@ -889,12 +990,17 @@ class TestGoogleDrive:
             ({"direct_mime_types": ["text/plain", ""]}, "direct_mime_types"),
         ],
     )
-    def test_rejects_invalid_optional_configuration(self, kwargs, message):
+    def test_rejects_invalid_optional_configuration(
+        self, kwargs: dict[str, object], message: str
+    ) -> None:
+        """Invalid optional settings are refused by name."""
         with pytest.raises(ValueError, match=message):
-            GoogleDrivePlugin(_FakeDriveService(_FakeFilesEndpoint([], {})), **kwargs)
+            build: Callable[..., object] = GoogleDrivePlugin
+            build(_FakeDriveService(_FakeFilesEndpoint([], {})), **kwargs)
 
-    def test_folder_query_and_mime_types_are_normalized(self):
-        pages = [{"files": [], "nextPageToken": None}]
+    def test_folder_query_and_mime_types_are_normalized(self) -> None:
+        """The folder, query and MIME types are normalised."""
+        pages: list[dict[str, object]] = [{"files": [], "nextPageToken": None}]
         endpoint = _FakeFilesEndpoint(pages, {})
         plugin = GoogleDrivePlugin(
             _FakeDriveService(endpoint),
@@ -910,17 +1016,20 @@ class TestGoogleDrive:
         assert "(name contains 'report')" in q
         assert plugin._direct == frozenset({"text/plain"})
 
-    def test_rejects_none_service(self):
+    def test_rejects_none_service(self) -> None:
+        """A missing service is refused."""
         with pytest.raises(ValueError, match="service is required"):
-            GoogleDrivePlugin(None)  # type: ignore[arg-type]
+            GoogleDrivePlugin(None)
 
-    def test_rejects_non_positive_page_size(self):
+    def test_rejects_non_positive_page_size(self) -> None:
+        """A non-positive page size is refused."""
         with pytest.raises(ValueError, match="page_size"):
             GoogleDrivePlugin(
                 _FakeDriveService(_FakeFilesEndpoint([], {})), page_size=0
             )
 
-    def test_end_to_end_ingest(self):
+    def test_end_to_end_ingest(self) -> None:
+        """Documents flow from the client into the store."""
         pages = [
             {
                 "files": [
@@ -941,21 +1050,23 @@ class TestGoogleDrive:
         assert written == 1
         assert store.records[0]["metadata"]["mime_type"] == "text/plain"
 
-    def test_decode_replaces_invalid_utf8_bytes(self):
+    def test_decode_replaces_invalid_utf8_bytes(self) -> None:
+        """Invalid UTF-8 bytes are replaced when decoding."""
         assert _decode(b"valid-\xff-text") == "valid-\ufffd-text"
 
 
-def test_store_add_falls_back_when_metadata_kwarg_unsupported():
+def test_store_add_falls_back_when_metadata_kwarg_unsupported() -> None:
+    """A store without a metadata keyword gets the legacy call."""
     from director_ai.core.retrieval.ingestion.base import _store_add
 
     calls: list[str] = []
 
     class _RichStore:
-        def add(self, **kw):  # accepts metadata
+        def add(self, **kw: object) -> None:  # accepts metadata
             calls.append("rich")
 
     class _LegacyStore:
-        def add(self, *a, **kw):
+        def add(self, *a: object, **kw: object) -> None:
             if "metadata" in kw:
                 raise TypeError("legacy store has no metadata kwarg")
             calls.append("legacy")
