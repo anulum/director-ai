@@ -36,6 +36,7 @@ from ._server_lifecycle import _build_coherence_agent
 from ._server_streaming import stream_for_transport
 from .core.agent import AgentStreamEvent
 from .core.config import DirectorConfig
+from .core.tenant_ids import load_api_key_tenant_map
 
 logger = logging.getLogger("DirectorAI.gRPC")
 
@@ -119,8 +120,6 @@ def create_grpc_server(
             "Install with: pip install director-ai[grpc]",
         ) from exc
 
-    import json as _json_mod
-
     cfg = config or DirectorConfig.from_env()
 
     store = cfg.build_store()
@@ -129,7 +128,7 @@ def create_grpc_server(
 
     _api_key_tenant_map: dict[str, str] = {}
     if cfg.api_key_tenant_map:
-        _api_key_tenant_map = _json_mod.loads(cfg.api_key_tenant_map)
+        _api_key_tenant_map = load_api_key_tenant_map(cfg.api_key_tenant_map)
     _rate_limiter = _GrpcTenantRateLimiter(cfg.rate_limit_rpm)
 
     # Resolve proto message factories. director_pb2 is

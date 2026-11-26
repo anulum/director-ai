@@ -20,11 +20,11 @@ from __future__ import annotations
 
 import contextvars
 import hmac
-import json as _json_mod
 import logging
 import time
 from typing import TYPE_CHECKING
 
+from .core.tenant_ids import load_api_key_tenant_map
 from .server_support import (
     _extract_request_api_key,
     _normalize_request_id,
@@ -69,7 +69,9 @@ def install_auth_middleware(app: FastAPI, cfg: DirectorConfig) -> None:
 
     _api_key_tenant_map: dict[str, str] = {}
     if cfg.api_key_tenant_map:
-        _api_key_tenant_map = _json_mod.loads(cfg.api_key_tenant_map)
+        # Every entry is checked here, in any mode: a key bound to "" or to a
+        # malformed id refuses startup instead of widening a tenant's reach.
+        _api_key_tenant_map = load_api_key_tenant_map(cfg.api_key_tenant_map)
 
     # Effective auth keys = explicit api_keys ∪ tenant-map keys. Enforcement
     # must consider both: a map-only config (e.g. the production profile with a

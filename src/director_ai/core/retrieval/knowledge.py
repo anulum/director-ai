@@ -167,7 +167,13 @@ class GroundTruthStore:
         """Retrieve relevant facts matching *query*.
 
         Returns a semicolon-separated context string, or ``None`` if
-        no relevant facts are found.
+        no relevant facts are found. A non-empty *tenant_id* restricts the
+        search to that tenant's facts.
+
+        In a store that holds several tenants, an empty ``tenant_id`` currently
+        searches all of them. That contradicts the rule that an empty tenant id
+        is never a wildcard; it is a known gap, to be closed by giving the empty
+        tenant its own default namespace.
         """
         query = _require_non_empty_string("query", query)
         tenant_id = tenant_id.strip()

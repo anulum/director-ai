@@ -39,7 +39,6 @@ designations survive restarts and are shared across server workers.
 from __future__ import annotations
 
 import logging
-import re
 import shutil
 import threading
 import uuid
@@ -60,6 +59,7 @@ from ._finetune_managed import register_managed_routes as register_managed_route
 from ._finetune_operator_benchmark import operator_benchmark
 from ._finetune_worker import _run_training_worker as _run_training_worker
 from .core.exceptions import DomainRefusalError
+from .core.tenant_ids import TENANT_ID_RULE, is_valid_tenant_id
 
 __all__ = [
     "FinetuneJob",
@@ -85,7 +85,6 @@ if _FASTAPI_AVAILABLE:
 _DEFAULT_MODELS_DIR = Path("./director-models")
 _MAX_UPLOAD_BYTES = 500 * 1024 * 1024  # 500 MB
 _JOB_DB_FILENAME = "finetune_jobs.sqlite3"
-_SAFE_TENANT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 
 
 # ── Router factory ───────────────────────────────────────────────────
@@ -113,12 +112,8 @@ def _tenant_from_request(request: Request) -> str:
     )
     if not tenant_id:
         return ""
-    if not _SAFE_TENANT_RE.fullmatch(tenant_id):
-        raise HTTPException(
-            400,
-            "X-Tenant-ID must be 1-128 chars: letters, numbers, dot, "
-            "underscore, colon, dash",
-        )
+    if not is_valid_tenant_id(tenant_id):
+        raise HTTPException(400, f"X-Tenant-ID must be {TENANT_ID_RULE}")
     return tenant_id
 
 

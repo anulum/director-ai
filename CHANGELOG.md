@@ -504,6 +504,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A response of exactly the cap is still analysed in full.
   - The adversarial tester and the live red-team tally count such
     refusals as `not_analysed`, never as detections or bypasses.
+- Every entry of `api_key_tenant_map` is now checked when the REST app
+  or the gRPC server starts, in any mode. The map used to be loaded
+  with `json.loads` alone. A key bound to `""` therefore reached every
+  tenant of a multi-tenant store, and a malformed tenant id was accepted
+  as it was.
+  - A blank key, an empty or blank tenant, a tenant that is not a
+    string, and a tenant outside the tenant-id format each refuse
+    startup. So do a map that is not a JSON object and text that is not
+    JSON. The message names the entry's position and never the key.
+  - The tenant-id format now lives in one place,
+    `director_ai.core.tenant_ids`, which the map and the fine-tuning
+    API's `X-Tenant-ID` check both use, so the two cannot drift apart.
+  - The docstrings of `GroundTruthStore.retrieve_context` and the
+    Pinecone and Weaviate queries now state a known gap: in a store that
+    holds several tenants, an empty tenant id still searches all of them.
 
 ## [3.21.0] - 2026-07-29
 

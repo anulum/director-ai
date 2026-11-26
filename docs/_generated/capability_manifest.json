@@ -7,9 +7,9 @@
     "public_api_exports": 227,
     "public_documentation_pages": 209,
     "python_model_classes": 1214,
-    "python_model_source_modules": 622,
+    "python_model_source_modules": 623,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 912
+    "test_files": 913
   },
   "documentation": {
     "public_pages": [
@@ -5623,6 +5623,7 @@
       "src/director_ai/core/temporal_logic/formula.py",
       "src/director_ai/core/temporal_logic/monitor.py",
       "src/director_ai/core/tenant.py",
+      "src/director_ai/core/tenant_ids.py",
       "src/director_ai/core/text_overlap.py",
       "src/director_ai/core/text_segmentation.py",
       "src/director_ai/core/threat_intel/indicators.py",
@@ -6276,6 +6277,7 @@
       "tests/test_anchor_revocation_ocsp.py",
       "tests/test_anchor_revocation_ocsp_profiles.py",
       "tests/test_answer_bom.py",
+      "tests/test_api_key_tenant_map_validation.py",
       "tests/test_api_reference_cli_real_surface.py",
       "tests/test_api_reference_index.py",
       "tests/test_api_refusals_real_surface.py",

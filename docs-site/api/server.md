@@ -213,6 +213,15 @@ API-key requirement before accepting the socket and accepts either header. When
 `api_key_tenant_map` is configured, a key must be present in the map and any
 `X-Tenant-ID` claim must match the bound tenant.
 
+The map is a JSON object from API key to tenant id. The REST app and the gRPC
+server check every entry when they start: each key must be non-blank, and each
+tenant id must be 1–128 letters, numbers, dots, underscores, colons or dashes,
+starting with a letter or number. This is the same format the fine-tuning API
+enforces for `X-Tenant-ID`. A bad entry refuses startup, and the error names
+its position, never the key. Without a map, an `X-Tenant-ID` header is
+advisory only; `production_mode` with `tenant_routing` therefore requires the
+map.
+
 ### Browser WebSocket authentication (tickets)
 
 Browsers cannot set custom headers on the WebSocket handshake. An authenticated

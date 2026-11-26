@@ -90,7 +90,14 @@ class PineconeBackend(VectorBackend):
         n_results: int = 3,
         tenant_id: str = "",
     ) -> list[dict[str, Any]]:
-        """Query Pinecone and return normalised vector result dictionaries."""
+        """Query Pinecone and return normalised vector result dictionaries.
+
+        A non-empty *tenant_id* filters on the ``tenant_id`` metadata.
+        In a store that holds several tenants, an empty ``tenant_id`` currently
+        searches all of them. That contradicts the rule that an empty tenant id
+        is never a wildcard; it is a known gap, to be closed by giving the empty
+        tenant its own default namespace.
+        """
         vector = self._embed(text)
 
         filter_dict = None
@@ -189,7 +196,14 @@ class WeaviateBackend(VectorBackend):
         n_results: int = 3,
         tenant_id: str = "",
     ) -> list[dict[str, Any]]:
-        """Near-vector or near-text search via the v4 collections API."""
+        """Near-vector or near-text search via the v4 collections API.
+
+        A non-empty *tenant_id* filters on the ``tenant_id`` property.
+        In a store that holds several tenants, an empty ``tenant_id`` currently
+        searches all of them. That contradicts the rule that an empty tenant id
+        is never a wildcard; it is a known gap, to be closed by giving the empty
+        tenant its own default namespace.
+        """
         query_classes = self._weaviate.classes.query
         filters = (
             query_classes.Filter.by_property("tenant_id").equal(tenant_id)
