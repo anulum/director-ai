@@ -12,11 +12,14 @@ Covers event recording and HMAC chaining, content-commitment inclusion
 proofs, the chunk admit/retire lifecycle through update and delete,
 document and tenant history queries, JSONL persistence with
 reload-and-verify, and tamper rejection for edited fields, a wrong secret,
-reordered events, and a forged in-memory tag."""
+reordered events, and a forged in-memory tag.
+"""
 
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 
@@ -30,16 +33,19 @@ _SECRET = b"director-ai-provenance-ledger-secret-key"
 
 
 def _leaf(text: str) -> bytes:
+    """Return the SHA-256 digest of ``text`` as a chunk leaf."""
     return hashlib.sha256(text.encode()).digest()
 
 
-def _clock(*ticks: float):
+def _clock(*ticks: float) -> Callable[[], float]:
+    """Return a clock that yields ``ticks`` in order."""
     iterator = iter(ticks)
     return lambda: next(iterator)
 
 
 @pytest.fixture
-def ledger_path(tmp_path):
+def ledger_path(tmp_path: Path) -> Path:
+    """Return the path of a fresh ledger file."""
     return tmp_path / "ledger.jsonl"
 
 
@@ -61,7 +67,10 @@ def _ingest_doc1(ledger: KnowledgeProvenanceLedger) -> LedgerEvent:
 
 
 class TestRecording:
-    def test_ingest_appends_verifiable_event(self, ledger_path):
+    """Recording events and validating their inputs."""
+
+    def test_ingest_appends_verifiable_event(self, ledger_path: Path) -> None:
+        """An ingest appends one event that verifies."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         event = _ingest_doc1(ledger)
         assert event.index == 0
@@ -69,7 +78,8 @@ class TestRecording:
         assert len(ledger) == 1
         assert ledger.verify() == (True, None)
 
-    def test_chain_links_successive_events(self, ledger_path):
+    def test_chain_links_successive_events(self, ledger_path: Path) -> None:
+        """Each event's tag chains to the previous one."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         first = _ingest_doc1(ledger)
         second = ledger.record_ingest(
@@ -82,11 +92,13 @@ class TestRecording:
         assert second.parent_hash != first.parent_hash
         assert ledger.verify() == (True, None)
 
-    def test_short_secret_rejected(self, ledger_path):
+    def test_short_secret_rejected(self, ledger_path: Path) -> None:
+        """A secret shorter than the minimum is refused."""
         with pytest.raises(ValueError, match="at least 32 bytes"):
             KnowledgeProvenanceLedger(secret=b"tooshort", path=ledger_path)
 
-    def test_empty_chunk_set_rejected(self, ledger_path):
+    def test_empty_chunk_set_rejected(self, ledger_path: Path) -> None:
+        """An ingest without chunks is refused."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         with pytest.raises(ValueError, match="at least one chunk"):
             ledger.record_ingest(
@@ -97,18 +109,21 @@ class TestRecording:
                 chunk_leaves=[],
             )
 
-    def test_non_bytes_digest_rejected(self, ledger_path):
+    def test_non_bytes_digest_rejected(self, ledger_path: Path) -> None:
+        """A chunk digest that is not bytes is refused."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
+        record: Callable[..., LedgerEvent] = ledger.record_ingest
         with pytest.raises(ValueError, match="non-empty bytes"):
-            ledger.record_ingest(
+            record(
                 doc_id="d",
                 tenant_id="t",
                 source="s",
                 content_hash="h",
-                chunk_leaves=[("d:c0", "not-bytes")],  # type: ignore[list-item]
+                chunk_leaves=[("d:c0", "not-bytes")],
             )
 
-    def test_empty_chunk_id_rejected(self, ledger_path):
+    def test_empty_chunk_id_rejected(self, ledger_path: Path) -> None:
+        """A blank chunk id is refused."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         with pytest.raises(ValueError, match="chunk_id must be non-empty"):
             ledger.record_ingest(
@@ -119,7 +134,8 @@ class TestRecording:
                 chunk_leaves=[("", _leaf("a"))],
             )
 
-    def test_negative_event_index_rejected(self):
+    def test_negative_event_index_rejected(self) -> None:
+        """An event with a negative index is refused."""
         with pytest.raises(ValueError, match="index must be non-negative"):
             LedgerEvent(
                 index=-1,
@@ -143,7 +159,10 @@ class TestRecording:
 
 
 class TestChunkLifecycle:
-    def test_provenance_of_admitted_chunk(self, ledger_path):
+    """Admitting and retiring chunks through ingest, update, delete and supersede."""
+
+    def test_provenance_of_admitted_chunk(self, ledger_path: Path) -> None:
+        """An admitted chunk's provenance names its event and verifies."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         _ingest_doc1(ledger)
         prov = ledger.provenance_of("doc1:c1")
@@ -153,12 +172,14 @@ class TestChunkLifecycle:
         assert prov.event_index == 0
         assert prov.verified
 
-    def test_unknown_chunk_returns_none(self, ledger_path):
+    def test_unknown_chunk_returns_none(self, ledger_path: Path) -> None:
+        """An unknown chunk has no provenance."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         _ingest_doc1(ledger)
         assert ledger.provenance_of("missing") is None
 
-    def test_update_retires_old_admits_new(self, ledger_path):
+    def test_update_retires_old_admits_new(self, ledger_path: Path) -> None:
+        """An update retires the old chunks and admits the new ones."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         _ingest_doc1(ledger)
         ledger.record_update(
@@ -175,7 +196,8 @@ class TestChunkLifecycle:
         assert new_prov.event_index == 1
         assert new_prov.verified
 
-    def test_delete_retires_chunks(self, ledger_path):
+    def test_delete_retires_chunks(self, ledger_path: Path) -> None:
+        """A delete retires the named chunks."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         _ingest_doc1(ledger)
         event = ledger.record_delete(
@@ -187,12 +209,14 @@ class TestChunkLifecycle:
         assert ledger.provenance_of("doc1:c0") is None
         assert ledger.verify() == (True, None)
 
-    def test_delete_requires_chunks(self, ledger_path):
+    def test_delete_requires_chunks(self, ledger_path: Path) -> None:
+        """A delete without chunks is refused."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         with pytest.raises(ValueError, match="at least one chunk"):
             ledger.record_delete(doc_id="d", tenant_id="t", removed_chunk_ids=[])
 
-    def test_supersede_records_lineage_and_retires(self, ledger_path):
+    def test_supersede_records_lineage_and_retires(self, ledger_path: Path) -> None:
+        """A supersede records its lineage and retires the old chunks."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         _ingest_doc1(ledger)
         ledger.record_ingest(
@@ -212,10 +236,13 @@ class TestChunkLifecycle:
         assert event.event_type == "supersede"
         assert event.supersedes == ("doc1",)
         assert ledger.provenance_of("doc1:c0") is None
-        assert ledger.provenance_of("doc1_v2:c0").verified
+        superseding = ledger.provenance_of("doc1_v2:c0")
+        assert superseding is not None
+        assert superseding.verified
         assert ledger.verify() == (True, None)
 
-    def test_supersede_survives_reload(self, ledger_path):
+    def test_supersede_survives_reload(self, ledger_path: Path) -> None:
+        """A supersede's lineage and retirements survive a reload."""
         writer = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         _ingest_doc1(writer)
         writer.record_supersede(
@@ -229,7 +256,8 @@ class TestChunkLifecycle:
         assert reader.verify() == (True, None)
         assert reader.provenance_of("doc1:c0") is None
 
-    def test_supersede_requires_targets(self, ledger_path):
+    def test_supersede_requires_targets(self, ledger_path: Path) -> None:
+        """A supersede without targets is refused."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         with pytest.raises(ValueError, match="at least one superseded document"):
             ledger.record_supersede(
@@ -240,7 +268,8 @@ class TestChunkLifecycle:
                 removed_chunk_ids=["d:c0"],
             )
 
-    def test_supersede_requires_chunks(self, ledger_path):
+    def test_supersede_requires_chunks(self, ledger_path: Path) -> None:
+        """A supersede without chunks is refused."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         with pytest.raises(ValueError, match="at least one chunk"):
             ledger.record_supersede(
@@ -256,7 +285,10 @@ class TestChunkLifecycle:
 
 
 class TestHistory:
-    def test_history_for_document(self, ledger_path):
+    """Document and tenant history queries."""
+
+    def test_history_for_document(self, ledger_path: Path) -> None:
+        """A document's history lists its events in order."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         _ingest_doc1(ledger)
         ledger.record_ingest(
@@ -272,7 +304,8 @@ class TestHistory:
         history = ledger.history_for("doc1")
         assert [event.event_type for event in history] == ["ingest", "delete"]
 
-    def test_history_filtered_by_tenant(self, ledger_path):
+    def test_history_filtered_by_tenant(self, ledger_path: Path) -> None:
+        """History can be filtered to one tenant."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         ledger.record_ingest(
             doc_id="shared",
@@ -296,7 +329,10 @@ class TestHistory:
 
 
 class TestPersistence:
-    def test_reload_preserves_and_verifies(self, ledger_path):
+    """JSONL persistence with reload and verification."""
+
+    def test_reload_preserves_and_verifies(self, ledger_path: Path) -> None:
+        """A reload keeps every event and verifies the chain."""
         writer = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         _ingest_doc1(writer)
         writer.record_update(
@@ -310,10 +346,13 @@ class TestPersistence:
         reader = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         assert len(reader) == 2
         assert reader.verify() == (True, None)
-        assert reader.provenance_of("doc1:rev:c0").verified
+        revised = reader.provenance_of("doc1:rev:c0")
+        assert revised is not None
+        assert revised.verified
         assert reader.provenance_of("doc1:c0") is None
 
-    def test_appends_continue_after_reload(self, ledger_path):
+    def test_appends_continue_after_reload(self, ledger_path: Path) -> None:
+        """Appends after a reload continue the chain."""
         writer = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         _ingest_doc1(writer)
         reader = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
@@ -327,13 +366,15 @@ class TestPersistence:
         assert reader.verify() == (True, None)
         assert len(reader) == 2
 
-    def test_in_memory_ledger_writes_no_file(self, tmp_path):
+    def test_in_memory_ledger_writes_no_file(self, tmp_path: Path) -> None:
+        """A ledger without a path writes no file."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=None)
         _ingest_doc1(ledger)
         assert len(ledger) == 1
         assert not any(tmp_path.iterdir())
 
-    def test_reload_skips_blank_lines(self, ledger_path):
+    def test_reload_skips_blank_lines(self, ledger_path: Path) -> None:
+        """Blank lines in the file are skipped on reload."""
         writer = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         _ingest_doc1(writer)
         # A stray blank line must not break the reload.
@@ -348,17 +389,21 @@ class TestPersistence:
 
 
 class TestTamperDetection:
-    def _tamper(self, path, replace_from: str, replace_to: str) -> None:
+    """Rejecting edited, re-signed, reordered or forged events."""
+
+    def _tamper(self, path: Path, replace_from: str, replace_to: str) -> None:
         path.write_text(path.read_text().replace(replace_from, replace_to))
 
-    def test_field_edit_detected(self, ledger_path):
+    def test_field_edit_detected(self, ledger_path: Path) -> None:
+        """An edited field fails verification."""
         writer = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         _ingest_doc1(writer)
         self._tamper(ledger_path, "manual.pdf", "evil.pdf")
         with pytest.raises(LedgerTamperError, match="integrity check"):
             KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
 
-    def test_wrong_secret_detected(self, ledger_path):
+    def test_wrong_secret_detected(self, ledger_path: Path) -> None:
+        """Reading with another secret fails verification."""
         writer = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         _ingest_doc1(writer)
         with pytest.raises(LedgerTamperError):
@@ -366,7 +411,8 @@ class TestTamperDetection:
                 secret=b"another-secret-key-at-least-32bytes!", path=ledger_path
             )
 
-    def test_reordered_events_detected(self, ledger_path):
+    def test_reordered_events_detected(self, ledger_path: Path) -> None:
+        """Reordered events fail verification."""
         writer = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         _ingest_doc1(writer)
         writer.record_ingest(
@@ -381,7 +427,8 @@ class TestTamperDetection:
         with pytest.raises(LedgerTamperError):
             KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
 
-    def test_verify_reports_first_bad_index(self):
+    def test_verify_reports_first_bad_index(self) -> None:
+        """Verification names the first event whose tag fails."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=None)
         _ingest_doc1(ledger)
         ledger.record_ingest(
@@ -406,13 +453,17 @@ class TestTamperDetection:
 
 
 class TestSerialisation:
-    def test_event_json_round_trip(self, ledger_path):
+    """Event serialisation and event-level validation."""
+
+    def test_event_json_round_trip(self, ledger_path: Path) -> None:
+        """An event survives a JSON round trip."""
         ledger = KnowledgeProvenanceLedger(secret=_SECRET, path=ledger_path)
         event = _ingest_doc1(ledger)
         restored = LedgerEvent.from_json(event.to_json())
         assert restored == event
 
-    def test_event_type_validation(self):
+    def test_event_type_validation(self) -> None:
+        """An unknown event type is refused."""
         with pytest.raises(ValueError, match="event_type"):
             LedgerEvent(
                 index=0,
@@ -431,7 +482,8 @@ class TestSerialisation:
                 tag="0" * 64,
             )
 
-    def test_chunk_leaf_length_mismatch_rejected(self):
+    def test_chunk_leaf_length_mismatch_rejected(self) -> None:
+        """Chunk ids and leaves of different lengths are refused."""
         with pytest.raises(ValueError, match="same length"):
             LedgerEvent(
                 index=0,
@@ -455,7 +507,10 @@ class TestSerialisation:
 
 
 class TestClock:
-    def test_injected_clock_timestamps(self, ledger_path):
+    """Timestamps from an injected clock."""
+
+    def test_injected_clock_timestamps(self, ledger_path: Path) -> None:
+        """Events take their timestamps from the injected clock."""
         ledger = KnowledgeProvenanceLedger(
             secret=_SECRET, path=ledger_path, clock=_clock(111.0, 222.0)
         )

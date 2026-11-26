@@ -17,6 +17,7 @@ import threading
 import pytest
 
 from director_ai.agentic.agent_profile import AgentProfile
+from director_ai.agentic.loop_monitor import LoopMonitor
 from director_ai.agentic.swarm_guardian import (
     AgentState,
     HandoffResult,
@@ -24,7 +25,8 @@ from director_ai.agentic.swarm_guardian import (
 )
 
 
-def _profile(role: str = "researcher", **kw) -> AgentProfile:
+def _profile(role: str = "researcher", **kw: object) -> AgentProfile:
+    """Return a role profile with the given overrides."""
     return AgentProfile.for_role(role, **kw)
 
 
@@ -32,42 +34,51 @@ def _profile(role: str = "researcher", **kw) -> AgentProfile:
 
 
 class TestRegistration:
-    def test_register_agent(self):
+    """Registering and unregistering agents."""
+
+    def test_register_agent(self) -> None:
+        """Registering returns the agent id and counts the agent."""
         g = SwarmGuardian()
         aid = g.register_agent(_profile(agent_id="r1"))
         assert aid == "r1"
         assert g.agent_count == 1
 
-    def test_register_multiple(self):
+    def test_register_multiple(self) -> None:
+        """Agents of different roles are counted together."""
         g = SwarmGuardian()
         g.register_agent(_profile(agent_id="r1"))
         g.register_agent(_profile("summariser", agent_id="s1"))
         assert g.agent_count == 2
 
-    def test_duplicate_raises(self):
+    def test_duplicate_raises(self) -> None:
+        """Registering the same id twice is refused."""
         g = SwarmGuardian()
         g.register_agent(_profile(agent_id="r1"))
         with pytest.raises(ValueError, match="already registered"):
             g.register_agent(_profile(agent_id="r1"))
 
-    def test_max_agents(self):
+    def test_max_agents(self) -> None:
+        """Registering past the agent limit is refused."""
         g = SwarmGuardian(max_agents=2)
         g.register_agent(_profile(agent_id="a1"))
         g.register_agent(_profile(agent_id="a2"))
         with pytest.raises(ValueError, match="Max agents"):
             g.register_agent(_profile(agent_id="a3"))
 
-    def test_unregister(self):
+    def test_unregister(self) -> None:
+        """Unregistering removes the agent."""
         g = SwarmGuardian()
         g.register_agent(_profile(agent_id="r1"))
         g.unregister_agent("r1")
         assert g.agent_count == 0
 
-    def test_unregister_nonexistent(self):
+    def test_unregister_nonexistent(self) -> None:
+        """Unregistering an unknown id is a no-op."""
         g = SwarmGuardian()
         g.unregister_agent("ghost")  # should not raise
 
-    def test_list_agents(self):
+    def test_list_agents(self) -> None:
+        """The registered ids are listed."""
         g = SwarmGuardian()
         g.register_agent(_profile(agent_id="a1"))
         g.register_agent(_profile(agent_id="a2"))
@@ -78,7 +89,10 @@ class TestRegistration:
 
 
 class TestHandoffScoring:
-    def test_grounded_message(self):
+    """Scoring a handoff message against its context."""
+
+    def test_grounded_message(self) -> None:
+        """A message supported by its context scores low and is allowed."""
         g = SwarmGuardian()
         g.register_agent(_profile(agent_id="r1"))
         result = g.score_handoff(
@@ -90,7 +104,8 @@ class TestHandoffScoring:
         assert result.safety_event.policy_decision == "allow"
         assert result.safety_event.hook_scope == "swarm"
 
-    def test_hallucinated_message(self):
+    def test_hallucinated_message(self) -> None:
+        """A message unrelated to its context scores high and halts."""
         g = SwarmGuardian()
         g.register_agent(_profile(agent_id="r1", coherence_threshold=0.9))
         result = g.score_handoff(
@@ -100,13 +115,15 @@ class TestHandoffScoring:
         assert result.safety_event is not None
         assert result.safety_event.policy_decision == "halt"
 
-    def test_no_context_neutral(self):
+    def test_no_context_neutral(self) -> None:
+        """A handoff without context scores the neutral 0.5."""
         g = SwarmGuardian()
         g.register_agent(_profile(agent_id="r1"))
         result = g.score_handoff("r1", "s1", "some message", "")
         assert result.score == 0.5
 
-    def test_unregistered_source(self):
+    def test_unregistered_source(self) -> None:
+        """A handoff from an unknown agent does not halt and names the edge."""
         g = SwarmGuardian()
         result = g.score_handoff("ghost", "s1", "msg", "ctx")
         assert not result.should_halt
@@ -114,7 +131,8 @@ class TestHandoffScoring:
         assert result.safety_event is not None
         assert result.safety_event.evidence_refs == ("swarm:ghost->s1",)
 
-    def test_handoff_count_incremented(self):
+    def test_handoff_count_incremented(self) -> None:
+        """Each handoff from an agent is counted."""
         g = SwarmGuardian()
         g.register_agent(_profile(agent_id="r1"))
         g.score_handoff("r1", "s1", "msg", "msg context")
@@ -128,7 +146,10 @@ class TestHandoffScoring:
 
 
 class TestQuarantine:
-    def test_quarantine_agent(self):
+    """Quarantining agents and refusing their handoffs."""
+
+    def test_quarantine_agent(self) -> None:
+        """A quarantined agent is reported and counted."""
         g = SwarmGuardian()
         g.register_agent(_profile(agent_id="r1"))
         result = g.quarantine_agent("r1", "hallucination")
@@ -136,7 +157,8 @@ class TestQuarantine:
         assert g.is_quarantined("r1")
         assert g.quarantined_count == 1
 
-    def test_quarantined_agent_blocks_handoff(self):
+    def test_quarantined_agent_blocks_handoff(self) -> None:
+        """A quarantined agent's handoff halts."""
         g = SwarmGuardian()
         g.register_agent(_profile(agent_id="r1"))
         g.quarantine_agent("r1", "compromised")
@@ -146,24 +168,28 @@ class TestQuarantine:
         assert result.safety_event is not None
         assert result.safety_event.policy_decision == "halt"
 
-    def test_quarantine_nonexistent(self):
+    def test_quarantine_nonexistent(self) -> None:
+        """Quarantining an unknown agent quarantines nothing."""
         g = SwarmGuardian()
         result = g.quarantine_agent("ghost", "reason")
         assert result == []
 
-    def test_double_quarantine(self):
+    def test_double_quarantine(self) -> None:
+        """A second quarantine of the same agent quarantines nothing."""
         g = SwarmGuardian()
         g.register_agent(_profile(agent_id="r1"))
         g.quarantine_agent("r1", "first")
         result = g.quarantine_agent("r1", "second")
         assert result == []  # already quarantined
 
-    def test_is_quarantined_false(self):
+    def test_is_quarantined_false(self) -> None:
+        """A registered agent starts out of quarantine."""
         g = SwarmGuardian()
         g.register_agent(_profile(agent_id="r1"))
         assert not g.is_quarantined("r1")
 
-    def test_is_quarantined_nonexistent(self):
+    def test_is_quarantined_nonexistent(self) -> None:
+        """An unknown agent is not quarantined."""
         g = SwarmGuardian()
         assert not g.is_quarantined("ghost")
 
@@ -172,7 +198,10 @@ class TestQuarantine:
 
 
 class TestCascadeHalt:
-    def test_cascade_to_downstream(self):
+    """Quarantine cascading to the agents downstream."""
+
+    def test_cascade_to_downstream(self) -> None:
+        """With cascade on, quarantine reaches the agent handed to."""
         g = SwarmGuardian(cascade_halt=True)
         g.register_agent(_profile(agent_id="r1"))
         g.register_agent(_profile(agent_id="s1"))
@@ -183,7 +212,8 @@ class TestCascadeHalt:
         assert "s1" in result
         assert g.is_quarantined("s1")
 
-    def test_cascade_disabled(self):
+    def test_cascade_disabled(self) -> None:
+        """With cascade off, quarantine stays with the agent."""
         g = SwarmGuardian(cascade_halt=False)
         g.register_agent(_profile(agent_id="r1"))
         g.register_agent(_profile(agent_id="s1"))
@@ -192,7 +222,8 @@ class TestCascadeHalt:
         assert "r1" in result
         assert "s1" not in result
 
-    def test_deep_cascade(self):
+    def test_deep_cascade(self) -> None:
+        """Quarantine cascades along a chain of handoffs."""
         g = SwarmGuardian(cascade_halt=True)
         g.register_agent(_profile(agent_id="a"))
         g.register_agent(_profile(agent_id="b"))
@@ -207,7 +238,10 @@ class TestCascadeHalt:
 
 
 class TestAgentState:
-    def test_get_state(self):
+    """Reading an agent's runtime state."""
+
+    def test_get_state(self) -> None:
+        """A registered agent's state names its profile and time."""
         g = SwarmGuardian()
         g.register_agent(_profile(agent_id="r1"))
         state = g.get_agent_state("r1")
@@ -215,11 +249,13 @@ class TestAgentState:
         assert state.profile.agent_id == "r1"
         assert state.registered_at > 0
 
-    def test_get_nonexistent(self):
+    def test_get_nonexistent(self) -> None:
+        """An unknown agent has no state."""
         g = SwarmGuardian()
         assert g.get_agent_state("ghost") is None
 
-    def test_hallucination_count(self):
+    def test_hallucination_count(self) -> None:
+        """A strict agent's flagged handoff updates its count."""
         g = SwarmGuardian(hallucination_threshold=0.01)
         g.register_agent(_profile(agent_id="r1", coherence_threshold=0.99))
         # High threshold → almost any message flags
@@ -233,7 +269,10 @@ class TestAgentState:
 
 
 class TestThreadSafety:
-    def test_concurrent_registration(self):
+    """Concurrent registration and handoffs."""
+
+    def test_concurrent_registration(self) -> None:
+        """Concurrent registrations are all counted without errors."""
         g = SwarmGuardian(max_agents=200)
         errors: list[Exception] = []
 
@@ -255,7 +294,8 @@ class TestThreadSafety:
         assert not errors
         assert g.agent_count == 100
 
-    def test_concurrent_handoffs(self):
+    def test_concurrent_handoffs(self) -> None:
+        """Concurrent handoffs are all counted without errors."""
         g = SwarmGuardian()
         g.register_agent(_profile(agent_id="src"))
         g.register_agent(_profile(agent_id="dst"))
@@ -284,27 +324,33 @@ class TestThreadSafety:
 
 
 class TestEdgeCases:
-    def test_empty_guardian(self):
+    """An empty guardian and the result dataclasses."""
+
+    def test_empty_guardian(self) -> None:
+        """A new guardian has no agents and no quarantines."""
         g = SwarmGuardian()
         assert g.agent_count == 0
         assert g.quarantined_count == 0
         assert g.list_agents() == []
 
-    def test_handoff_result_dataclass(self):
+    def test_handoff_result_dataclass(self) -> None:
+        """A handoff result keeps its endpoints."""
         r = HandoffResult("a", "b", 0.5, False, ["reason"])
         assert r.from_agent == "a"
         assert r.to_agent == "b"
 
-    def test_agent_state_dataclass(self):
+    def test_agent_state_dataclass(self) -> None:
+        """A new agent state starts out of quarantine with no handoffs."""
         s = AgentState(
             profile=_profile(agent_id="x"),
-            monitor=None,  # type: ignore[arg-type]
+            monitor=LoopMonitor(goal="state defaults"),
         )
         assert s.quarantined is False
         assert s.handoff_count == 0
 
 
-def test_unregister_sweeps_dependency_references():
+def test_unregister_sweeps_dependency_references() -> None:
+    """Unregistering an agent removes it from the others' dependencies."""
     g = SwarmGuardian()
     g.register_agent(_profile(agent_id="a1"))
     g.register_agent(_profile("summariser", agent_id="a2"))

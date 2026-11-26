@@ -7,6 +7,9 @@
 # Director-Class AI — LLM Provider Adapter Tests
 """Multi-angle tests for LLM provider adapter pipeline."""
 
+from __future__ import annotations
+
+from collections.abc import Callable
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -24,44 +27,66 @@ from director_ai.integrations import (
 class TestLLMProviderProtocol:
     """Tests for LLMProvider base class."""
 
-    def test_cannot_instantiate_abc(self):
+    def test_cannot_instantiate_abc(self) -> None:
+        """The abstract base cannot be instantiated."""
         with pytest.raises(TypeError):
-            LLMProvider()  # type: ignore[abstract]
+            abstract_base: Callable[[], object] = LLMProvider
+            abstract_base()
 
-    def test_default_stream_generate_yields_single_candidate_text(self):
+    def test_default_stream_generate_yields_single_candidate_text(self) -> None:
+        """The default stream yields one candidate's whole text."""
+
         class _Provider(LLMProvider):
             @property
-            def name(self):
+            def name(self) -> str:
+                """Return the test provider's name."""
                 return "test/provider"
 
-            def generate_candidates(self, prompt: str, n: int = 3):
+            def generate_candidates(
+                self, prompt: str, n: int = 3
+            ) -> list[dict[str, str]]:
+                """Return the scripted candidates."""
                 assert prompt == "prompt"
                 assert n == 1
                 return [{"text": "whole response", "source": self.name}]
 
         assert list(_Provider().stream_generate("prompt")) == ["whole response"]
 
-    def test_default_stream_generate_suppresses_empty_candidates(self):
+    def test_default_stream_generate_suppresses_empty_candidates(self) -> None:
+        """The default stream yields nothing when there is no candidate."""
+
         class _Provider(LLMProvider):
             @property
-            def name(self):
+            def name(self) -> str:
+                """Return the test provider's name."""
                 return "test/provider"
 
-            def generate_candidates(self, prompt: str, n: int = 3):
+            def generate_candidates(
+                self, prompt: str, n: int = 3
+            ) -> list[dict[str, str]]:
+                """Return the scripted candidates."""
                 return []
 
         assert list(_Provider().stream_generate("prompt")) == []
 
-    def test_default_stream_generate_warns_about_the_fallback(self, caplog):
+    def test_default_stream_generate_warns_about_the_fallback(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The single-shot fallback warns that it does not stream tokens."""
+
         # KIMI2-G: the single-shot fallback must announce itself — a caller
         # relying on token-by-token delivery would otherwise silently get one
         # giant chunk with no indication streaming never happened.
         class _Provider(LLMProvider):
             @property
-            def name(self):
+            def name(self) -> str:
+                """Return the test provider's name."""
                 return "test/provider"
 
-            def generate_candidates(self, prompt: str, n: int = 3):
+            def generate_candidates(
+                self, prompt: str, n: int = 3
+            ) -> list[dict[str, str]]:
+                """Return the scripted candidates."""
                 return [{"text": "whole response", "source": self.name}]
 
         with caplog.at_level("WARNING", logger="DirectorAI.Providers"):
@@ -76,18 +101,21 @@ class TestLLMProviderProtocol:
 class TestOpenAIProvider:
     """Tests for OpenAIProvider."""
 
-    def test_init_defaults(self):
+    def test_init_defaults(self) -> None:
+        """The provider starts with its documented defaults."""
         p = OpenAIProvider(api_key="sk-test")
         assert p.model == "gpt-4o-mini"
         assert p.base_url == "https://api.openai.com/v1"
         assert p.timeout == 30
 
-    def test_name(self):
+    def test_name(self) -> None:
+        """The provider names itself with its model."""
         p = OpenAIProvider(model="gpt-4o")
         assert p.name == "openai/gpt-4o"
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_generate_candidates_success(self, mock_post):
+    def test_generate_candidates_success(self, mock_post: MagicMock) -> None:
+        """Each choice of a successful response becomes a candidate."""
         mock_resp = MagicMock()
         mock_resp.json.return_value = {
             "choices": [
@@ -105,7 +133,8 @@ class TestOpenAIProvider:
         assert candidates[0]["source"] == "openai/gpt-4o-mini"
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_generate_candidates_timeout(self, mock_post):
+    def test_generate_candidates_timeout(self, mock_post: MagicMock) -> None:
+        """A timeout becomes an error candidate."""
         import requests as _req
 
         mock_post.side_effect = _req.exceptions.Timeout("timed out")
@@ -116,7 +145,8 @@ class TestOpenAIProvider:
         assert candidates[0]["source"] == "error"
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_generate_candidates_http_error(self, mock_post):
+    def test_generate_candidates_http_error(self, mock_post: MagicMock) -> None:
+        """An HTTP error becomes an error candidate."""
         import requests as _req
 
         mock_resp = MagicMock()
@@ -128,7 +158,8 @@ class TestOpenAIProvider:
         assert "HTTP Error" in candidates[0]["text"]
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_generate_candidates_connection_error(self, mock_post):
+    def test_generate_candidates_connection_error(self, mock_post: MagicMock) -> None:
+        """A connection error becomes an error candidate."""
         mock_post.side_effect = requests.exceptions.ConnectionError("refused")
         p = OpenAIProvider(api_key="sk-test")
         candidates = p.generate_candidates("Hello", n=1)
@@ -136,7 +167,8 @@ class TestOpenAIProvider:
         assert candidates[0]["text"] == "[Connection Error]"
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_generate_candidates_parse_error(self, mock_post):
+    def test_generate_candidates_parse_error(self, mock_post: MagicMock) -> None:
+        """An unparseable body becomes an error candidate."""
         mock_resp = MagicMock()
         mock_resp.raise_for_status = MagicMock()
         mock_resp.json.side_effect = ValueError("not json")
@@ -147,7 +179,10 @@ class TestOpenAIProvider:
         assert candidates == [{"text": "[Parse Error]", "source": "error"}]
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_stream_generate_yields_content_and_skips_non_sse_lines(self, mock_post):
+    def test_stream_generate_yields_content_and_skips_non_sse_lines(
+        self, mock_post: MagicMock
+    ) -> None:
+        """The stream yields content deltas and skips lines that are not SSE data."""
         response = MagicMock()
         response.raise_for_status = MagicMock()
         response.iter_lines.return_value = [
@@ -166,7 +201,10 @@ class TestOpenAIProvider:
         assert mock_post.call_args.kwargs["stream"] is True
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_stream_generate_request_exception_yields_error_token(self, mock_post):
+    def test_stream_generate_request_exception_yields_error_token(
+        self, mock_post: MagicMock
+    ) -> None:
+        """A request failure in the stream yields one error token."""
         mock_post.side_effect = requests.exceptions.Timeout("slow")
 
         assert list(OpenAIProvider().stream_generate("Hello")) == ["[Error: slow]"]
@@ -175,7 +213,8 @@ class TestOpenAIProvider:
 class TestAnthropicProvider:
     """Tests for AnthropicProvider."""
 
-    def test_init_defaults(self):
+    def test_init_defaults(self) -> None:
+        """The provider starts with its documented defaults."""
         p = AnthropicProvider(api_key="sk-ant-test")
         assert "claude" in p.model
         assert p.timeout == 60
@@ -183,8 +222,9 @@ class TestAnthropicProvider:
 
     @patch("director_ai.integrations.providers.requests.post")
     def test_stream_generate_yields_text_deltas_and_stops_on_message_stop(
-        self, mock_post
-    ):
+        self, mock_post: MagicMock
+    ) -> None:
+        """The stream yields text deltas and stops at message_stop."""
         # KIMI2-G: Anthropic previously fell back to a silent single-shot
         # completion; it now streams real Messages API SSE events.
         response = MagicMock()
@@ -214,13 +254,19 @@ class TestAnthropicProvider:
         assert mock_post.call_args.args[0].endswith("/v1/messages")
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_stream_generate_request_exception_yields_error_token(self, mock_post):
+    def test_stream_generate_request_exception_yields_error_token(
+        self, mock_post: MagicMock
+    ) -> None:
+        """A request failure in the stream yields one error token."""
         mock_post.side_effect = requests.exceptions.Timeout("slow")
 
         assert list(AnthropicProvider().stream_generate("Hello")) == ["[Error: slow]"]
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_stream_generate_respects_custom_base_url(self, mock_post):
+    def test_stream_generate_respects_custom_base_url(
+        self, mock_post: MagicMock
+    ) -> None:
+        """The stream posts to a configured base URL."""
         response = MagicMock()
         response.raise_for_status = MagicMock()
         response.iter_lines.return_value = ['data: {"type":"message_stop"}']
@@ -231,12 +277,14 @@ class TestAnthropicProvider:
 
         assert mock_post.call_args.args[0] == "http://127.0.0.1:9999/v1/messages"
 
-    def test_name(self):
+    def test_name(self) -> None:
+        """The provider names itself with its model."""
         p = AnthropicProvider(model="claude-opus-4-6")
         assert p.name == "anthropic/claude-opus-4-6"
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_generate_candidates_success(self, mock_post):
+    def test_generate_candidates_success(self, mock_post: MagicMock) -> None:
+        """A successful response becomes a candidate."""
         mock_resp = MagicMock()
         mock_resp.json.return_value = {"content": [{"type": "text", "text": "Answer"}]}
         mock_resp.raise_for_status = MagicMock()
@@ -248,7 +296,8 @@ class TestAnthropicProvider:
         assert candidates[0]["text"] == "Answer"
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_fetch_one_ignores_non_text_blocks(self, mock_post):
+    def test_fetch_one_ignores_non_text_blocks(self, mock_post: MagicMock) -> None:
+        """Content blocks that are not text are ignored."""
         mock_resp = MagicMock()
         mock_resp.json.return_value = {
             "content": [
@@ -264,7 +313,8 @@ class TestAnthropicProvider:
         assert candidate["text"] == "Answer"
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_generate_candidates_timeout(self, mock_post):
+    def test_generate_candidates_timeout(self, mock_post: MagicMock) -> None:
+        """A timeout becomes an error candidate."""
         mock_post.side_effect = requests.exceptions.Timeout("timed out")
         p = AnthropicProvider(api_key="bad-key")
         candidates = p.generate_candidates("Hello", n=1)
@@ -279,7 +329,13 @@ class TestAnthropicProvider:
         ],
     )
     @patch("director_ai.integrations.providers.requests.post")
-    def test_fetch_one_http_and_connection_errors(self, mock_post, exc, expected):
+    def test_fetch_one_http_and_connection_errors(
+        self,
+        mock_post: MagicMock,
+        exc: requests.exceptions.RequestException,
+        expected: str,
+    ) -> None:
+        """HTTP and connection errors become named error candidates."""
         if isinstance(exc, requests.exceptions.HTTPError):
             mock_resp = MagicMock()
             mock_resp.raise_for_status.side_effect = exc
@@ -293,7 +349,8 @@ class TestAnthropicProvider:
         assert candidate["source"] == "error"
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_fetch_one_parse_error(self, mock_post):
+    def test_fetch_one_parse_error(self, mock_post: MagicMock) -> None:
+        """An unparseable body becomes an error candidate."""
         mock_resp = MagicMock()
         mock_resp.raise_for_status = MagicMock()
         mock_resp.json.side_effect = ValueError("bad json")
@@ -308,17 +365,20 @@ class TestAnthropicProvider:
 class TestHuggingFaceProvider:
     """Tests for HuggingFaceProvider."""
 
-    def test_init_defaults(self):
+    def test_init_defaults(self) -> None:
+        """The provider starts with its documented defaults."""
         p = HuggingFaceProvider(api_key="hf-test")
         assert "Mistral" in p.model
         assert p.timeout == 60
 
-    def test_name(self):
+    def test_name(self) -> None:
+        """The provider names itself with its model."""
         p = HuggingFaceProvider(model="meta-llama/Llama-3-8B")
         assert p.name == "huggingface/meta-llama/Llama-3-8B"
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_generate_candidates_success(self, mock_post):
+    def test_generate_candidates_success(self, mock_post: MagicMock) -> None:
+        """A successful response becomes a candidate."""
         mock_resp = MagicMock()
         mock_resp.json.return_value = [{"generated_text": "Output text"}]
         mock_resp.raise_for_status = MagicMock()
@@ -330,7 +390,10 @@ class TestHuggingFaceProvider:
         assert candidates[0]["text"] == "Output text"
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_generate_candidates_non_list_payload_is_stringified(self, mock_post):
+    def test_generate_candidates_non_list_payload_is_stringified(
+        self, mock_post: MagicMock
+    ) -> None:
+        """A payload that is not a list is stringified."""
         mock_resp = MagicMock()
         mock_resp.json.return_value = {"generated_text": "nested"}
         mock_resp.raise_for_status = MagicMock()
@@ -352,7 +415,13 @@ class TestHuggingFaceProvider:
         ],
     )
     @patch("director_ai.integrations.providers.requests.post")
-    def test_fetch_one_request_errors(self, mock_post, exc, expected):
+    def test_fetch_one_request_errors(
+        self,
+        mock_post: MagicMock,
+        exc: requests.exceptions.RequestException,
+        expected: str,
+    ) -> None:
+        """Timeouts, HTTP and connection errors become named error candidates."""
         if isinstance(exc, requests.exceptions.HTTPError):
             mock_resp = MagicMock()
             mock_resp.raise_for_status.side_effect = exc
@@ -366,7 +435,8 @@ class TestHuggingFaceProvider:
         assert candidate["source"] == "error"
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_fetch_one_parse_error(self, mock_post):
+    def test_fetch_one_parse_error(self, mock_post: MagicMock) -> None:
+        """An unparseable body becomes an error candidate."""
         mock_resp = MagicMock()
         mock_resp.raise_for_status = MagicMock()
         mock_resp.json.side_effect = ValueError("bad json")
@@ -378,7 +448,10 @@ class TestHuggingFaceProvider:
         }
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_generate_candidates_concurrent_path_preserves_count(self, mock_post):
+    def test_generate_candidates_concurrent_path_preserves_count(
+        self, mock_post: MagicMock
+    ) -> None:
+        """Concurrent fetching returns as many candidates as asked for."""
         mock_resp = MagicMock()
         mock_resp.json.return_value = [{"generated_text": "Output text"}]
         mock_resp.raise_for_status = MagicMock()
@@ -408,21 +481,25 @@ class TestHuggingFaceProvider:
 class TestLocalProvider:
     """Tests for LocalProvider."""
 
-    def test_init_defaults(self):
+    def test_init_defaults(self) -> None:
+        """The provider starts with its documented defaults."""
         p = LocalProvider()
         assert "localhost" in p.api_url
         assert p.model == ""
 
-    def test_name_default(self):
+    def test_name_default(self) -> None:
+        """Without a model the provider has its default name."""
         p = LocalProvider()
         assert p.name == "local/default"
 
-    def test_name_with_model(self):
+    def test_name_with_model(self) -> None:
+        """With a model the provider names it."""
         p = LocalProvider(model="llama3")
         assert p.name == "local/llama3"
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_generate_candidates_success(self, mock_post):
+    def test_generate_candidates_success(self, mock_post: MagicMock) -> None:
+        """A successful response becomes a candidate."""
         mock_resp = MagicMock()
         mock_resp.json.return_value = {
             "choices": [
@@ -446,7 +523,13 @@ class TestLocalProvider:
         ],
     )
     @patch("director_ai.integrations.providers.requests.post")
-    def test_generate_candidates_request_errors(self, mock_post, exc, expected):
+    def test_generate_candidates_request_errors(
+        self,
+        mock_post: MagicMock,
+        exc: requests.exceptions.RequestException,
+        expected: str,
+    ) -> None:
+        """Timeouts, HTTP and connection errors become named error candidates."""
         if isinstance(exc, requests.exceptions.HTTPError):
             mock_resp = MagicMock()
             mock_resp.raise_for_status.side_effect = exc
@@ -460,7 +543,8 @@ class TestLocalProvider:
         assert candidates[0]["source"] == "error"
 
     @patch("director_ai.integrations.providers.requests.post")
-    def test_generate_candidates_parse_error(self, mock_post):
+    def test_generate_candidates_parse_error(self, mock_post: MagicMock) -> None:
+        """An unparseable body becomes an error candidate."""
         mock_resp = MagicMock()
         mock_resp.raise_for_status = MagicMock()
         mock_resp.json.side_effect = ValueError("bad json")
@@ -472,6 +556,7 @@ class TestLocalProvider:
 
 
 def test_openai_stream_skips_malformed_sse_payloads() -> None:
+    """The OpenAI stream skips SSE payloads that are not valid JSON."""
     from unittest.mock import MagicMock, patch
 
     from director_ai.integrations.providers import OpenAIProvider
@@ -486,6 +571,7 @@ def test_openai_stream_skips_malformed_sse_payloads() -> None:
 
 
 def test_local_provider_includes_configured_model_in_generation_payload() -> None:
+    """The local provider sends its configured model in the request."""
     from unittest.mock import MagicMock, patch
 
     from director_ai.integrations.providers import LocalProvider
@@ -503,6 +589,7 @@ def test_local_provider_includes_configured_model_in_generation_payload() -> Non
 
 
 def test_local_stream_skips_empty_delta_content() -> None:
+    """The local stream skips deltas with empty content."""
     from unittest.mock import MagicMock, patch
 
     from director_ai.integrations.providers import LocalProvider
@@ -523,6 +610,7 @@ def test_local_stream_skips_empty_delta_content() -> None:
 
 
 def test_local_stream_skips_malformed_sse_payloads() -> None:
+    """The local stream skips SSE payloads that are not valid JSON."""
     from unittest.mock import MagicMock, patch
 
     from director_ai.integrations.providers import LocalProvider
@@ -539,6 +627,7 @@ def test_local_stream_skips_malformed_sse_payloads() -> None:
 
 
 def test_local_stream_yields_content_and_includes_configured_model() -> None:
+    """The local stream yields content and sends the configured model."""
     from unittest.mock import MagicMock, patch
 
     from director_ai.integrations.providers import LocalProvider
@@ -563,6 +652,7 @@ def test_local_stream_yields_content_and_includes_configured_model() -> None:
 
 
 def test_local_stream_request_exception_yields_error_token() -> None:
+    """A request failure in the local stream yields one error token."""
     from unittest.mock import patch
 
     from director_ai.integrations.providers import LocalProvider
@@ -576,6 +666,7 @@ def test_local_stream_request_exception_yields_error_token() -> None:
 
 
 def test_openai_stream_skips_empty_delta_content() -> None:
+    """The OpenAI stream skips deltas with empty content."""
     from unittest.mock import MagicMock, patch
 
     from director_ai.integrations.providers import OpenAIProvider
