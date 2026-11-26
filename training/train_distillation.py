@@ -32,7 +32,6 @@ try:
     import torch.nn.functional as functional
     from datasets import load_from_disk
     from torch.utils.data import DataLoader
-    from torch.utils.data import Dataset as _DatasetBase
     from transformers import (
         AutoModelForSequenceClassification,
         AutoTokenizer,
@@ -42,7 +41,7 @@ except ImportError:
     # importable so CLI argument validation still runs without torch. The
     # dataset and training functions that use the stack fail naturally if
     # invoked without it, but bad-config runs are rejected before that point.
-    _DatasetBase = object  # type: ignore[assignment,misc]
+    pass
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -68,6 +67,8 @@ GENERAL_SOURCES = {
 
 @dataclass(frozen=True)
 class TrainingRunConfig:
+    """The settings of one distillation run, as parsed from the command line."""
+
     teacher: str
     student: str
     output_dir: Path
@@ -86,6 +87,7 @@ class TrainingRunConfig:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Return the command-line parser for a distillation run."""
     parser = argparse.ArgumentParser(description="Knowledge distillation")
     parser.add_argument("--teacher", type=str, required=True, help="Teacher model path")
     parser.add_argument(
@@ -115,6 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def config_from_args(args: argparse.Namespace) -> TrainingRunConfig:
+    """Build the run configuration from parsed arguments."""
     return TrainingRunConfig(
         teacher=args.teacher,
         student=args.student,
@@ -135,6 +138,7 @@ def config_from_args(args: argparse.Namespace) -> TrainingRunConfig:
 
 
 def validate_training_run_config(config: TrainingRunConfig) -> list[str]:
+    """Return every problem with the configuration, empty when it is valid."""
     errors: list[str] = []
     if config.epochs <= 0:
         errors.append("epochs must be positive")
@@ -180,6 +184,7 @@ def resolve_training_device(
 ) -> tuple[torch.device, str | None]:
     # Resolved at call time (not as a default) so importing this module and
     # validating the run config does not require torch to be installed.
+    """Return the torch device the run should train on."""
     if cuda_available is None:
         cuda_available = torch.cuda.is_available
     if preference == "cpu":
@@ -202,6 +207,7 @@ def resolve_training_device(
 
 
 def set_reproducible_seeds(seed: int) -> torch.Generator:
+    """Seed every random source and return the data-loader generator."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -238,8 +244,14 @@ def build_subset(
     return dataset.select(all_idx.tolist())
 
 
-class DistillationDataset(_DatasetBase):
-    """Dataset that returns tokenised pairs for both teacher and student."""
+class DistillationDataset:
+    """Dataset that returns tokenised pairs for both teacher and student.
+
+    It is a map-style dataset by protocol: ``DataLoader`` needs only
+    ``__len__`` and ``__getitem__``. It does not subclass torch's ``Dataset``,
+    because torch is an optional import here, and without it that base would be
+    ``Any`` under strict typing.
+    """
 
     def __init__(
         self,
@@ -254,9 +266,11 @@ class DistillationDataset(_DatasetBase):
         self.max_length = max_length
 
     def __len__(self) -> int:
+        """Return the number of rows."""
         return len(self.data)
 
     def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
+        """Return the teacher and student encodings of row ``idx`` and its label."""
         row = self.data[idx]
         premise = row["premise"]
         hypothesis = row["hypothesis"]
@@ -295,7 +309,7 @@ def distillation_loss(
     temperature: float = 3.0,
     alpha: float = 0.5,
 ) -> torch.Tensor:
-    """Combined KL divergence soft loss and hard-label cross-entropy."""
+    """Combine the KL-divergence soft loss with the hard-label cross-entropy."""
     if student_logits.shape != teacher_logits.shape:
         raise ValueError(
             "student and teacher logits must have identical shapes, got "
@@ -406,6 +420,7 @@ def write_training_run_manifest(
     teacher_params: int,
     student_params: int,
 ) -> None:
+    """Write the run's manifest beside its outputs."""
     payload = {
         "schema_version": "1.0.0",
         "run_id": "lite-scorer-v2-training",
@@ -434,6 +449,7 @@ def write_training_run_manifest(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run distillation from the command line; return the exit code."""
     config = config_from_args(build_parser().parse_args(argv))
     errors = validate_training_run_config(config)
     if errors:

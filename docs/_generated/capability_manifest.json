@@ -9,7 +9,7 @@
     "python_model_classes": 1228,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 917
+    "test_files": 918
   },
   "documentation": {
     "public_pages": [
@@ -6501,6 +6501,7 @@
       "tests/test_dialogue_fpr.py",
       "tests/test_dialogue_fpr_real_surface.py",
       "tests/test_director_ai_lite_package.py",
+      "tests/test_distillation_dataset_protocol.py",
       "tests/test_distilled_scorer.py",
       "tests/test_distilled_scorer_real_surface.py",
       "tests/test_divergence_mixin.py",
