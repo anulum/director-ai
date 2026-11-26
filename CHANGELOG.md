@@ -227,6 +227,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Agent profiles check the type of every field. `AgentProfile.from_dict`
+  and `AgentProfile.for_role` passed values to the profile unchecked, so
+  decoded data could set `allowed_tools` to a string, whose membership
+  test matches substrings, or a budget to a string or a bool. Each field
+  now has its declared type or is refused with `TypeError` by name.
+  `for_role` and `from_dict` store a tuple of tools as a list, while direct
+  construction checks the same types and now refuses a tuple passed as
+  `AgentProfile(allowed_tools=…)`, because the field is a list. `for_role`
+  also no longer uses up a number of the role's id sequence when an
+  explicit `agent_id` is given, and a NaN or infinite `max_wall_seconds`
+  is refused, because the loop monitor's wall-clock halt could never fire
+  on it.
 - An agent passport verdict blocked by the no-go policy now always
   carries a declared reason. A policy that blocked through the
   irreversibility forecast gave `no_go_irreversibility_forecast` or
