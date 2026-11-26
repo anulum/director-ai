@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
@@ -31,7 +32,7 @@ def _store(n_each: int = 8) -> InMemoryFeedbackStore:
                 FeedbackEvent(
                     prompt=f"reviewed prompt {label} {item_index}",
                     response=f"reviewed response {label} {item_index}",
-                    label=label,  # type: ignore[arg-type]
+                    label=label,
                     metadata={
                         "event_id": f"sevt-{event_index}",
                         "reviewer_id": "reviewer-passport-1",
@@ -53,7 +54,8 @@ def _envelope() -> RiskEnvelope:
     )
 
 
-def test_feedback_manifest_requires_reviewed_provenance_and_is_tenant_safe():
+def test_feedback_manifest_requires_reviewed_provenance_and_is_tenant_safe() -> None:
+    """The feedback manifest counts reviewed events by label and names only reviewers."""
     loop = SelfImprovingGuardLoop(
         store=_store(),
         risk_envelope=_envelope(),
@@ -70,7 +72,8 @@ def test_feedback_manifest_requires_reviewed_provenance_and_is_tenant_safe():
     assert "reviewed response" not in str(payload)
 
 
-def test_calibration_update_proposal_requires_approval_before_application():
+def test_calibration_update_proposal_requires_approval_before_application() -> None:
+    """A calibration proposal must be approved before it is applied."""
     loop = SelfImprovingGuardLoop(
         store=_store(),
         risk_envelope=_envelope(),
@@ -100,7 +103,8 @@ def test_calibration_update_proposal_requires_approval_before_application():
     assert loop.release(approved)["candidate_threshold"] == 0.58
 
 
-def test_wide_calibration_interval_warns_and_cannot_be_approved():
+def test_wide_calibration_interval_warns_and_cannot_be_approved() -> None:
+    """A too-wide confidence interval warns and cannot be approved."""
     loop = SelfImprovingGuardLoop(
         store=_store(),
         risk_envelope=_envelope(),
@@ -128,7 +132,8 @@ def test_wide_calibration_interval_warns_and_cannot_be_approved():
         loop.release(approved_warning)
 
 
-def test_training_job_is_proposal_only_and_requires_rollback_id():
+def test_training_job_is_proposal_only_and_requires_rollback_id() -> None:
+    """A training job is only proposed, never submitted, and needs a rollback id."""
     loop = SelfImprovingGuardLoop(
         store=_store(),
         risk_envelope=_envelope(),
@@ -155,7 +160,8 @@ def test_training_job_is_proposal_only_and_requires_rollback_id():
     assert loop.approve(proposal, approval_id="review-train").approved is True
 
 
-def test_training_job_rejects_dataset_uri_with_embedded_credentials():
+def test_training_job_rejects_dataset_uri_with_embedded_credentials() -> None:
+    """A dataset URI with embedded credentials is refused."""
     loop = SelfImprovingGuardLoop(
         store=_store(),
         risk_envelope=_envelope(),
@@ -173,7 +179,8 @@ def test_training_job_rejects_dataset_uri_with_embedded_credentials():
         )
 
 
-def test_manifest_rejects_unreviewed_feedback():
+def test_manifest_rejects_unreviewed_feedback() -> None:
+    """Feedback without a reviewer cannot enter a manifest."""
     store = InMemoryFeedbackStore()
     store.append(
         FeedbackEvent(
@@ -193,7 +200,8 @@ def test_manifest_rejects_unreviewed_feedback():
         loop.build_manifest(source_ref="feedback://missing-reviewer")
 
 
-def test_guard_loop_validates_required_identifiers_and_empty_feedback():
+def test_guard_loop_validates_required_identifiers_and_empty_feedback() -> None:
+    """The loop needs a policy id and refuses an empty feedback store."""
     with pytest.raises(ValueError, match="policy_id"):
         SelfImprovingGuardLoop(
             store=_store(),
@@ -212,14 +220,15 @@ def test_guard_loop_validates_required_identifiers_and_empty_feedback():
         loop.build_manifest(source_ref="feedback://empty")
 
 
-def test_guard_loop_rejects_invalid_calibration_inputs():
+def test_guard_loop_rejects_invalid_calibration_inputs() -> None:
+    """Out-of-range calibration inputs are refused."""
     loop = SelfImprovingGuardLoop(
         store=_store(),
         risk_envelope=_envelope(),
         policy_id="policy.self_improving.regulated",
     )
 
-    invalid_calls = [
+    invalid_calls: list[dict[str, float]] = [
         {"current_threshold": -0.1},
         {"candidate_threshold": 1.1},
         {"confidence_low": 0.8, "confidence_high": 0.2},
@@ -238,11 +247,13 @@ def test_guard_loop_rejects_invalid_calibration_inputs():
             "max_interval_width": 0.2,
             **override,
         }
+        propose: Callable[..., object] = loop.propose_calibration_update
         with pytest.raises(ValueError):
-            loop.propose_calibration_update(**kwargs)
+            propose(**kwargs)
 
 
-def test_guard_loop_warns_for_insufficient_feedback_and_training_regression():
+def test_guard_loop_warns_for_insufficient_feedback_and_training_regression() -> None:
+    """Too little feedback or a training regression only warns."""
     loop = SelfImprovingGuardLoop(
         store=_store(n_each=1),
         risk_envelope=_envelope(),
@@ -289,14 +300,15 @@ def test_guard_loop_warns_for_insufficient_feedback_and_training_regression():
     assert insufficient_training.guard_decision.risk_score == 1.0
 
 
-def test_guard_loop_rejects_invalid_training_inputs_and_serialises_event():
+def test_guard_loop_rejects_invalid_training_inputs_and_serialises_event() -> None:
+    """Invalid training inputs are refused; a valid proposal serialises its event."""
     loop = SelfImprovingGuardLoop(
         store=_store(),
         risk_envelope=_envelope(),
         policy_id="policy.self_improving.regulated",
     )
 
-    invalid_calls = [
+    invalid_calls: list[dict[str, object]] = [
         {"dataset_uri": ""},
         {"base_model_ref": ""},
         {"heldout_score": -0.1},
@@ -314,8 +326,9 @@ def test_guard_loop_rejects_invalid_training_inputs_and_serialises_event():
             "baseline_score": 0.88,
             **override,
         }
+        propose_job: Callable[..., object] = loop.propose_lora_job
         with pytest.raises(ValueError):
-            loop.propose_lora_job(**kwargs)
+            propose_job(**kwargs)
 
     proposal = loop.propose_lora_job(
         source_ref="feedback://recent-reviewed",
@@ -335,7 +348,8 @@ def test_guard_loop_rejects_invalid_training_inputs_and_serialises_event():
         loop.approve(proposal, approval_id="")
 
 
-def test_guard_loop_dataclasses_reject_invalid_states():
+def test_guard_loop_dataclasses_reject_invalid_states() -> None:
+    """Manifests and proposals refuse blank ids, unknown types and submission."""
     manifest = ReviewedFeedbackManifest(
         manifest_id="manifest-1",
         source_ref="feedback://reviewed",
@@ -370,8 +384,9 @@ def test_guard_loop_dataclasses_reject_invalid_states():
         ReviewedFeedbackManifest("manifest-1", "feedback://reviewed", 0, {}, (), ())
     with pytest.raises(ValueError, match="proposal_id"):
         GuardLoopProposal("", "calibration_update", manifest, "rollback", decision, {})
+    build: Callable[..., GuardLoopProposal] = GuardLoopProposal
     with pytest.raises(ValueError, match="unsupported proposal_type"):
-        GuardLoopProposal("proposal-1", "bad", manifest, "rollback", decision, {})  # type: ignore[arg-type]
+        build("proposal-1", "bad", manifest, "rollback", decision, {})
     with pytest.raises(ValueError, match="rollback_id"):
         GuardLoopProposal(
             "proposal-1", "calibration_update", manifest, "", decision, {}
