@@ -77,9 +77,18 @@ def _positional_only(servicer: object, server: object, /) -> None:
 
 
 class _Unreadable:
-    """A callable whose signature cannot be read."""
+    """A callable whose ``__signature__`` text cannot be parsed."""
 
     __signature__ = "not a signature"
+
+    def __call__(self, servicer: object, server: object) -> None:
+        """Accept the call."""
+
+
+class _NoSignatureObject:
+    """A callable whose ``__signature__`` is no signature at all."""
+
+    __signature__ = 1
 
     def __call__(self, servicer: object, server: object) -> None:
         """Accept the call."""
@@ -101,6 +110,10 @@ _NAME = "add_ExampleServicer_to_server"
         (types.SimpleNamespace(**{_NAME: _keyword_only}), "must take exactly"),
         (types.SimpleNamespace(**{_NAME: _positional_only}), "must take exactly"),
         (types.SimpleNamespace(**{_NAME: _Unreadable()}), "no readable signature"),
+        (
+            types.SimpleNamespace(**{_NAME: _NoSignatureObject()}),
+            "no readable signature",
+        ),
     ],
     ids=[
         "missing",
@@ -113,6 +126,7 @@ _NAME = "add_ExampleServicer_to_server"
         "keyword-only",
         "positional-only",
         "unreadable",
+        "no-signature-object",
     ],
 )
 def test_a_registration_of_another_form_is_refused(
