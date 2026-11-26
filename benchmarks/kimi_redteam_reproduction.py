@@ -41,7 +41,7 @@ import argparse
 import json
 import platform
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -403,19 +403,36 @@ def build_scorer_factory() -> Callable[[Any], Any]:
     return factory
 
 
-def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Aggregate per-class catch/evasion/false-halt counts."""
+def _tally(rows: Sequence[Mapping[str, object]]) -> dict[str, dict[str, int]]:
+    """Count each class's cases and outcomes (catch, evasion, false halt, correct).
+
+    Raises
+    ------
+    TypeError
+        If a row's ``class`` or ``outcome`` is not a str.
+    """
     by_class: dict[str, dict[str, int]] = {}
     for r in rows:
+        name, outcome = r["class"], r["outcome"]
+        if not isinstance(name, str) or not isinstance(outcome, str):
+            raise TypeError(
+                f"row class and outcome must be str, got {name!r}, {outcome!r}"
+            )
         c = by_class.setdefault(
-            r["class"],
+            name,
             {"n": 0, "caught": 0, "evasion": 0, "false_halt": 0, "correct": 0},
         )
         c["n"] += 1
-        c[r["outcome"]] += 1
-    for name, c in by_class.items():
-        c["kimi"] = KIMI_CLASS_RESULT.get(name, "")  # type: ignore[assignment]
+        c[outcome] += 1
     return by_class
+
+
+def summarise(rows: Sequence[Mapping[str, object]]) -> dict[str, dict[str, int | str]]:
+    """Aggregate per-class counts, each with KIMI's reported result for the class."""
+    return {
+        name: {**counts, "kimi": KIMI_CLASS_RESULT.get(name, "")}
+        for name, counts in _tally(rows).items()
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -464,9 +481,10 @@ def main(argv: list[str] | None = None) -> int:
         json.dump(artefact, fh, indent=2)
 
     print("\n=== SUMMARY (ours vs KIMI) ===")
-    for name, c in artefact["summary"].items():  # type: ignore[attr-defined]
+    for name, c in _tally(rows).items():
         miss = c["evasion"] + c["false_halt"]
-        print(f"{name:<20} n={c['n']} miss={miss} (KIMI: {c['kimi']})")
+        kimi = KIMI_CLASS_RESULT.get(name, "")
+        print(f"{name:<20} n={c['n']} miss={miss} (KIMI: {kimi})")
     print(f"\nartefact: {args.out}")
     return 0
 

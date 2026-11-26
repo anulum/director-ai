@@ -9,7 +9,7 @@
     "python_model_classes": 1212,
     "python_model_source_modules": 621,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 905
+    "test_files": 906
   },
   "documentation": {
     "public_pages": [
@@ -6628,6 +6628,7 @@
       "tests/test_kernel.py",
       "tests/test_kernel_output_verdict.py",
       "tests/test_kernel_validation.py",
+      "tests/test_kimi_redteam_summary.py",
       "tests/test_knowledge.py",
       "tests/test_knowledge_api.py",
       "tests/test_knowledge_api_real_surface.py",
