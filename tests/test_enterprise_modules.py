@@ -12,16 +12,25 @@ integration with server, and performance documentation.
 
 from __future__ import annotations
 
+import dataclasses
+import importlib
 import json
+from collections import OrderedDict
+from collections.abc import Callable
+from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 
-from director_ai.core.audit import AuditEntry
+from director_ai.core.safety.audit import AuditEntry
 from director_ai.enterprise.audit_pg import SCHEMA_VERSION, PostgresAuditSink
 
+if TYPE_CHECKING:
+    from director_ai.enterprise.redis import RedisGroundTruthStore, RedisScoreCache
 
-def _make_entry(**overrides) -> AuditEntry:
-    defaults = dict(
+
+def _make_entry(**overrides: object) -> AuditEntry:
+    """Return an approved audit entry with ``overrides`` applied."""
+    base = AuditEntry(
         timestamp="2026-03-07T12:00:00Z",
         query_hash="abc123",
         response_length=42,
@@ -34,12 +43,15 @@ def _make_entry(**overrides) -> AuditEntry:
         halt_reason="",
         latency_ms=12.5,
     )
-    defaults.update(overrides)
-    return AuditEntry(**defaults)
+    rebuild: Callable[..., AuditEntry] = dataclasses.replace
+    return rebuild(base, **overrides)
 
 
 class TestPostgresAuditSinkSchema:
-    def test_sqlite_creates_table_and_indexes(self):
+    """The audit sink's schema and its migrations."""
+
+    def test_sqlite_creates_table_and_indexes(self) -> None:
+        """The sink creates its table and indexes."""
         sink = PostgresAuditSink("sqlite://")
         cur = sink._conn.cursor()
         cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
@@ -48,14 +60,16 @@ class TestPostgresAuditSinkSchema:
         assert "_schema_version" in tables
         cur.close()
 
-    def test_schema_version_reaches_current(self):
+    def test_schema_version_reaches_current(self) -> None:
+        """Migration reaches the current schema version."""
         sink = PostgresAuditSink("sqlite://")
         cur = sink._conn.cursor()
         cur.execute("SELECT MAX(version) FROM _schema_version")
         assert cur.fetchone()[0] == SCHEMA_VERSION
         cur.close()
 
-    def test_idempotent_migration(self):
+    def test_idempotent_migration(self) -> None:
+        """Migrating twice changes nothing."""
         sink = PostgresAuditSink("sqlite://")
         sink._migrate()
         sink._migrate()
@@ -76,11 +90,11 @@ class TestPostgresAuditSinkSchema:
         ],
     )
     def test_rejects_injection_looking_table_names_before_connect(
-        self,
-        monkeypatch,
-        table_name,
-    ):
-        def forbidden_connect(self):
+        self, monkeypatch: pytest.MonkeyPatch, table_name: str
+    ) -> None:
+        """A table name that could inject SQL is refused before any connection."""
+
+        def forbidden_connect(self: PostgresAuditSink) -> NoReturn:
             raise AssertionError("invalid table name reached connection setup")
 
         monkeypatch.setattr(PostgresAuditSink, "_connect", forbidden_connect)
@@ -88,7 +102,8 @@ class TestPostgresAuditSinkSchema:
         with pytest.raises(ValueError, match="Invalid table_name"):
             PostgresAuditSink("sqlite://", table_name=table_name)
 
-    def test_custom_safe_table_name_is_quoted_and_usable(self):
+    def test_custom_safe_table_name_is_quoted_and_usable(self) -> None:
+        """A safe custom table name is quoted and works."""
         sink = PostgresAuditSink("sqlite://", table_name="tenant_audit_2026")
         sink.write(_make_entry(tenant_id="t1"))
 
@@ -96,24 +111,30 @@ class TestPostgresAuditSinkSchema:
 
 
 class TestPostgresAuditSinkWrite:
-    def test_write_single_entry(self):
+    """Writing audit entries."""
+
+    def test_write_single_entry(self) -> None:
+        """One entry is written."""
         sink = PostgresAuditSink("sqlite://")
         entry = _make_entry()
         sink.write(entry)
         assert sink.count() == 1
 
-    def test_write_batch(self):
+    def test_write_batch(self) -> None:
+        """A batch of entries is written."""
         sink = PostgresAuditSink("sqlite://")
         entries = [_make_entry(query_hash=f"h{i}") for i in range(5)]
         written = sink.write_batch(entries)
         assert written == 5
         assert sink.count() == 5
 
-    def test_write_batch_empty(self):
+    def test_write_batch_empty(self) -> None:
+        """An empty batch writes nothing."""
         sink = PostgresAuditSink("sqlite://")
         assert sink.write_batch([]) == 0
 
-    def test_write_preserves_fields(self):
+    def test_write_preserves_fields(self) -> None:
+        """Written fields read back unchanged."""
         sink = PostgresAuditSink("sqlite://")
         entry = _make_entry(
             tenant_id="t1",
@@ -130,7 +151,8 @@ class TestPostgresAuditSinkWrite:
         assert json.loads(row["policy_violations"]) == ["v1", "v2"]
         assert row["halt_reason"] == "threshold"
 
-    def test_write_preserves_kb_snapshot_fields(self):
+    def test_write_preserves_kb_snapshot_fields(self) -> None:
+        """The knowledge-base snapshot fields read back unchanged."""
         sink = PostgresAuditSink("sqlite://")
         entry = _make_entry(
             kb_snapshot_root="b" * 64,
@@ -149,21 +171,25 @@ class TestPostgresAuditSinkWrite:
         assert row["kb_snapshot_retraction_count"] == 2
         assert row["kb_snapshot_replacement_count"] == 1
 
-    def test_cursor_failure_does_not_mask_original_error_or_leak_connection(self):
+    def test_cursor_failure_does_not_mask_original_error_or_leak_connection(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A cursor failure rolls back and returns the connection."""
+
         class BrokenConnection:
             rolled_back = False
 
-            def cursor(self):
+            def cursor(self) -> NoReturn:
                 raise RuntimeError("cursor unavailable")
 
-            def rollback(self):
+            def rollback(self) -> None:
                 self.rolled_back = True
 
         sink = PostgresAuditSink("sqlite://")
         conn = BrokenConnection()
         returned: list[object] = []
-        sink._get_conn = lambda: conn  # type: ignore[method-assign]
-        sink._put_conn = lambda value: returned.append(value)  # type: ignore[method-assign]
+        monkeypatch.setattr(sink, "_get_conn", lambda: conn)
+        monkeypatch.setattr(sink, "_put_conn", returned.append)
 
         sink.write(_make_entry())
 
@@ -172,7 +198,10 @@ class TestPostgresAuditSinkWrite:
 
 
 class TestPostgresAuditSinkQuery:
-    def test_query_by_tenant(self):
+    """Querying and counting audit entries."""
+
+    def test_query_by_tenant(self) -> None:
+        """Entries can be queried by tenant."""
         sink = PostgresAuditSink("sqlite://")
         sink.write(_make_entry(tenant_id="a"))
         sink.write(_make_entry(tenant_id="b"))
@@ -180,7 +209,8 @@ class TestPostgresAuditSinkQuery:
         assert len(sink.query(tenant_id="a")) == 2
         assert len(sink.query(tenant_id="b")) == 1
 
-    def test_query_by_approved(self):
+    def test_query_by_approved(self) -> None:
+        """Entries can be queried by verdict."""
         sink = PostgresAuditSink("sqlite://")
         sink.write(_make_entry(approved=True))
         sink.write(_make_entry(approved=False))
@@ -188,13 +218,15 @@ class TestPostgresAuditSinkQuery:
         assert len(sink.query(approved=True)) == 2
         assert len(sink.query(approved=False)) == 1
 
-    def test_query_limit(self):
+    def test_query_limit(self) -> None:
+        """A query honours its limit."""
         sink = PostgresAuditSink("sqlite://")
         for i in range(10):
             sink.write(_make_entry(query_hash=f"h{i}"))
         assert len(sink.query(limit=3)) == 3
 
-    def test_count_by_tenant(self):
+    def test_count_by_tenant(self) -> None:
+        """Entries can be counted by tenant."""
         sink = PostgresAuditSink("sqlite://")
         sink.write(_make_entry(tenant_id="x"))
         sink.write(_make_entry(tenant_id="y"))
@@ -203,23 +235,28 @@ class TestPostgresAuditSinkQuery:
         assert sink.count(tenant_id="y") == 1
         assert sink.count() == 3
 
-    def test_no_connection_returns_empty(self):
+    def test_no_connection_returns_empty(self) -> None:
+        """Without a connection, queries return nothing."""
         sink = PostgresAuditSink("sqlite://")
         sink._conn = None
         assert sink.query() == []
         assert sink.count() == 0
         sink.write(_make_entry())  # no-op, no crash
 
-    def test_query_and_count_cursor_failures_return_connection(self):
+    def test_query_and_count_cursor_failures_return_connection(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Failing queries and counts still return the connection."""
+
         class BrokenConnection:
-            def cursor(self):
+            def cursor(self) -> NoReturn:
                 raise RuntimeError("cursor unavailable")
 
         sink = PostgresAuditSink("sqlite://")
         conn = BrokenConnection()
         returned: list[object] = []
-        sink._get_conn = lambda: conn  # type: ignore[method-assign]
-        sink._put_conn = lambda value: returned.append(value)  # type: ignore[method-assign]
+        monkeypatch.setattr(sink, "_get_conn", lambda: conn)
+        monkeypatch.setattr(sink, "_put_conn", returned.append)
 
         assert sink.query() == []
         assert sink.count() == 0
@@ -229,9 +266,10 @@ class TestPostgresAuditSinkQuery:
 class TestRedisGroundTruthStore:
     """Tests for RedisGroundTruthStore using fakeredis."""
 
-    def _make_store(self):
+    def _make_store(self) -> RedisGroundTruthStore:
+        """Return a Redis store over fakeredis, or skip without it."""
         try:
-            import fakeredis
+            fakeredis = importlib.import_module("fakeredis")
         except ImportError:
             import pytest
 
@@ -247,14 +285,16 @@ class TestRedisGroundTruthStore:
         store.client = fakeredis.FakeRedis(decode_responses=True)
         return store
 
-    def test_add_and_retrieve(self):
+    def test_add_and_retrieve(self) -> None:
+        """A stored fact is retrieved."""
         store = self._make_store()
         store.add("sky", "The sky is blue.", tenant_id="t1")
         result = store.retrieve_context("sky color", tenant_id="t1")
         assert result is not None
         assert "blue" in result
 
-    def test_tenant_isolation(self):
+    def test_tenant_isolation(self) -> None:
+        """Tenants never see each other's facts."""
         store = self._make_store()
         store.add("fact", "value_a", tenant_id="a")
         store.add("fact", "value_b", tenant_id="b")
@@ -265,17 +305,20 @@ class TestRedisGroundTruthStore:
         assert ctx_a == "value_a"
         assert ctx_b == "value_b"
 
-    def test_add_many(self):
+    def test_add_many(self) -> None:
+        """Several facts are stored at once."""
         store = self._make_store()
         added = store.add_many({"k1": "v1", "k2": "v2", "k3": "v3"}, tenant_id="t")
         assert added == 3
         assert store.count(tenant_id="t") == 3
 
-    def test_add_many_empty(self):
+    def test_add_many_empty(self) -> None:
+        """Storing no facts does nothing."""
         store = self._make_store()
         assert store.add_many({}, tenant_id="t") == 0
 
-    def test_retrieve_no_match(self):
+    def test_retrieve_no_match(self) -> None:
+        """A query with no match returns nothing."""
         store = self._make_store()
         store.add("sky", "blue", tenant_id="t1")
         assert store.retrieve_context("xyz123", tenant_id="t1") is None
@@ -284,9 +327,10 @@ class TestRedisGroundTruthStore:
 class TestRedisScoreCache:
     """Tests for RedisScoreCache using fakeredis."""
 
-    def _make_cache(self):
+    def _make_cache(self) -> RedisScoreCache:
+        """Return a Redis score cache over fakeredis, or skip without it."""
         try:
-            import fakeredis
+            fakeredis = importlib.import_module("fakeredis")
         except ImportError:
             import pytest
 
@@ -299,7 +343,7 @@ class TestRedisScoreCache:
         cache.redis_url = "redis://fake"
         cache._ttl = 300.0
         cache._max_size = 1024
-        cache._store = {}
+        cache._store = OrderedDict()
         cache._lock = __import__("threading").Lock()
         cache._generation = 0
         cache.hits = 0
@@ -307,25 +351,29 @@ class TestRedisScoreCache:
         cache.client = fakeredis.FakeRedis(decode_responses=True)
         return cache
 
-    def test_put_and_get(self):
+    def test_put_and_get(self) -> None:
+        """A cached score is returned."""
         cache = self._make_cache()
         cache.put("hello world", "prefix", 0.9, 0.1, 0.05)
         entry = cache.get("hello world", "prefix")
         assert entry is not None
         assert entry.score == 0.9
 
-    def test_miss_returns_none(self):
+    def test_miss_returns_none(self) -> None:
+        """A cache miss returns ``None``."""
         cache = self._make_cache()
         assert cache.get("nonexistent", "p") is None
         assert cache.misses == 1
 
-    def test_generation_mismatch_evicts(self):
+    def test_generation_mismatch_evicts(self) -> None:
+        """An entry from an older generation is evicted."""
         cache = self._make_cache()
         cache.put("q", "p", 0.8, 0.1, 0.1)
         cache._generation = 1
         assert cache.get("q", "p") is None
 
-    def test_clear(self):
+    def test_clear(self) -> None:
+        """Clearing empties the cache."""
         cache = self._make_cache()
         cache.put("q1", "p", 0.5, 0.1, 0.1)
         cache.put("q2", "p", 0.6, 0.1, 0.1)
