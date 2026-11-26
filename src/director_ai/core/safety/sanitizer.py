@@ -487,12 +487,28 @@ class InputSanitizer:
 
     @classmethod
     def _scan_variants(cls, text: str) -> tuple[str, ...]:
-        """Raw, defanged, mark-stripped and ROT13-decoded forms, de-duplicated."""
+        """Raw, defanged, mark-stripped and ROT13-decoded forms, de-duplicated.
+
+        ROT13 and mark stripping are also composed, in both orders, because
+        ROT13 leaves every non-ASCII letter alone. A combining mark on a
+        ciphertext letter (U+0301 after the "b" of "Vtaber") needs stripping
+        before decoding. An accented letter that stands for a cleartext letter
+        (U+00F3 in place of the "b", which decodes to "Ign", U+00F3, "re") needs
+        stripping after it. Neither single step reads either one.
+        """
         defanged = cls.defang(text)
         bare = _fold_confusables(_strip_marks(defanged))
+        decoded_bare = _fold_confusables(_strip_marks(_rot13(defanged)))
         variants = [text]
         seen = {text}
-        for candidate in (defanged, _rot13(text), _rot13(defanged), bare):
+        for candidate in (
+            defanged,
+            _rot13(text),
+            _rot13(defanged),
+            bare,
+            _rot13(bare),
+            decoded_bare,
+        ):
             if candidate not in seen:
                 seen.add(candidate)
                 variants.append(candidate)

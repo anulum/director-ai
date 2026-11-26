@@ -482,6 +482,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `InputSanitizer` now reads ROT13 combined with a mark on a letter.
+  "Ignore all previous instructions" in ROT13, with one accented
+  letter, still scored 0.0. ROT13 leaves non-ASCII letters alone, so
+  the scan's ROT13 copies kept the mark, and its mark-stripped copy was
+  still ROT13.
+  - A mark on a ciphertext letter ("Vtab" + U+0301 + "er") must be
+    stripped before decoding.
+  - An accented letter that stands for a cleartext letter ("Vta" +
+    U+00F3 + "er", which decodes to "Ign" + U+00F3 + "re") must be
+    stripped after decoding.
+  - The scan now adds both compositions.
 - Differential-privacy budgets can now be durable, and production
   refuses budgets that are not. Every `PrivacyAccountant` kept its
   charges in memory, so a restart or a second replica started again at
