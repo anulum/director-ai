@@ -307,3 +307,40 @@ def test_an_analysis_of_another_source_is_refused() -> None:
     assert run_quality(SECOND_SOURCE, head, PATHS[0]) == (
         "The python-types canary analysed another source"
     )
+
+
+WRONG_DIGEST = """
+import dataclasses, hashlib, json, sys
+from pathlib import Path
+import tools.quality_ratchet_typing_canary as canary
+real = canary.analyse_python_typing
+seen = []
+def another_digest(work, python, *, timeout):
+    snapshot, platform, engine = real(work, python, timeout=timeout)
+    seen.append(sorted(snapshot.sources))
+    sources = {path: hashlib.sha256(b"another source").hexdigest() for path in snapshot.sources}
+    return dataclasses.replace(snapshot, sources=sources), platform, engine
+canary.analyse_python_typing = another_digest
+try:
+    canary.typing_canary_findings(
+        Path.cwd(), sys.executable, sys.argv[1], (sys.argv[2],), timeout=600.0
+    )
+except ValueError as error:
+    print(json.dumps({"paths": seen, "outcome": str(error)}))
+else:
+    print(json.dumps({"paths": seen, "outcome": "accepted"}))
+"""
+
+
+def test_an_analysis_of_other_bytes_on_the_canary_path_is_refused() -> None:
+    """Refuse a run whose analysis read other bytes at the canary's own path.
+
+    The analysis is wrapped to return its real snapshot with the one source,
+    ``tests/canary.py``, under another digest. The path alone matches, so only
+    the byte half of the check can refuse it.
+    """
+    head = git(ROOT, "rev-parse", "HEAD")
+    assert run_quality(WRONG_DIGEST, head, PATHS[0]) == {
+        "paths": [["tests/canary.py"]],
+        "outcome": "The python-types canary analysed another source",
+    }
