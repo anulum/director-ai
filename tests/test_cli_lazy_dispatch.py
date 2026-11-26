@@ -73,15 +73,41 @@ def test_module_getattr_unknown_name_raises_attribute_error() -> None:
         _ = cli.NoSuchThing
 
 
-def test_paid_specs_use_lazy_dispatch_not_module_imports() -> None:
-    """The free CLI module must not import any pro-tier ``_cli_*`` module."""
+def test_paid_specs_use_lazy_dispatch_not_module_imports(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The free CLI module must not import any pro-tier ``_cli_*`` module.
+
+    The CLI modules are removed through ``monkeypatch``, and the package's
+    ``cli`` attribute is recorded the same way, so both come back afterwards.
+    Other tests hold ``director_ai.cli`` and patch attributes on it; a module
+    left replaced would silently ignore those patches.
+    """
     import sys
     from importlib import import_module
 
+    import director_ai
+
+    monkeypatch.setattr(director_ai, "cli", sys.modules["director_ai.cli"])
     for mod in list(sys.modules):
         if mod.startswith("director_ai._cli_") or mod == "director_ai.cli":
-            del sys.modules[mod]
+            monkeypatch.delitem(sys.modules, mod)
     import_module("director_ai.cli")  # fresh import — no paid modules may load
 
     paid = [m for m in sys.modules if m.startswith("director_ai._cli_")]
     assert paid == ["director_ai._cli_verify"], paid
+
+
+def test_the_purge_restores_the_cli_module() -> None:
+    """After the fresh-import check, the original CLI module is back in place."""
+    import sys
+
+    import director_ai
+
+    original = sys.modules["director_ai.cli"]
+    with pytest.MonkeyPatch.context() as patch:
+        test_paid_specs_use_lazy_dispatch_not_module_imports(patch)
+        assert sys.modules["director_ai.cli"] is not original
+
+    assert sys.modules["director_ai.cli"] is original
+    assert director_ai.cli is original
