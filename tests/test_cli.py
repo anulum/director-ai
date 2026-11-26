@@ -17,7 +17,9 @@ import subprocess
 import sys
 import tempfile
 import types
+from collections.abc import Sequence
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 
@@ -29,23 +31,29 @@ from director_ai.cli import main
 class TestCLIHelp:
     """Tests for CLI help output."""
 
-    def test_help_flag(self, capsys):
+    def test_help_flag(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """``--help`` prints the usage and the commands."""
         main(["--help"])
         captured = capsys.readouterr()
         assert "Director-AI CLI" in captured.out
         assert "Commands:" in captured.out
 
-    def test_no_args_shows_help(self, capsys):
+    def test_no_args_shows_help(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """No arguments print the usage."""
         main([])
         captured = capsys.readouterr()
         assert "Director-AI CLI" in captured.out
 
-    def test_unknown_command(self, capsys):
+    def test_unknown_command(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """An unknown command exits with an error."""
         with pytest.raises(SystemExit) as exc_info:
             main(["foobar"])
         assert exc_info.value.code == 1
 
-    def test_invalid_command_token_is_rejected(self, capsys):
+    def test_invalid_command_token_is_rejected(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A malformed command token is refused."""
         with pytest.raises(SystemExit) as exc_info:
             main(["../review"])
         captured = capsys.readouterr()
@@ -56,7 +64,8 @@ class TestCLIHelp:
 class TestVersionCommand:
     """Tests for 'director-ai version'."""
 
-    def test_version(self, capsys):
+    def test_version(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """``version`` prints the package version."""
         main(["version"])
         captured = capsys.readouterr()
         assert "director-ai" in captured.out
@@ -68,13 +77,15 @@ class TestVersionCommand:
 class TestReviewCommand:
     """Tests for 'director-ai review'."""
 
-    def test_review_success(self, capsys):
+    def test_review_success(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """``review`` prints a verdict for a prompt and a response."""
         main(["review", "What is 2+2?", "4"])
         captured = capsys.readouterr()
         assert "Approved:" in captured.out
         assert "Coherence:" in captured.out
 
-    def test_review_missing_args(self):
+    def test_review_missing_args(self) -> None:
+        """``review`` without its arguments exits with an error."""
         with pytest.raises(SystemExit) as exc_info:
             main(["review", "only-prompt"])
         assert exc_info.value.code == 1
@@ -83,13 +94,15 @@ class TestReviewCommand:
 class TestProcessCommand:
     """Tests for 'director-ai process'."""
 
-    def test_process_success(self, capsys):
+    def test_process_success(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """``process`` prints the agent's output."""
         main(["process", "What color is the sky?"])
         captured = capsys.readouterr()
         assert "Output:" in captured.out
         assert "Halted:" in captured.out
 
-    def test_process_missing_prompt(self):
+    def test_process_missing_prompt(self) -> None:
+        """``process`` without a prompt exits with an error."""
         with pytest.raises(SystemExit) as exc_info:
             main(["process"])
         assert exc_info.value.code == 1
@@ -98,27 +111,30 @@ class TestProcessCommand:
 class TestBatchCommand:
     """Tests for 'director-ai batch'."""
 
-    def _patch_batch_runtime(self, monkeypatch):
+    def _patch_batch_runtime(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> dict[str, tuple[str, ...]]:
+        """Replace the batch runtime with fakes; return what they saw."""
         seen: dict[str, tuple[str, ...]] = {}
 
         class FakeConfig:
             max_candidates = 3
 
-            def build_store(self):
+            def build_store(self) -> object:
                 return object()
 
-            def build_scorer(self, **_kwargs):
+            def build_scorer(self, **_kwargs: object) -> object:
                 return object()
 
         class FakeAgent:
-            def __init__(self, *_args, **_kwargs):
+            def __init__(self, *_args: object, **_kwargs: object) -> None:
                 pass
 
         class FakeBatchProcessor:
-            def __init__(self, *_args, **_kwargs):
+            def __init__(self, *_args: object, **_kwargs: object) -> None:
                 pass
 
-            def process_batch(self, prompts):
+            def process_batch(self, prompts: Sequence[str]) -> types.SimpleNamespace:
                 seen["prompts"] = tuple(prompts)
                 return types.SimpleNamespace(
                     total=len(prompts),
@@ -139,7 +155,8 @@ class TestBatchCommand:
         )
         return seen
 
-    def test_batch_success(self, capsys):
+    def test_batch_success(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """``batch`` processes every prompt in the file."""
         with tempfile.NamedTemporaryFile(mode="w", suffix=".jsonl", delete=False) as f:
             f.write(json.dumps({"prompt": "Q1"}) + "\n")
             f.write(json.dumps({"prompt": "Q2"}) + "\n")
@@ -150,7 +167,8 @@ class TestBatchCommand:
         assert "Total:" in captured.out
         assert "Success:" in captured.out
 
-    def test_batch_with_output(self, capsys):
+    def test_batch_with_output(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """``batch --output`` writes the results file."""
         with tempfile.NamedTemporaryFile(
             mode="w",
             suffix=".jsonl",
@@ -173,12 +191,16 @@ class TestBatchCommand:
         assert "output" in data
         assert "halted" in data
 
-    def test_batch_missing_file(self):
+    def test_batch_missing_file(self) -> None:
+        """``batch`` without a file exits with an error."""
         with pytest.raises(SystemExit) as exc_info:
             main(["batch"])
         assert exc_info.value.code == 1
 
-    def test_batch_rejects_nonexistent_input_file(self, tmp_path, capsys):
+    def test_batch_rejects_nonexistent_input_file(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A missing input file is refused."""
         missing_path = tmp_path / "missing.jsonl"
 
         with pytest.raises(SystemExit) as exc_info:
@@ -188,7 +210,13 @@ class TestBatchCommand:
         assert exc_info.value.code == 1
         assert "file not found" in captured.out
 
-    def test_batch_ignores_blank_lines(self, tmp_path, monkeypatch, capsys):
+    def test_batch_ignores_blank_lines(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Blank lines are not prompts."""
         input_path = tmp_path / "prompts.jsonl"
         input_path.write_text("\n" + json.dumps({"prompt": "usable"}) + "\n")
         seen = self._patch_batch_runtime(monkeypatch)
@@ -201,10 +229,11 @@ class TestBatchCommand:
 
     def test_batch_skips_malformed_json_and_keeps_valid_prompt(
         self,
-        tmp_path,
-        monkeypatch,
-        capsys,
-    ):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """A malformed JSON line is skipped and the valid ones run."""
         input_path = tmp_path / "prompts.jsonl"
         input_path.write_text(
             "{not valid json}\n" + json.dumps({"prompt": "Q1"}) + "\n"
@@ -219,10 +248,11 @@ class TestBatchCommand:
 
     def test_batch_rejects_oversized_input_file(
         self,
-        tmp_path,
-        monkeypatch,
-        capsys,
-    ):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """An input file over the size cap is refused."""
         input_path = tmp_path / "prompts.jsonl"
         input_path.write_text(json.dumps({"prompt": "Q1"}) + "\n")
         monkeypatch.setattr(
@@ -239,10 +269,11 @@ class TestBatchCommand:
 
     def test_batch_skips_oversized_line_and_processes_remaining_prompt(
         self,
-        tmp_path,
-        monkeypatch,
-        capsys,
-    ):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """An oversized line is skipped and the rest run."""
         input_path = tmp_path / "prompts.jsonl"
         input_path.write_text(
             json.dumps({"prompt": "x" * 40})
@@ -261,7 +292,13 @@ class TestBatchCommand:
         assert "Success:" in captured.out
         assert seen["prompts"] == ("short",)
 
-    def test_batch_enforces_prompt_cap(self, tmp_path, monkeypatch, capsys):
+    def test_batch_enforces_prompt_cap(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """More prompts than the cap are refused."""
         input_path = tmp_path / "prompts.jsonl"
         input_path.write_text(
             json.dumps({"prompt": "Q1"}) + "\n" + json.dumps({"prompt": "Q2"}) + "\n",
@@ -279,10 +316,11 @@ class TestBatchCommand:
 
     def test_batch_skips_invalid_prompt_and_keeps_valid_prompt(
         self,
-        tmp_path,
-        monkeypatch,
-        capsys,
-    ):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """An invalid prompt is skipped and the valid ones run."""
         input_path = tmp_path / "prompts.jsonl"
         input_path.write_text(
             json.dumps({"prompt": ""}) + "\n" + json.dumps({"prompt": "usable"}) + "\n",
@@ -299,10 +337,11 @@ class TestBatchCommand:
 
     def test_batch_output_skips_non_review_results(
         self,
-        tmp_path,
-        monkeypatch,
-        capsys,
-    ):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Results that are not reviews stay out of the output file."""
         input_path = tmp_path / "prompts.jsonl"
         output_path = tmp_path / "results.jsonl"
         input_path.write_text(json.dumps({"prompt": "Q1"}) + "\n")
@@ -319,7 +358,10 @@ class TestBatchCommand:
 class TestQuickstartCommand:
     """Tests for 'director-ai quickstart'."""
 
-    def test_quickstart_creates_files(self, tmp_path, monkeypatch):
+    def test_quickstart_creates_files(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``quickstart`` writes its scaffold files."""
         monkeypatch.chdir(tmp_path)
         main(["quickstart"])
         d = tmp_path / "director_guard"
@@ -337,10 +379,9 @@ class TestQuickstartCommand:
         assert "model.onnx" in onnx_readme
 
     def test_quickstart_compose_has_default_and_onnx_paths(
-        self,
-        tmp_path,
-        monkeypatch,
-    ):
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The compose file offers the default and the ONNX services."""
         monkeypatch.chdir(tmp_path)
         main(["quickstart", "--profile", "lite"])
         d = tmp_path / "director_guard"
@@ -360,10 +401,9 @@ class TestQuickstartCommand:
         assert "DIRECTOR_ONNX_PATH" not in env_text
 
     def test_quickstart_production_scaffold_requires_secrets_and_monitoring(
-        self,
-        tmp_path,
-        monkeypatch,
-    ):
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The production scaffold asks for secrets and monitoring."""
         monkeypatch.chdir(tmp_path)
         main(["quickstart", "--profile", "production"])
 
@@ -395,10 +435,9 @@ class TestQuickstartCommand:
         assert "Authorization: Bearer <api-key>" in readme_text
 
     def test_quickstart_production_scaffold_restores_existing_env(
-        self,
-        tmp_path,
-        monkeypatch,
-    ):
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The production scaffold restores the caller's environment."""
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("DIRECTOR_API_KEYS", "operator-key")
         monkeypatch.setenv(
@@ -422,7 +461,10 @@ class TestQuickstartCommand:
             == '{"operator":"operator-signing-secret-32x"}'
         )
 
-    def test_profile_scaffold_fallback_restores_existing_env(self, monkeypatch):
+    def test_profile_scaffold_fallback_restores_existing_env(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The profile fallback restores the caller's environment."""
         from director_ai.core.config import DirectorConfig
 
         calls: list[tuple[str, str | None]] = []
@@ -436,7 +478,7 @@ class TestQuickstartCommand:
             '{"operator":"operator-signing-secret-32x"}',
         )
 
-        def fake_from_profile(profile):
+        def fake_from_profile(profile: str) -> str:
             calls.append((profile, os.environ.get("DIRECTOR_API_KEYS")))
             if len(calls) == 1:
                 raise ValueError("missing production secrets")
@@ -450,7 +492,8 @@ class TestQuickstartCommand:
 
         cfg = cli_quickstart._load_profile_for_scaffold("production")
 
-        assert cfg == "loaded-config"
+        loaded: object = cfg
+        assert loaded == "loaded-config"
         assert calls == [
             ("production", "operator-key"),
             ("production", "scaffold-placeholder-key"),
@@ -465,27 +508,39 @@ class TestQuickstartCommand:
             == '{"operator":"operator-signing-secret-32x"}'
         )
 
-    def test_quickstart_with_profile(self, tmp_path, monkeypatch):
+    def test_quickstart_with_profile(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``--profile`` selects the scaffold's profile."""
         monkeypatch.chdir(tmp_path)
         main(["quickstart", "--profile", "medical"])
         cfg_text = (tmp_path / "director_guard" / "config.yaml").read_text()
         assert "threshold: 0.3" in cfg_text
         assert "profile: medical" in cfg_text
 
-    def test_quickstart_existing_dir_skips(self, tmp_path, monkeypatch):
+    def test_quickstart_existing_dir_skips(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An existing directory is left alone."""
         monkeypatch.chdir(tmp_path)
         (tmp_path / "director_guard").mkdir()
         with pytest.raises(SystemExit) as exc_info:
             main(["quickstart"])
         assert exc_info.value.code == 1
 
-    def test_quickstart_invalid_profile(self, tmp_path, monkeypatch):
+    def test_quickstart_invalid_profile(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An unknown profile exits with an error."""
         monkeypatch.chdir(tmp_path)
         with pytest.raises(SystemExit) as exc_info:
             main(["quickstart", "--profile", "nonexistent"])
         assert exc_info.value.code == 1
 
-    def test_quickstart_no_compose(self, tmp_path, monkeypatch):
+    def test_quickstart_no_compose(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``--no-compose`` writes no compose file."""
         monkeypatch.chdir(tmp_path)
         main(["quickstart", "--no-compose"])
         d = tmp_path / "director_guard"
@@ -493,10 +548,15 @@ class TestQuickstartCommand:
         assert not (d / ".env").exists()
         assert "Docker Compose" not in (d / "README.md").read_text()
 
-    def test_quickstart_run_invokes_docker_compose(self, tmp_path, monkeypatch):
+    def test_quickstart_run_invokes_docker_compose(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``--run`` starts docker compose in the scaffold directory."""
         calls: list[tuple[list[str], object, bool]] = []
 
-        def fake_run(command, cwd=None, check=False):
+        def fake_run(
+            command: list[str], cwd: Path | None = None, check: bool = False
+        ) -> subprocess.CompletedProcess[str]:
             calls.append((command, cwd, check))
             return subprocess.CompletedProcess(command, 0)
 
@@ -508,8 +568,14 @@ class TestQuickstartCommand:
         main(["quickstart", "--run"])
         assert calls == [(["docker", "compose", "up"], Path("director_guard"), True)]
 
-    def test_quickstart_run_requires_docker_compose(self, tmp_path, monkeypatch):
-        def fake_run(command, cwd=None, check=False):
+    def test_quickstart_run_requires_docker_compose(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``--run`` without docker exits with an error."""
+
+        def fake_run(
+            command: list[str], cwd: Path | None = None, check: bool = False
+        ) -> NoReturn:
             raise FileNotFoundError
 
         monkeypatch.chdir(tmp_path)
@@ -523,11 +589,15 @@ class TestQuickstartCommand:
 
     def test_quickstart_run_reports_missing_compose_binary(
         self,
-        tmp_path,
-        monkeypatch,
-        capsys,
-    ):
-        def fake_run(command, cwd=None, check=False):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """A missing compose binary is reported."""
+
+        def fake_run(
+            command: list[str], cwd: Path | None = None, check: bool = False
+        ) -> NoReturn:
             raise FileNotFoundError
 
         monkeypatch.chdir(tmp_path)
@@ -545,11 +615,15 @@ class TestQuickstartCommand:
 
     def test_quickstart_run_reports_compose_process_failure(
         self,
-        tmp_path,
-        monkeypatch,
-        capsys,
-    ):
-        def fake_run(command, cwd=None, check=False):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """A failing compose run is reported with its code."""
+
+        def fake_run(
+            command: list[str], cwd: Path | None = None, check: bool = False
+        ) -> NoReturn:
             raise subprocess.CalledProcessError(17, command)
 
         monkeypatch.chdir(tmp_path)
@@ -565,7 +639,10 @@ class TestQuickstartCommand:
         assert exc_info.value.code == 17
         assert "docker compose failed with exit code 17" in captured.out
 
-    def test_quickstart_ignores_unknown_options(self, tmp_path, monkeypatch):
+    def test_quickstart_ignores_unknown_options(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Unknown quickstart options are ignored."""
         monkeypatch.chdir(tmp_path)
 
         main(["quickstart", "--unknown-option", "--no-compose"])
@@ -579,7 +656,8 @@ class TestEvidenceCommands:
     """Tests for evidence packet CLI commands."""
 
     @staticmethod
-    def _failing_packet():
+    def _failing_packet() -> dict[str, object]:
+        """Return an evidence packet whose hallucination check failed."""
         return {
             "content": {
                 "checks": {
@@ -592,16 +670,17 @@ class TestEvidenceCommands:
 
     def test_evidence_failed_demo_exits_after_writing_packet(
         self,
-        tmp_path,
-        monkeypatch,
-        capsys,
-    ):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """A failed demo still writes its packet, then exits non-zero."""
         import director_ai.core.evidence_packet as evidence_module
         from director_ai.guard import ProductionGuard
 
         seen: dict[str, object] = {}
 
-        def fake_from_profile(profile):
+        def fake_from_profile(profile: str) -> object:
             seen["profile"] = profile
             return object()
 
@@ -634,14 +713,20 @@ class TestEvidenceCommands:
         assert packet_path.is_file()
         assert "Demo expectations not met" in capsys.readouterr().out
 
-    def test_verify_evidence_requires_argument(self, capsys):
+    def test_verify_evidence_requires_argument(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``verify-evidence`` without a path exits with an error."""
         with pytest.raises(SystemExit) as exc_info:
             main(["verify-evidence"])
 
         assert exc_info.value.code == 1
         assert "verify-evidence <packet.json|dir>" in capsys.readouterr().out
 
-    def test_verify_audit_requires_argument(self, capsys):
+    def test_verify_audit_requires_argument(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``verify-audit`` without a path exits with an error."""
         with pytest.raises(SystemExit) as exc_info:
             main(["verify-audit"])
 
@@ -652,17 +737,20 @@ class TestEvidenceCommands:
 class TestConfigCommand:
     """Tests for 'director-ai config'."""
 
-    def test_config_default(self, capsys):
+    def test_config_default(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """``config`` prints the default configuration."""
         main(["config"])
         captured = capsys.readouterr()
         assert "coherence_threshold" in captured.out
 
-    def test_config_profile(self, capsys):
+    def test_config_profile(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """``config --profile`` prints that profile."""
         main(["config", "--profile", "fast"])
         captured = capsys.readouterr()
         assert "coherence_threshold" in captured.out
 
-    def test_config_profile_requires_value(self):
+    def test_config_profile_requires_value(self) -> None:
+        """``--profile`` without a value exits with an error."""
         with pytest.raises(SystemExit) as exc_info:
             main(["config", "--profile"])
         assert exc_info.value.code == 1
@@ -671,14 +759,18 @@ class TestConfigCommand:
 class TestServeWorkers:
     """Tests for --workers flag on serve command."""
 
-    def _mock_uvicorn(self, monkeypatch):
-        calls: list[tuple] = []
+    def _mock_uvicorn(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> list[tuple[tuple[object, ...], dict[str, object]]]:
+        """Install a fake uvicorn that records each ``run`` call."""
+        calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
         mock_uv = types.ModuleType("uvicorn")
-        mock_uv.run = lambda *a, **kw: calls.append((a, kw))  # type: ignore[attr-defined]
+        mock_uv.__dict__["run"] = lambda *a, **kw: calls.append((a, kw))
         monkeypatch.setitem(sys.modules, "uvicorn", mock_uv)
         return calls
 
-    def test_multi_worker_uses_factory(self, monkeypatch):
+    def test_multi_worker_uses_factory(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Several workers start uvicorn through the app factory."""
         calls = self._mock_uvicorn(monkeypatch)
         main(["serve", "--workers", "4", "--port", "9877"])
         assert len(calls) == 1
@@ -688,11 +780,12 @@ class TestServeWorkers:
         assert kwargs["workers"] == 4
         assert kwargs["port"] == 9877
 
-    def test_single_worker_no_factory(self, monkeypatch):
+    def test_single_worker_no_factory(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """One worker starts uvicorn with a built app."""
         calls = self._mock_uvicorn(monkeypatch)
         mock_app = object()
         mock_server = types.ModuleType("director_ai.server")
-        mock_server.create_app = lambda config: mock_app  # type: ignore[attr-defined]
+        mock_server.__dict__["create_app"] = lambda config: mock_app
         monkeypatch.setitem(sys.modules, "director_ai.server", mock_server)
         main(["serve", "--port", "9876"])
         assert len(calls) == 1
@@ -701,19 +794,22 @@ class TestServeWorkers:
         assert "factory" not in kwargs
         assert "workers" not in kwargs
 
-    def test_workers_invalid_value(self, monkeypatch):
+    def test_workers_invalid_value(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A non-numeric worker count exits with an error."""
         self._mock_uvicorn(monkeypatch)
         with pytest.raises(SystemExit) as exc_info:
             main(["serve", "--workers", "abc"])
         assert exc_info.value.code == 1
 
-    def test_workers_zero_rejected(self, monkeypatch):
+    def test_workers_zero_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Zero workers exit with an error."""
         self._mock_uvicorn(monkeypatch)
         with pytest.raises(SystemExit) as exc_info:
             main(["serve", "--workers", "0"])
         assert exc_info.value.code == 1
 
-    def test_help_shows_stress_test(self, capsys):
+    def test_help_shows_stress_test(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """The usage lists the stress test."""
         main(["--help"])
         captured = capsys.readouterr()
         assert "stress-test" in captured.out
@@ -722,14 +818,20 @@ class TestServeWorkers:
 class TestCLIConfigFromEnv:
     """Tests that CLI commands respect env var overrides."""
 
-    def test_review_uses_env_threshold(self, capsys, monkeypatch):
+    def test_review_uses_env_threshold(
+        self, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``review`` reads its threshold from the environment."""
         monkeypatch.setenv("DIRECTOR_COHERENCE_THRESHOLD", "0.99")
         monkeypatch.setenv("DIRECTOR_SOFT_LIMIT", "0.99")
         main(["review", "What is 2+2?", "4"])
         captured = capsys.readouterr()
         assert "Approved:" in captured.out
 
-    def test_process_uses_env_config(self, capsys, monkeypatch):
+    def test_process_uses_env_config(
+        self, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``process`` reads its configuration from the environment."""
         monkeypatch.setenv("DIRECTOR_COHERENCE_THRESHOLD", "0.01")
         main(["process", "What color is the sky?"])
         captured = capsys.readouterr()
@@ -739,18 +841,21 @@ class TestCLIConfigFromEnv:
 class TestBenchCommand:
     """Tests for 'director-ai bench'."""
 
-    def test_bench_subcommand_runs(self, capsys):
+    def test_bench_subcommand_runs(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """``bench`` runs a dataset."""
         pytest.importorskip("benchmarks", reason="benchmarks not on sys.path in CI")
         main(["bench", "--dataset", "regression"])
         captured = capsys.readouterr()
         assert "passed" in captured.out
 
-    def test_bench_help_shown(self, capsys):
+    def test_bench_help_shown(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """``bench --help`` prints its usage."""
         main(["--help"])
         captured = capsys.readouterr()
         assert "bench" in captured.out
 
-    def test_bench_invalid_dataset(self, capsys):
+    def test_bench_invalid_dataset(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """An unknown dataset exits with an error."""
         with pytest.raises(SystemExit) as exc_info:
             main(["bench", "--dataset", "nonexistent"])
         assert exc_info.value.code == 1
