@@ -143,6 +143,8 @@ class ProductionGuard(
         self._temporal_consistency = None
         self._self_healing = None
         self._dp_retrieval = None
+        self._dp_ledgers = None
+        self._dp_corpus_id = ""
         self._root_cause = None
         self._output_trust = None
         self._execution_rings = None

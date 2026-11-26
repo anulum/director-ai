@@ -47,6 +47,7 @@ class _FakeConfig:
     def __init__(self, *, threshold: float = 0.6, use_nli: bool = False) -> None:
         self.coherence_threshold = threshold
         self.use_nli = use_nli
+        self.production_mode = False
         self.injection_threshold = 0.7
         self.injection_drift_threshold = 0.2
         self.injection_claim_threshold = 0.8

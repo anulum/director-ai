@@ -57,6 +57,48 @@ cosine-like scores in `[0, 1]`). `seed` is for reproducible noise in tests;
 production uses system entropy (`None`), and successive queries draw independent
 noise.
 
+## Durable budgets
+
+Without a ledger, every budget lives in memory. A restart or a second replica
+starts again at zero, and `persistent` is `False`. To keep a budget across
+restarts and replicas, pass a `BudgetLedgerStore` and the protected corpus it
+belongs to:
+
+```python
+from director_ai.core.dp_rag import DifferentiallyPrivateRetrieval
+from director_ai.core.federated_privacy import JsonlBudgetLedgerStore
+
+store = JsonlBudgetLedgerStore("/var/lib/director/dp-budgets", secret=ledger_secret)
+store.create(corpus_id="kb-main", tenant_id="tenant-a", max_epsilon=4.0)
+
+dp = DifferentiallyPrivateRetrieval(4.0, ledgers=store, corpus_id="kb-main")
+```
+
+- **One ledger per tenant per corpus**, at
+  `<directory>/<corpus_id>/<tenant_id>.jsonl`. The default namespace,
+  `tenant_id=""`, uses `_default.jsonl`.
+- **The budget is shared.** Every retrieval and every `DPRagPipeline` over the
+  same store and corpus spends the same budget.
+- **A missing ledger refuses the query.** Only `create` makes a ledger, and it
+  never overwrites one, so deleting a ledger stops the budget's use instead of
+  resetting it.
+- **The header fixes the composition mode and the ceilings.** An accountant
+  that asks for others is refused.
+- **Each charge runs under an exclusive file lock.** The ledger re-reads every
+  charge, checks the new one, appends it and fsyncs, and only then releases
+  the ranking. A query that loses a race with another process raises
+  `DPBudgetExceededError`, and its ranking is discarded.
+- **The secret comes from the caller**, as it does for
+  `KnowledgeProvenanceLedger`. Never store it beside the ledgers.
+- **The HMAC chain detects** an edited, inserted, deleted or reordered line, an
+  edited header, a ledger copied under another tenant's name, and a torn last
+  line. **It does not detect** a cut tail, where whole lines are removed from the
+  end, or the restore of an older copy of a file. Either one returns spent
+  budget. Defending against that needs a monotonic anchor outside the host.
+- **Locking needs POSIX `fcntl`.** The store refuses on a platform without it.
+
+`ε` must be positive and finite. A `NaN` used to pass every budget check.
+
 ## Accounting model and scope
 
 The accounting is `(ε, δ)` differential privacy via the shared
@@ -72,3 +114,6 @@ extensions on the same budget.
 - `guard.dp_retrieval` persists across calls so the per-tenant budget
   accumulates; construct `DifferentiallyPrivateRetrieval` directly for a custom
   cap, sensitivity, or seed.
+- `guard.set_dp_budget_ledgers(store, corpus_id=...)` makes `guard.dp_retrieval`
+  and `guard.dp_rag_pipeline()` share one durable budget. `production_mode`
+  requires that call, and refuses an infinite `max_epsilon`.

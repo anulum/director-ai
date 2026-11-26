@@ -44,6 +44,14 @@ print(pipe.spent("tenant-a"), pipe.remaining("tenant-a"))  # 6.0  4.0
 
 `ProductionGuard.dp_rag_pipeline()` builds one with the guard's defaults.
 
+## Durable, shared budgets
+
+Pass `ledgers=` and `corpus_id=` to keep each tenant's budget in a durable ledger.
+The [DP retrieval](dp-rag-retrieval.md#durable-budgets) page describes the
+ledger. A pipeline and a `DifferentiallyPrivateRetrieval` over the same store and
+corpus spend one budget. Each stage's charge is admitted under the ledger's lock
+before the stage's result is returned. Every stage needs a positive, finite `ε`.
+
 ## Decoding mechanism
 
 `DPTokenDecoder` selects the next token with the **exponential mechanism**: token

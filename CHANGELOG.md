@@ -482,6 +482,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Differential-privacy budgets can now be durable, and production
+  refuses budgets that are not. Every `PrivacyAccountant` kept its
+  charges in memory, so a restart or a second replica started again at
+  zero. `DifferentiallyPrivateRetrieval` and `DPRagPipeline` over one
+  corpus also spent separate budgets.
+  - **The ledger port.** `BudgetLedger` and `BudgetLedgerStore` define
+    one ledger per tenant per protected corpus. `tenant_id=""` is the
+    default namespace. `PrivacyAccountant(ledger=...)` replays the ledger
+    when it is built and refreshes from it on every read. It admits each
+    charge inside the ledger's `append_checked`, which re-reads, checks,
+    appends and fsyncs under an exclusive lock. Accountants in several
+    processes therefore share one budget. The header fixes the
+    composition mode and the ceilings, and an accountant that asks for
+    others is refused, as is a mode switch.
+  - **The local adapter.** `JsonlBudgetLedgerStore(directory, secret=...)`
+    writes HMAC-chained JSON Lines files with `ε` and `δ` stored as exact
+    `repr` strings.
+    - Only `create` makes a ledger, and it never overwrites one. Opening a
+      missing ledger is refused, so deleting a file stops the budget's use
+      instead of resetting it.
+    - The chain detects an edited, inserted, deleted or reordered line, an
+      edited header, a ledger copied under another tenant's name, and a
+      torn last line.
+    - It does not detect a cut tail or the restore of an older copy.
+      Either one returns spent budget, and defending against that needs an
+      external monotonic anchor.
+    - The secret comes from the caller. Locking needs POSIX `fcntl`, which
+      is imported lazily; the store refuses on a platform without it.
+  - **The pipelines.** `DifferentiallyPrivateRetrieval` and
+    `DPRagPipeline` take `ledgers=` and `corpus_id=`. Over the same store
+    and corpus they spend one budget. A stage that loses a race with
+    another process raises `DPBudgetExceededError` and discards its
+    result.
+  - **The guard.** `ProductionGuard.set_dp_budget_ledgers(store,
+    corpus_id=...)` makes `dp_retrieval` and `dp_rag_pipeline()` share one
+    durable budget. `production_mode` refuses both without that call, and
+    refuses an infinite `max_epsilon`.
+  - **Advanced composition now charges its `δ_add`.** The bound assumed
+    `δ_add` (half of `max_delta`, or `1e-9`) but never counted it.
+    `cumulative_delta()` and the `max_delta` check now include it whenever
+    the advanced bound applies.
+  - **NaN.** The accountant accepted a `NaN` `ε`, `δ` or `max_epsilon`,
+    and the DP stages a `NaN` `ε`. Every comparison with `NaN` is false,
+    so one such value disabled every later budget check. Each is now
+    refused.
+  - **Reporting.** `PrivacyAccountant`, `DifferentiallyPrivateRetrieval`
+    and `DPRagPipeline` gain `persistent`, and the accountant and
+    `DifferentialPrivacyScoreReleaser` gain `bounded`. The releaser's
+    default accountant reports `bounded=False` and `persistent=False`.
 - Agent passports no longer trust the lifetime they claim. The signer
   uses HMAC-SHA-256, so every verifier holds the key and can mint a
   passport with any expiry.

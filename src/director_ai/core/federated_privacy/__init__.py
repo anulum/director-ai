@@ -25,6 +25,10 @@ Three layers:
   budget across queries. Simple composition is the default; an
   ``advanced=True`` mode applies the Dwork-Rothblum-Vadhan bound
   for a tighter budget at larger query counts.
+* :class:`BudgetLedger` and :class:`BudgetLedgerStore` — the port
+  through which an accountant keeps its budget across restarts and
+  replicas, one ledger per tenant per corpus;
+  :class:`JsonlBudgetLedgerStore` is the local, HMAC-chained adapter.
 * :class:`RenyiAccountant` — Rényi-DP accounting for tight
   composition of the Gaussian mechanism (DP decoding / DP score
   release), tracking RDP at a grid of orders and converting to
@@ -39,8 +43,16 @@ High-level helpers:
   the accountant.
 """
 
-from .accountant import AccountantEntry, PrivacyAccountant
+from .accountant import (
+    AccountantEntry,
+    BudgetLedger,
+    BudgetLedgerError,
+    BudgetLedgerHeader,
+    BudgetLedgerStore,
+    PrivacyAccountant,
+)
 from .aggregator import FederatedCounter, FederatedHistogram
+from .budget_ledger import JsonlBudgetLedger, JsonlBudgetLedgerStore
 from .mechanisms import GaussianMechanism, LaplaceMechanism
 from .rdp_accountant import DPGuarantee, RenyiAccountant, gaussian_rdp
 from .score_release import DifferentialPrivacyScoreReleaser, PrivacyScoreRelease
@@ -59,6 +71,10 @@ from .signal_sharing import (
 
 __all__ = [
     "AccountantEntry",
+    "BudgetLedger",
+    "BudgetLedgerError",
+    "BudgetLedgerHeader",
+    "BudgetLedgerStore",
     "DEFAULT_SIGNAL_CATEGORIES",
     "DPGuarantee",
     "DifferentialPrivacyScoreReleaser",
@@ -67,6 +83,8 @@ __all__ = [
     "FederatedSafetySignalAggregator",
     "FederatedSafetySignalRelease",
     "GaussianMechanism",
+    "JsonlBudgetLedger",
+    "JsonlBudgetLedgerStore",
     "LaplaceMechanism",
     "PrivacyAccountant",
     "PrivacyScoreRelease",

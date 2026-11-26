@@ -78,6 +78,11 @@ class DifferentialPrivacyScoreReleaser:
     exists for dashboards, analytics exports, public benchmark summaries, or
     other disclosure surfaces where releasing the exact score could leak
     membership information about the underlying retrieval corpus.
+
+    Without an ``accountant`` the releaser meters against an unbounded budget
+    kept in memory, and says so: :attr:`bounded` and :attr:`persistent` are
+    both ``False``. Pass a bounded accountant, with a ledger, for a budget
+    that is a real guarantee.
     """
 
     def __init__(
@@ -110,6 +115,16 @@ class DifferentialPrivacyScoreReleaser:
     def sensitivity(self) -> float:
         """Return the declared score sensitivity."""
         return self._mechanism.sensitivity
+
+    @property
+    def bounded(self) -> bool:
+        """Return whether the releaser's budget has a finite ``ε`` ceiling."""
+        return self._accountant.bounded
+
+    @property
+    def persistent(self) -> bool:
+        """Return whether the releaser's charges survive a restart."""
+        return self._accountant.persistent
 
     def release_score(
         self,

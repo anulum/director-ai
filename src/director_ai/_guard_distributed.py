@@ -20,6 +20,7 @@ the Apache core wheel does not require them.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
@@ -35,7 +36,7 @@ if TYPE_CHECKING:
         FederatedCalibrationRound,
         FederatedDPEvidence,
     )
-    from director_ai.core.federated_privacy import SecureAggregator
+    from director_ai.core.federated_privacy import BudgetLedgerStore, SecureAggregator
     from director_ai.core.scoring.consensus import ByzantineFaultTolerantConsensus
     from director_ai.core.scoring.contradiction import ContradictionScorer
     from director_ai.core.swarm_coherence import (
@@ -55,6 +56,8 @@ class DistributedTrustMixin:
     """
 
     _dp_retrieval: DifferentiallyPrivateRetrieval | None
+    _dp_ledgers: BudgetLedgerStore | None
+    _dp_corpus_id: str
     _cross_model: CrossModelConsensus | None
 
     if TYPE_CHECKING:
@@ -153,6 +156,53 @@ class DistributedTrustMixin:
 
         return ByzantineFaultTolerantConsensus(fault_tolerance=fault_tolerance)
 
+    def set_dp_budget_ledgers(
+        self, ledgers: BudgetLedgerStore, *, corpus_id: str
+    ) -> None:
+        """Keep the guard's privacy budgets in durable ledgers over one corpus.
+
+        :attr:`dp_retrieval` and every later :meth:`dp_rag_pipeline` then
+        spend one budget per tenant over ``corpus_id``, across restarts and
+        replicas. ``production_mode`` requires this call. The caller builds
+        ``ledgers`` with its own secret, for example
+        ``JsonlBudgetLedgerStore(directory, secret=...)``, and creates each
+        tenant's ledger before use. A :attr:`dp_retrieval` built before the
+        call is replaced.
+        """
+        from director_ai.core.tenant_ids import TENANT_ID_RULE, is_valid_tenant_id
+
+        if not is_valid_tenant_id(corpus_id):
+            raise ValueError(f"corpus_id must be {TENANT_ID_RULE}; got {corpus_id!r}")
+        self._dp_ledgers = ledgers
+        self._dp_corpus_id = corpus_id
+        self._dp_retrieval = None
+
+    def _dp_budget_source(
+        self, max_epsilon: float
+    ) -> tuple[BudgetLedgerStore | None, str]:
+        """Return the ledgers and corpus for a guard-built DP component.
+
+        ``production_mode`` refuses a budget kept only in memory, which a
+        restart or a second replica would start again at zero, and an
+        unbounded one, which guarantees nothing.
+        """
+        if self._config.production_mode:
+            if self._dp_ledgers is None:
+                from director_ai.core.federated_privacy import BudgetLedgerError
+
+                raise BudgetLedgerError(
+                    "production_mode refuses a privacy budget kept only in memory: "
+                    "a restart or a second replica would start again at zero. Call "
+                    "set_dp_budget_ledgers(JsonlBudgetLedgerStore(directory, "
+                    "secret=...), corpus_id=...) first."
+                )
+            if not math.isfinite(max_epsilon):
+                raise ValueError(
+                    "production_mode refuses an unbounded privacy budget "
+                    f"(max_epsilon={max_epsilon!r})"
+                )
+        return self._dp_ledgers, self._dp_corpus_id
+
     @property
     def dp_retrieval(self) -> DifferentiallyPrivateRetrieval:
         """Differentially private retrieval ranking with a per-tenant budget.
@@ -160,14 +210,20 @@ class DistributedTrustMixin:
         Adds calibrated Laplace noise to retrieval similarity scores before
         ranking and meters each query against a per-tenant ``(ε, δ)`` budget
         (default cap 10.0), refusing a query that would exceed it. Persists
-        across calls so the budget accumulates; construct
+        across calls so the budget accumulates; with
+        :meth:`set_dp_budget_ledgers` it also survives restarts and shares the
+        budget with :meth:`dp_rag_pipeline`. ``production_mode`` refuses it
+        without ledgers. Construct
         :class:`~director_ai.core.dp_rag.DifferentiallyPrivateRetrieval` directly
         for a custom budget, sensitivity, or seed.
         """
         if self._dp_retrieval is None:
             from director_ai.core.dp_rag import DifferentiallyPrivateRetrieval
 
-            self._dp_retrieval = DifferentiallyPrivateRetrieval(max_epsilon=10.0)
+            ledgers, corpus_id = self._dp_budget_source(10.0)
+            self._dp_retrieval = DifferentiallyPrivateRetrieval(
+                max_epsilon=10.0, ledgers=ledgers, corpus_id=corpus_id
+            )
         return self._dp_retrieval
 
     def dp_rag_pipeline(
@@ -181,11 +237,17 @@ class DistributedTrustMixin:
         Each call returns a fresh
         :class:`~director_ai.core.dp_rag.DPRagPipeline`; pass ``seed`` and the
         per-stage sensitivities through ``kwargs`` for reproducible tests or
-        custom calibration.
+        custom calibration. The pipeline uses the guard's ledgers from
+        :meth:`set_dp_budget_ledgers`, so it spends the same budget as
+        :attr:`dp_retrieval`. ``production_mode`` refuses it without ledgers
+        and with an infinite ``max_epsilon``.
         """
         from director_ai.core.dp_rag import DPRagPipeline
 
-        return DPRagPipeline(max_epsilon=max_epsilon, **kwargs)
+        ledgers, corpus_id = self._dp_budget_source(max_epsilon)
+        return DPRagPipeline(
+            max_epsilon=max_epsilon, ledgers=ledgers, corpus_id=corpus_id, **kwargs
+        )
 
     def federated_calibration(
         self, initial_value: float | None = None, **kwargs: Any

@@ -28,6 +28,11 @@ noise is drawn or budget charged. The per-stage charges are logged (stage label
 + ε + tenant), so a tenant can see where its budget went without any raw query,
 logit, or score crossing the boundary.
 
+With a :class:`~director_ai.core.federated_privacy.BudgetLedgerStore` the
+budget is durable and shared: the charge of each stage is admitted under the
+ledger's lock before the stage's result is returned, so a restart, a second
+replica, or a retrieval over the same corpus and store cannot spend it twice.
+
 For Gaussian-mechanism pipelines (DP-SGD-style logit noise rather than the
 exponential mechanism), use
 :class:`~director_ai.core.federated_privacy.rdp_accountant.RenyiAccountant` for
@@ -41,6 +46,7 @@ from dataclasses import dataclass
 
 from director_ai.core.federated_privacy.accountant import (
     AccountantEntry,
+    BudgetLedgerStore,
     PrivacyAccountant,
 )
 from director_ai.core.federated_privacy.mechanisms import LaplaceMechanism
@@ -49,6 +55,9 @@ from .decoding import DPTokenChoice, DPTokenDecoder
 from .retrieval import (
     DPBudgetExceededError,
     ScoredItem,
+    _open_accountant,
+    _validate_epsilon,
+    _validate_ledger_corpus,
     _validate_tenant_id,
 )
 
@@ -106,6 +115,15 @@ class DPRagPipeline:
         Optional base seed for reproducible noise in tests; production uses
         system entropy (``None``). Each noisy operation advances the seed so
         successive operations draw independent noise.
+    ledgers:
+        Optional :class:`~director_ai.core.federated_privacy.BudgetLedgerStore`.
+        Each tenant's budget then lives in its ledger over ``corpus_id``, and
+        a :class:`~director_ai.core.dp_rag.DifferentiallyPrivateRetrieval`
+        over the same store and corpus spends the same budget. ``None`` keeps
+        budgets in memory (``persistent`` is False).
+    corpus_id:
+        The protected corpus the ledgered budgets belong to; required with
+        ``ledgers``.
     """
 
     def __init__(
@@ -116,8 +134,10 @@ class DPRagPipeline:
         decode_sensitivity: float = 1.0,
         score_sensitivity: float = 1.0,
         seed: int | None = None,
+        ledgers: BudgetLedgerStore | None = None,
+        corpus_id: str = "",
     ) -> None:
-        if max_epsilon <= 0:
+        if not max_epsilon > 0:
             raise ValueError("max_epsilon must be positive")
         for name, value in (
             ("retrieval_sensitivity", retrieval_sensitivity),
@@ -126,6 +146,9 @@ class DPRagPipeline:
         ):
             if value < 0:
                 raise ValueError(f"{name} must be non-negative")
+        _validate_ledger_corpus(ledgers, corpus_id)
+        self._ledgers = ledgers
+        self._corpus_id = corpus_id
         self._max_epsilon = float(max_epsilon)
         self._retrieval_sensitivity = float(retrieval_sensitivity)
         self._decode_sensitivity = float(decode_sensitivity)
@@ -135,10 +158,17 @@ class DPRagPipeline:
         self._accountants: dict[str, PrivacyAccountant] = {}
         self._stage_log: dict[str, list[StageCharge]] = {}
 
+    @property
+    def persistent(self) -> bool:
+        """Return whether the budgets live in durable ledgers."""
+        return self._ledgers is not None
+
     def _accountant(self, tenant_id: str) -> PrivacyAccountant:
         acc = self._accountants.get(tenant_id)
         if acc is None:
-            acc = PrivacyAccountant(max_epsilon=self._max_epsilon)
+            acc = _open_accountant(
+                self._max_epsilon, self._ledgers, self._corpus_id, tenant_id
+            )
             self._accountants[tenant_id] = acc
         return acc
 
@@ -148,10 +178,9 @@ class DPRagPipeline:
         return self._max_epsilon - self.spent(tid)
 
     def spent(self, tenant_id: str = "") -> float:
-        """Shared privacy budget already consumed by a tenant."""
+        """Shared privacy budget already consumed by a tenant, ledger included."""
         tid = _validate_tenant_id(tenant_id)
-        acc = self._accountants.get(tid)
-        return acc.cumulative_epsilon() if acc is not None else 0.0
+        return self._accountant(tid).cumulative_epsilon()
 
     def stage_log(self, tenant_id: str = "") -> tuple[StageCharge, ...]:
         """Return the per-stage charges recorded for a tenant, in order."""
@@ -159,8 +188,7 @@ class DPRagPipeline:
         return tuple(self._stage_log.get(tid, ()))
 
     def _guard_budget(self, tid: str, epsilon: float, stage: str) -> PrivacyAccountant:
-        if epsilon <= 0:
-            raise ValueError("epsilon must be positive")
+        _validate_epsilon(epsilon)
         accountant = self._accountant(tid)
         if accountant.cumulative_epsilon() + epsilon > self._max_epsilon:
             raise DPBudgetExceededError(
@@ -172,7 +200,10 @@ class DPRagPipeline:
     def _charge(
         self, accountant: PrivacyAccountant, tid: str, epsilon: float, stage: str
     ) -> None:
-        accountant.charge(AccountantEntry(label=stage, epsilon=epsilon, delta=0.0))
+        try:
+            accountant.charge(AccountantEntry(label=stage, epsilon=epsilon, delta=0.0))
+        except ValueError as exc:
+            raise DPBudgetExceededError(str(exc)) from exc
         self._stage_log.setdefault(tid, []).append(
             StageCharge(stage=stage, epsilon=epsilon, tenant_id=tid)
         )

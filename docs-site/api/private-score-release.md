@@ -38,3 +38,9 @@ publish(release.to_dict())
 The release payload omits the raw score and carries mechanism, epsilon,
 sensitivity, and budget metadata. Use `PrivacyAccountant` to cap cumulative
 privacy loss across score disclosures.
+
+Without an `accountant`, the releaser meters against an unbounded budget kept in
+memory, and reports it: `releaser.bounded` and `releaser.persistent` are both
+`False`. For a budget that is a real guarantee, pass a bounded accountant over a
+budget ledger, for example
+`PrivacyAccountant(max_epsilon=5.0, ledger=store.open(corpus_id=..., tenant_id=...))`.

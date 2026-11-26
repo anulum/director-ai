@@ -22,14 +22,17 @@ the caller chooses it per request and the cumulative cap is enforced.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 
 from director_ai.core.federated_privacy.accountant import (
     AccountantEntry,
+    BudgetLedgerStore,
     PrivacyAccountant,
 )
 from director_ai.core.federated_privacy.mechanisms import LaplaceMechanism
+from director_ai.core.tenant_ids import TENANT_ID_RULE, is_valid_tenant_id
 
 _SAFE_TENANT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 
@@ -42,6 +45,40 @@ def _validate_tenant_id(tenant_id: str) -> str:
     if tenant_id and not _SAFE_TENANT_RE.fullmatch(tenant_id):
         raise ValueError(f"invalid tenant_id: {tenant_id!r}")
     return tenant_id
+
+
+def _validate_epsilon(epsilon: float) -> None:
+    """Refuse an ``ε`` that is not positive and finite.
+
+    A ``NaN`` compares false with every bound, so it would pass the budget
+    check and poison every later projection.
+    """
+    if not (epsilon > 0 and math.isfinite(epsilon)):
+        raise ValueError("epsilon must be positive and finite")
+
+
+def _validate_ledger_corpus(ledgers: BudgetLedgerStore | None, corpus_id: str) -> None:
+    """Require a valid corpus id whenever the budget is ledgered."""
+    if ledgers is not None and not is_valid_tenant_id(corpus_id):
+        raise ValueError(
+            f"a ledgered budget names its corpus: corpus_id must be "
+            f"{TENANT_ID_RULE}; got {corpus_id!r}"
+        )
+
+
+def _open_accountant(
+    max_epsilon: float,
+    ledgers: BudgetLedgerStore | None,
+    corpus_id: str,
+    tenant_id: str,
+) -> PrivacyAccountant:
+    """Build a tenant's accountant, over its ledger when there is a store."""
+    ledger = (
+        None
+        if ledgers is None
+        else ledgers.open(corpus_id=corpus_id, tenant_id=tenant_id)
+    )
+    return PrivacyAccountant(max_epsilon=max_epsilon, ledger=ledger)
 
 
 @dataclass(frozen=True)
@@ -85,6 +122,15 @@ class DifferentiallyPrivateRetrieval:
         Optional base seed for reproducible noise in tests; production uses
         system entropy (``None``). Each query advances the seed so successive
         queries draw independent noise.
+    ledgers:
+        Optional :class:`~director_ai.core.federated_privacy.BudgetLedgerStore`.
+        Each tenant's budget then lives in its ledger over ``corpus_id``: it
+        survives restarts, and every retrieval or pipeline over the same
+        corpus and store spends the same budget. A tenant without a ledger is
+        refused. ``None`` keeps budgets in memory (``persistent`` is False).
+    corpus_id:
+        The protected corpus the ledgered budgets belong to; required with
+        ``ledgers``.
     """
 
     def __init__(
@@ -93,42 +139,44 @@ class DifferentiallyPrivateRetrieval:
         *,
         sensitivity: float = 1.0,
         seed: int | None = None,
+        ledgers: BudgetLedgerStore | None = None,
+        corpus_id: str = "",
     ) -> None:
-        if max_epsilon <= 0:
+        if not max_epsilon > 0:
             raise ValueError("max_epsilon must be positive")
         if sensitivity < 0:
             raise ValueError("sensitivity must be non-negative")
+        _validate_ledger_corpus(ledgers, corpus_id)
         self._max_epsilon = float(max_epsilon)
         self._sensitivity = float(sensitivity)
         self._seed = seed
         self._calls = 0
+        self._ledgers = ledgers
+        self._corpus_id = corpus_id
         self._accountants: dict[str, PrivacyAccountant] = {}
+
+    @property
+    def persistent(self) -> bool:
+        """Return whether the budgets live in durable ledgers."""
+        return self._ledgers is not None
 
     def _accountant(self, tenant_id: str) -> PrivacyAccountant:
         acc = self._accountants.get(tenant_id)
         if acc is None:
-            acc = PrivacyAccountant(max_epsilon=self._max_epsilon)
+            acc = _open_accountant(
+                self._max_epsilon, self._ledgers, self._corpus_id, tenant_id
+            )
             self._accountants[tenant_id] = acc
         return acc
 
     def remaining(self, tenant_id: str = "") -> float:
         """Privacy budget left for a tenant."""
-        tid = _validate_tenant_id(tenant_id)
-        spent = (
-            self._accountants[tid].cumulative_epsilon()
-            if tid in self._accountants
-            else 0.0
-        )
-        return self._max_epsilon - spent
+        return self._max_epsilon - self.spent(tenant_id)
 
     def spent(self, tenant_id: str = "") -> float:
-        """Privacy budget already consumed by a tenant."""
+        """Privacy budget already consumed by a tenant, ledgered charges included."""
         tid = _validate_tenant_id(tenant_id)
-        return (
-            self._accountants[tid].cumulative_epsilon()
-            if tid in self._accountants
-            else 0.0
-        )
+        return self._accountant(tid).cumulative_epsilon()
 
     def rank(
         self,
@@ -141,12 +189,14 @@ class DifferentiallyPrivateRetrieval:
         """Return a DP-ranked copy of ``items`` and charge ``epsilon``.
 
         Raises :class:`DPBudgetExceededError` (before spending any noise) when the
-        charge would push the tenant past ``max_epsilon``.
+        charge would push the tenant past ``max_epsilon``. With a ledger, the
+        charge is admitted under the ledger's lock before the ranking is
+        returned; when another process spent the budget first, the ranking is
+        discarded and the same error is raised.
         """
         if not items:
             raise ValueError("items must be non-empty")
-        if epsilon <= 0:
-            raise ValueError("epsilon must be positive")
+        _validate_epsilon(epsilon)
         tid = _validate_tenant_id(tenant_id)
         accountant = self._accountant(tid)
         if accountant.cumulative_epsilon() + epsilon > self._max_epsilon:
@@ -167,7 +217,10 @@ class DifferentiallyPrivateRetrieval:
             for it in items
         ]
         noised.sort(key=lambda it: it.score, reverse=True)
-        accountant.charge(AccountantEntry(label=label, epsilon=epsilon, delta=0.0))
+        try:
+            accountant.charge(AccountantEntry(label=label, epsilon=epsilon, delta=0.0))
+        except ValueError as exc:
+            raise DPBudgetExceededError(str(exc)) from exc
         return PrivateRanking(
             items=tuple(noised),
             epsilon_spent=epsilon,
