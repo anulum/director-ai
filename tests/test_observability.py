@@ -6,15 +6,18 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — per-token observability tests
 
-"""Multi-angle coverage of the observability package: emitter
-fan-out, callback failure isolation, Langfuse-shaped adapter,
-StreamingKernel integration with trace_callbacks, and the OTEL
-no-op path when the tracer is absent."""
+"""Tests of the observability package.
+
+Covers the emitter's fan-out, callback failure isolation, the Langfuse-shaped
+adapter, ``StreamingKernel`` integration through ``trace_callbacks``, and the
+OpenTelemetry path, including its no-op span when no tracer is present.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal, Protocol, runtime_checkable
 
 import pytest
 
@@ -32,13 +35,17 @@ from director_ai.core.runtime.streaming import StreamingKernel
 
 
 class TestTokenTraceEvent:
-    def test_token_hash_stable_and_short(self):
+    """The token hash of a trace event."""
+
+    def test_token_hash_stable_and_short(self) -> None:
+        """The token hash is 16 characters and deterministic."""
         e = TokenTraceEvent(index=0, token="hello", coherence=0.9, timestamp=0.0)
         h = e.token_hash()
         assert len(h) == 16
         assert e.token_hash() == h  # deterministic
 
-    def test_different_tokens_different_hashes(self):
+    def test_different_tokens_different_hashes(self) -> None:
+        """Different tokens hash differently."""
         a = TokenTraceEvent(index=0, token="a", coherence=0.9, timestamp=0.0)
         b = TokenTraceEvent(index=0, token="b", coherence=0.9, timestamp=0.0)
         assert a.token_hash() != b.token_hash()
@@ -78,7 +85,8 @@ class _TokenOnlyCallback(TokenTraceCallback):
         return None
 
 
-def test_base_on_stream_end_default_is_a_harmless_debug_log():
+def test_base_on_stream_end_default_is_a_harmless_debug_log() -> None:
+    """The inherited ``on_stream_end`` only logs, and never raises."""
     # A callback that only implements on_token inherits the base on_stream_end,
     # whose default body is a debug log and must not raise.
     _TokenOnlyCallback().on_stream_end(
@@ -87,12 +95,16 @@ def test_base_on_stream_end_default_is_a_harmless_debug_log():
 
 
 class TestEmitter:
-    def test_empty_emitter_reports_disabled(self):
+    """Fan-out and failure isolation in ``TokenTraceEmitter``."""
+
+    def test_empty_emitter_reports_disabled(self) -> None:
+        """An emitter without callbacks is disabled."""
         e = TokenTraceEmitter()
         assert not e.enabled
         assert len(e) == 0
 
-    def test_fanout_to_every_callback(self):
+    def test_fanout_to_every_callback(self) -> None:
+        """Every callback receives every event."""
         a, b = _Recorder(), _Recorder()
         e = TokenTraceEmitter([a, b])
         assert e.enabled
@@ -101,7 +113,8 @@ class TestEmitter:
         e.emit(ev)
         assert a.tokens == [ev] == b.tokens
 
-    def test_register_and_unregister(self):
+    def test_register_and_unregister(self) -> None:
+        """Callbacks can be added and removed; removing twice is harmless."""
         a = _Recorder()
         e = TokenTraceEmitter()
         e.register(a)
@@ -111,19 +124,23 @@ class TestEmitter:
         # unregistering twice is a no-op
         e.unregister(a)
 
-    def test_register_rejects_non_callback(self):
+    def test_register_rejects_non_callback(self) -> None:
+        """Only ``TokenTraceCallback`` subclasses can register."""
         e = TokenTraceEmitter()
         with pytest.raises(TypeError, match="must subclass"):
-            e.register(object())  # type: ignore[arg-type]
+            register: Callable[..., None] = e.register
+            register(object())
 
-    def test_broken_callback_does_not_break_others(self):
+    def test_broken_callback_does_not_break_others(self) -> None:
+        """A failing callback does not stop the others."""
         a = _Recorder()
         e = TokenTraceEmitter([_Explosive(), a])
         ev = TokenTraceEvent(index=0, token="t", coherence=0.5, timestamp=0.0)
         e.emit(ev)  # must not raise
         assert a.tokens == [ev]
 
-    def test_end_swallows_exceptions(self):
+    def test_end_swallows_exceptions(self) -> None:
+        """A failing ``on_stream_end`` does not stop the others."""
         a = _Recorder()
         e = TokenTraceEmitter([_Explosive(), a])
         e.end(tenant_id="t", request_id="r", summary={"halted": False})
@@ -137,6 +154,9 @@ class TestEmitter:
 
 class _FakeLangfuseTrace:
     def __init__(self) -> None:
+        self.name = ""
+        self.user_id = ""
+        self.metadata: dict[str, object] = {}
         self.spans: list[dict[str, Any]] = []
         self.scores: list[dict[str, Any]] = []
         self.updates: list[dict[str, Any]] = []
@@ -161,15 +181,18 @@ class _FakeLangfuse:
         self, name: str, user_id: str, metadata: dict[str, Any]
     ) -> _FakeLangfuseTrace:
         t = _FakeLangfuseTrace()
-        t.name = name  # type: ignore[attr-defined]
-        t.user_id = user_id  # type: ignore[attr-defined]
-        t.metadata = metadata  # type: ignore[attr-defined]
+        t.name = name
+        t.user_id = user_id
+        t.metadata = metadata
         self.created_traces.append(t)
         return t
 
 
 class TestLangfuseAdapter:
-    def test_records_span_and_score_per_token(self):
+    """The Langfuse-shaped callback against a fake client."""
+
+    def test_records_span_and_score_per_token(self) -> None:
+        """Each token is one span and one coherence score in one trace."""
         lf = _FakeLangfuse()
         cb = LangfuseTokenCallback(lf)
         cb.on_token(
@@ -202,7 +225,8 @@ class TestLangfuseAdapter:
         assert "token" not in trace.spans[0]["metadata"]
         assert [s["name"] for s in trace.scores] == ["coherence", "coherence"]
 
-    def test_on_stream_end_for_unknown_request_is_a_noop(self):
+    def test_on_stream_end_for_unknown_request_is_a_noop(self) -> None:
+        """Ending a stream that never started touches nothing."""
         # A completion event for a stream that never emitted a token has no
         # trace to release, so it returns without touching Langfuse.
         lf = _FakeLangfuse()
@@ -212,7 +236,8 @@ class TestLangfuseAdapter:
         )
         assert lf.created_traces == []
 
-    def test_token_extra_metadata_is_attached_to_span(self):
+    def test_token_extra_metadata_is_attached_to_span(self) -> None:
+        """An event's extra metadata reaches its span."""
         lf = _FakeLangfuse()
         cb = LangfuseTokenCallback(lf)
         cb.on_token(
@@ -227,7 +252,8 @@ class TestLangfuseAdapter:
         )
         assert lf.created_traces[0].spans[0]["metadata"]["extra"] == {"layer": "nli"}
 
-    def test_record_token_text_is_opt_in(self):
+    def test_record_token_text_is_opt_in(self) -> None:
+        """The token text is recorded only on request."""
         lf = _FakeLangfuse()
         cb = LangfuseTokenCallback(lf, record_token_text=True)
         cb.on_token(
@@ -235,7 +261,8 @@ class TestLangfuseAdapter:
         )
         assert lf.created_traces[0].spans[0]["metadata"]["token"] == "secret"
 
-    def test_parallel_streams_get_separate_traces(self):
+    def test_parallel_streams_get_separate_traces(self) -> None:
+        """Two requests get two traces."""
         lf = _FakeLangfuse()
         cb = LangfuseTokenCallback(lf)
         cb.on_token(
@@ -250,7 +277,8 @@ class TestLangfuseAdapter:
         )
         assert len(lf.created_traces) == 2
 
-    def test_on_stream_end_updates_trace_and_frees_handle(self):
+    def test_on_stream_end_updates_trace_and_frees_handle(self) -> None:
+        """Ending a stream updates its trace, and the next token starts a new one."""
         lf = _FakeLangfuse()
         cb = LangfuseTokenCallback(lf)
         cb.on_token(
@@ -273,34 +301,60 @@ class TestLangfuseAdapter:
         )
         assert len(lf.created_traces) == 2
 
-    def test_rejects_none_client(self):
+    def test_rejects_none_client(self) -> None:
+        """A missing client is refused."""
         with pytest.raises(ValueError, match="client is required"):
-            LangfuseTokenCallback(None)  # type: ignore[arg-type]
+            LangfuseTokenCallback(None)
 
 
 # --- trace_token no-op path ------------------------------------------
 
 
+@runtime_checkable
+class _AttributeSpan(Protocol):
+    """What callers may do with the span ``trace_token`` yields."""
+
+    def set_attribute(self, key: str, value: object) -> object:
+        """Set one span attribute."""
+        ...
+
+
 class TestTraceToken:
-    def test_context_manager_yields_span_object(self):
+    """The OpenTelemetry token span and its availability probe."""
+
+    def test_context_manager_yields_span_object(self) -> None:
+        """The span supports ``set_attribute``, real or no-op."""
         with trace_token(0, token="t") as span:
             # either a real span or _NoopSpan — both support set_attribute
+            assert isinstance(span, _AttributeSpan)
             span.set_attribute("x.y", 1)
 
-    def test_context_manager_yields_noop_without_tracer(self, monkeypatch):
+    def test_context_manager_yields_noop_without_tracer(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Without a tracer the span is the no-op span."""
         monkeypatch.setattr(tracing, "_get_tracer", lambda: None)
 
         with tracing.trace_token(0, token="t") as span:
             assert span.__class__.__name__ == "_NoopSpan"
+            assert isinstance(span, _AttributeSpan)
             span.set_attribute("x.y", 1)
 
-    def test_probe_handles_missing_parent_package(self, monkeypatch):
+    def test_probe_handles_missing_parent_package(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A missing opentelemetry package reads as unavailable."""
         monkeypatch.setattr(tracing, "find_spec", lambda name: None)
 
         assert tracing._probe_otel_available() is False
 
-    def test_probe_handles_missing_trace_child(self, monkeypatch):
-        def fake_find_spec(name: str):
+    def test_probe_handles_missing_trace_child(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A missing ``opentelemetry.trace`` reads as unavailable."""
+
+        def fake_find_spec(name: str) -> object:
+            """Find the parent package but fail on its trace child."""
             if name == "opentelemetry":
                 return object()
             raise ModuleNotFoundError(name)
@@ -309,10 +363,14 @@ class TestTraceToken:
 
         assert tracing._probe_otel_available() is False
 
-    def test_trace_token_sets_safe_span_attributes(self, monkeypatch):
+    def test_trace_token_sets_safe_span_attributes(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The span gets the index, tenant, request and token length, never the token."""
+
         class _Span:
             def __init__(self) -> None:
-                self.attributes = {}
+                self.attributes: dict[str, object] = {}
 
             def set_attribute(self, key: str, value: object) -> None:
                 self.attributes[key] = value
@@ -321,17 +379,17 @@ class TestTraceToken:
             def __init__(self) -> None:
                 self.span = _Span()
 
-            def __enter__(self):
+            def __enter__(self) -> _Span:
                 return self.span
 
-            def __exit__(self, exc_type, exc, tb):
+            def __exit__(self, *_exc: object) -> Literal[False]:
                 return False
 
         class _Tracer:
             def __init__(self) -> None:
                 self.context = _SpanContext()
 
-            def start_as_current_span(self, name: str):
+            def start_as_current_span(self, name: str) -> _SpanContext:
                 assert name == "director_ai.stream.token"
                 return self.context
 
@@ -353,10 +411,14 @@ class TestTraceToken:
             "token.length": 8,
         }
 
-    def test_trace_token_with_minimal_metadata_sets_only_index(self, monkeypatch):
+    def test_trace_token_with_minimal_metadata_sets_only_index(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Without metadata only the index is set."""
+
         class _Span:
             def __init__(self) -> None:
-                self.attributes = {}
+                self.attributes: dict[str, object] = {}
 
             def set_attribute(self, key: str, value: object) -> None:
                 self.attributes[key] = value
@@ -365,15 +427,15 @@ class TestTraceToken:
             def __init__(self) -> None:
                 self.span = _Span()
 
-            def __enter__(self):
+            def __enter__(self) -> _Span:
                 return self.span
 
-            def __exit__(self, exc_type, exc, tb):
+            def __exit__(self, *_exc: object) -> Literal[False]:
                 return False
 
+        context = _SpanContext()
         tracer = SimpleNamespace(
-            context=_SpanContext(),
-            start_as_current_span=lambda name: tracer.context,
+            context=context, start_as_current_span=lambda name: context
         )
         monkeypatch.setattr(tracing, "_get_tracer", lambda: tracer)
 
@@ -383,8 +445,10 @@ class TestTraceToken:
         assert tracer.context.span.attributes == {"token.index": 3}
 
     def test_trace_token_reports_degraded_span_without_leaking_token(
-        self, monkeypatch, caplog
-    ):
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A span that rejects attributes is logged, and the token never is."""
+
         class _Span:
             def set_attribute(self, key: str, value: object) -> None:
                 raise AttributeError("span rejected attributes")
@@ -393,15 +457,15 @@ class TestTraceToken:
             def __init__(self) -> None:
                 self.span = _Span()
 
-            def __enter__(self):
+            def __enter__(self) -> _Span:
                 return self.span
 
-            def __exit__(self, exc_type, exc, tb):
+            def __exit__(self, *_exc: object) -> Literal[False]:
                 return False
 
+        context = _SpanContext()
         tracer = SimpleNamespace(
-            context=_SpanContext(),
-            start_as_current_span=lambda name: tracer.context,
+            context=context, start_as_current_span=lambda name: context
         )
         monkeypatch.setattr(tracing, "_get_tracer", lambda: tracer)
 
@@ -419,7 +483,10 @@ class TestTraceToken:
         )
         assert "sensitive-token-value" not in caplog.text
 
-    def test_is_otel_available_returns_cached_probe_flag(self, monkeypatch):
+    def test_is_otel_available_returns_cached_probe_flag(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``is_otel_available`` reports the cached probe."""
         monkeypatch.setattr(tracing, "_OTEL_AVAILABLE", True)
 
         assert tracing.is_otel_available() is True
@@ -429,7 +496,10 @@ class TestTraceToken:
 
 
 class TestStreamingIntegration:
-    def test_callback_fires_for_every_token(self):
+    """Trace callbacks driven by ``StreamingKernel``."""
+
+    def test_callback_fires_for_every_token(self) -> None:
+        """The callback sees every token and one end summary."""
         rec = _Recorder()
         kernel = StreamingKernel(hard_limit=0.3)
         tokens = ["a ", "b ", "c"]
@@ -451,7 +521,8 @@ class TestStreamingIntegration:
         assert rec.ends[0]["summary"]["token_count"] == len(tokens)
         assert rec.ends[0]["summary"]["halted"] is False
 
-    def test_callback_receives_halt_event(self):
+    def test_callback_receives_halt_event(self) -> None:
+        """The halting token and the summary carry the halt reason."""
         rec = _Recorder()
         kernel = StreamingKernel(hard_limit=0.7)
         # First token scores high, second fails.
@@ -467,7 +538,8 @@ class TestStreamingIntegration:
         assert "hard_limit" in rec.tokens[-1].halt_reason
         assert rec.ends[0]["summary"]["halt_reason"].startswith("hard_limit")
 
-    def test_callback_exception_does_not_break_stream(self):
+    def test_callback_exception_does_not_break_stream(self) -> None:
+        """A failing callback does not halt the stream."""
         kernel = StreamingKernel(hard_limit=0.3)
         session = kernel.stream_tokens(
             iter(["a", "b"]),
@@ -477,7 +549,7 @@ class TestStreamingIntegration:
         assert not session.halted
         assert session.token_count == 2
 
-    def test_no_callbacks_still_runs(self):
+    def test_no_callbacks_still_runs(self) -> None:
         """No-callback path is the zero-overhead default."""
         kernel = StreamingKernel(hard_limit=0.3)
         session = kernel.stream_tokens(

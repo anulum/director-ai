@@ -6,9 +6,17 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — contradiction scorer tests (model-mocked, offline)
 
+"""Tests of the NLI contradiction scorer, offline, over a numpy-backed fake torch.
+
+The scorer is model-backed. Faking torch with numpy, whose softmax is exact,
+lets the real inference and loading code run in lean CI, with the production
+maths and the assertions unchanged.
+"""
+
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable, Mapping, Sequence
 from types import ModuleType, SimpleNamespace
 from typing import Any, Literal
 
@@ -69,11 +77,13 @@ class _FakeNoGrad:
 
 def _build_fake_torch() -> ModuleType:
     module = ModuleType("torch")
-    module.tensor = _fake_tensor  # type: ignore[attr-defined]
-    module.softmax = _fake_softmax  # type: ignore[attr-defined]
-    module.no_grad = _FakeNoGrad  # type: ignore[attr-defined]
-    module.float32 = "float32"  # type: ignore[attr-defined]
-    module.cuda = SimpleNamespace(is_available=lambda: False)  # type: ignore[attr-defined]
+    module.__dict__.update(
+        tensor=_fake_tensor,
+        softmax=_fake_softmax,
+        no_grad=_FakeNoGrad,
+        float32="float32",
+        cuda=SimpleNamespace(is_available=lambda: False),
+    )
     return module
 
 
@@ -89,74 +99,91 @@ def _fake_ml_stack(monkeypatch: pytest.MonkeyPatch) -> None:
     dependencies. The same fake ``torch`` object backs the test's own assertions.
     """
     fake_transformers = ModuleType("transformers")
-    fake_transformers.AutoTokenizer = SimpleNamespace(from_pretrained=None)  # type: ignore[attr-defined]
-    fake_transformers.AutoModelForSequenceClassification = SimpleNamespace(  # type: ignore[attr-defined]
-        from_pretrained=None
+    fake_transformers.__dict__.update(
+        AutoTokenizer=SimpleNamespace(from_pretrained=None),
+        AutoModelForSequenceClassification=SimpleNamespace(from_pretrained=None),
     )
     monkeypatch.setitem(sys.modules, "torch", torch)
     monkeypatch.setitem(sys.modules, "transformers", fake_transformers)
 
 
 class _StubConfig:
-    def __init__(self, id2label):
+    """The ``config`` of a model: only its label map."""
+
+    def __init__(self, id2label: Mapping[int, str] | None) -> None:
+        """Hold the label map."""
         self.id2label = id2label
 
 
 class _PassThrough:
     """Carries the hypotheses through the ``.to(device)`` call the scorer makes."""
 
-    def __init__(self, hyps):
+    def __init__(self, hyps: Sequence[str]) -> None:
+        """Hold the hypotheses of one batch."""
         self.hyps = list(hyps)
 
-    def to(self, _device):
+    def to(self, _device: object) -> _PassThrough:
+        """Stay where it is, as a tensor already on the device does."""
         return self
 
 
 class _StubModel:
     """Returns fixed per-pair logits; contradiction is index 2."""
 
-    def __init__(self, logits_by_hyp, id2label=None):
+    def __init__(
+        self,
+        logits_by_hyp: Mapping[str, list[float]],
+        id2label: Mapping[int, str] | None = None,
+    ) -> None:
+        """Hold the logits per hypothesis and the label map."""
         self._logits_by_hyp = logits_by_hyp
         self.config = _StubConfig(
             id2label or {0: "entailment", 1: "neutral", 2: "contradiction"}
         )
         self.device = "cpu"
 
-    def eval(self):
+    def eval(self) -> _StubModel:
+        """Return the model, as ``torch.nn.Module.eval`` does."""
         return self
 
-    def to(self, _device):
+    def to(self, _device: object) -> _StubModel:
+        """Return the model, as ``torch.nn.Module.to`` does."""
         return self
 
-    def __call__(self, **enc):
-        rows = [self._logits_by_hyp[h] for h in enc["_hyps"].hyps]
-
-        class _Out:
-            logits = torch.tensor(rows, dtype=torch.float32)
-
-        return _Out()
+    def __call__(self, *, _hyps: _PassThrough, **_enc: object) -> SimpleNamespace:
+        """Return the fixed logits of each hypothesis in the batch."""
+        rows = [self._logits_by_hyp[h] for h in _hyps.hyps]
+        return SimpleNamespace(logits=torch.tensor(rows, dtype=torch.float32))
 
 
 class _StubTokenizer:
     """Passes the raw hypotheses through so the stub model can look them up."""
 
-    def __call__(self, premises, hypotheses, **kw):
+    def __call__(
+        self, premises: Sequence[str], hypotheses: Sequence[str], **kw: object
+    ) -> dict[str, _PassThrough]:
+        """Encode the batch as its hypotheses."""
         return {"_hyps": _PassThrough(hypotheses)}
 
 
-def _scorer(logits_by_hyp, *, threshold=0.2, id2label=None):
-    model = _StubModel(logits_by_hyp, id2label=id2label)
+def _scorer(
+    logits_by_hyp: Mapping[str, list[float]], *, threshold: float = 0.2
+) -> ContradictionScorer:
+    """Return a scorer over the stub model, contradiction at index 2."""
+    model = _StubModel(logits_by_hyp)
     return ContradictionScorer(
         model, _StubTokenizer(), contradiction_idx=2, threshold=threshold
     )
 
 
-def test_requires_model_and_tokenizer():
+def test_requires_model_and_tokenizer() -> None:
+    """A missing model is refused."""
     with pytest.raises(ValueError, match="required"):
         ContradictionScorer(None, object(), contradiction_idx=2)
 
 
-def test_contradiction_probability_is_softmax_of_class():
+def test_contradiction_probability_is_softmax_of_class() -> None:
+    """The score is the softmax probability of the contradiction class."""
     # logits favouring contradiction (index 2)
     sc = _scorer({"bad claim": [0.0, 0.0, 5.0]})
     p = sc.contradiction("the fact", "bad claim")
@@ -164,25 +191,29 @@ def test_contradiction_probability_is_softmax_of_class():
     assert p > 0.9
 
 
-def test_entailed_claim_low_contradiction():
+def test_entailed_claim_low_contradiction() -> None:
+    """An entailed claim scores low."""
     sc = _scorer({"good claim": [5.0, 0.0, 0.0]})  # entailment dominates
     assert sc.contradiction("the fact", "good claim") < 0.05
 
 
-def test_neutral_claim_low_contradiction():
+def test_neutral_claim_low_contradiction() -> None:
+    """A neutral, unsupported claim scores low and does not contradict."""
     # A correct-but-unsupported claim is NEUTRAL, not contradiction -> must NOT halt.
     sc = _scorer({"unsupported": [0.0, 5.0, 0.0]})
     assert sc.contradiction("the fact", "unsupported") < 0.05
     assert sc.contradicts("the fact", "unsupported") is False
 
 
-def test_contradicts_threshold():
+def test_contradicts_threshold() -> None:
+    """``contradicts`` compares the score with the threshold."""
     sc = _scorer({"x": [0.0, 0.0, 1.0]}, threshold=0.5)
     p = sc.contradiction("f", "x")
     assert sc.contradicts("f", "x") is (p >= 0.5)
 
 
-def test_judge_returns_result():
+def test_judge_returns_result() -> None:
+    """``judge`` returns the score and the verdict together."""
     sc = _scorer({"x": [0.0, 0.0, 5.0]}, threshold=0.2)
     r = sc.judge("f", "x")
     assert isinstance(r, ContradictionResult)
@@ -190,14 +221,16 @@ def test_judge_returns_result():
     assert r.contradiction > 0.9
 
 
-def test_empty_text_is_zero_without_inference():
+def test_empty_text_is_zero_without_inference() -> None:
+    """A missing or blank side scores 0.0 without inference."""
     sc = _scorer({})
     assert sc.contradiction("", "x") == 0.0
     assert sc.contradiction("f", "   ") == 0.0
-    assert sc.contradiction("f", None) == 0.0  # type: ignore[arg-type]
+    assert sc.contradiction("f", None) == 0.0
 
 
-def test_batch_matches_single():
+def test_batch_matches_single() -> None:
+    """The batch scores match the single-pair scores."""
     sc = _scorer({"a": [0.0, 0.0, 5.0], "b": [5.0, 0.0, 0.0]})
     batch = sc.contradiction_batch([("f", "a"), ("f", "b")])
     assert batch[0] > 0.9
@@ -205,7 +238,8 @@ def test_batch_matches_single():
     assert sc.contradiction_batch([]) == []
 
 
-def test_resolve_contradiction_idx_variants():
+def test_resolve_contradiction_idx_variants() -> None:
+    """The contradiction index is found from the label map, or not at all."""
     assert (
         ContradictionScorer._resolve_contradiction_idx(
             _StubModel({}, id2label={0: "entail", 1: "neutral", 2: "CONTRADICTION"})
@@ -231,12 +265,14 @@ def test_resolve_contradiction_idx_variants():
     assert ContradictionScorer._resolve_contradiction_idx(no_labels) is None
 
 
-def test_from_pretrained_without_transformers(monkeypatch):
+def test_from_pretrained_without_transformers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without transformers the error says it is required."""
     import builtins
 
-    real = builtins.__import__
+    real: Callable[..., ModuleType] = builtins.__import__
 
-    def _no_tf(name, *a, **k):
+    def _no_tf(name: str, *a: object, **k: object) -> ModuleType:
+        """Refuse transformers and import everything else."""
         if name == "transformers":
             raise ImportError("no transformers")
         return real(name, *a, **k)
@@ -246,12 +282,16 @@ def test_from_pretrained_without_transformers(monkeypatch):
         ContradictionScorer.from_pretrained()
 
 
-def test_threshold_property():
+def test_threshold_property() -> None:
+    """``threshold`` reports the configured value."""
     sc = _scorer({}, threshold=0.37)
     assert sc.threshold == pytest.approx(0.37)
 
 
-def test_from_pretrained_loads_and_resolves_contradiction_index(monkeypatch):
+def test_from_pretrained_loads_and_resolves_contradiction_index(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Loading resolves the contradiction index from the model."""
     import transformers
 
     model = _StubModel({}, id2label={0: "entailment", 1: "neutral", 2: "contradiction"})
@@ -272,7 +312,10 @@ def test_from_pretrained_loads_and_resolves_contradiction_index(monkeypatch):
     assert sc._ci == 2
 
 
-def test_from_pretrained_rejects_model_without_contradiction_class(monkeypatch):
+def test_from_pretrained_rejects_model_without_contradiction_class(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A model without a contradiction class is refused."""
     import transformers
 
     two_class = _StubModel({}, id2label={0: "supported", 1: "not_supported"})
@@ -290,13 +333,18 @@ def test_from_pretrained_rejects_model_without_contradiction_class(monkeypatch):
         ContradictionScorer.from_pretrained("two/class", revision="0" * 40)
 
 
-def test_from_pretrained_moves_model_to_requested_cuda_device(monkeypatch):
+def test_from_pretrained_moves_model_to_requested_cuda_device(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A requested CUDA device moves the model there."""
     import torch
     import transformers
 
     model = _StubModel({}, id2label={0: "entailment", 1: "neutral", 2: "contradiction"})
     moved: dict[str, str] = {}
-    model.to = lambda device: moved.setdefault("device", device) or model
+    monkeypatch.setattr(
+        model, "to", lambda device: moved.setdefault("device", device) or model
+    )
     monkeypatch.setattr(
         transformers.AutoTokenizer, "from_pretrained", lambda *a, **k: _StubTokenizer()
     )
