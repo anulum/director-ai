@@ -13,13 +13,15 @@ with CoherenceScorer, and performance documentation.
 """
 
 import importlib
+import importlib.machinery
 import sys
 import types
+from collections.abc import Callable
 from types import SimpleNamespace
 
 import pytest
 
-from director_ai.core.backends import (
+from director_ai.core.scoring.backends import (
     LiteBackend,
     ScorerBackend,
     get_backend,
@@ -29,89 +31,114 @@ from director_ai.core.backends import (
 
 
 class TestScorerBackendABC:
-    def test_cannot_instantiate_abc(self):
-        with pytest.raises(TypeError):
-            ScorerBackend()
+    """The abstract scorer backend contract."""
 
-    def test_subclass_must_implement_methods(self):
+    def test_cannot_instantiate_abc(self) -> None:
+        """The abstract base cannot be built."""
+        with pytest.raises(TypeError):
+            make_backend: Callable[..., object] = ScorerBackend
+            make_backend()
+
+    def test_subclass_must_implement_methods(self) -> None:
+        """A subclass missing a method cannot be built."""
+
         class Incomplete(ScorerBackend):
-            def score(self, premise, hypothesis):
+            def score(self, premise: str, hypothesis: str) -> float:
                 return 0.5
 
         with pytest.raises(TypeError):
-            Incomplete()
+            make_incomplete: Callable[..., object] = Incomplete
+            make_incomplete()
 
 
 class TestRegistry:
-    def test_register_and_get(self):
+    """Registering and looking up scorer backends."""
+
+    def test_register_and_get(self) -> None:
+        """A registered backend can be looked up."""
+
         class Custom(ScorerBackend):
-            def score(self, premise, hypothesis):
+            def score(self, premise: str, hypothesis: str) -> float:
                 return 0.42
 
-            def score_batch(self, pairs):
+            def score_batch(self, pairs: list[tuple[str, str]]) -> list[float]:
                 return [0.42] * len(pairs)
 
         register_backend("test_custom", Custom)
         assert get_backend("test_custom") is Custom
 
-    def test_list_includes_builtins(self):
+    def test_list_includes_builtins(self) -> None:
+        """The registry lists the built-in backends."""
         backends = list_backends()
         assert "deberta" in backends
         assert "onnx" in backends
         assert "minicheck" in backends
         assert "lite" in backends
 
-    def test_unknown_backend_raises(self):
+    def test_unknown_backend_raises(self) -> None:
+        """An unknown backend name raises ``KeyError``."""
         with pytest.raises(KeyError, match="nonexistent"):
             get_backend("nonexistent")
 
-    def test_register_non_subclass_raises(self):
+    def test_register_non_subclass_raises(self) -> None:
+        """Registering a non-backend raises ``TypeError``."""
         with pytest.raises(TypeError):
-            register_backend("bad", str)
+            register: Callable[..., object] = register_backend
+            register("bad", str)
 
 
 class TestLiteBackend:
-    def test_score_returns_float(self):
+    """The lightweight heuristic backend."""
+
+    def test_score_returns_float(self) -> None:
+        """A score is a float in [0, 1]."""
         b = LiteBackend()
         s = b.score("The sky is blue.", "The sky is blue.")
         assert isinstance(s, float)
         assert 0.0 <= s <= 1.0
 
-    def test_score_batch(self):
+    def test_score_batch(self) -> None:
+        """A batch gives one score per pair."""
         b = LiteBackend()
         results = b.score_batch([("a", "b"), ("c", "d")])
         assert len(results) == 2
 
 
 class TestNLIScorerCustomBackend:
-    def test_accepts_backend_instance(self):
-        from director_ai.core.nli import NLIScorer
+    """``NLIScorer`` with a custom backend."""
+
+    def test_accepts_backend_instance(self) -> None:
+        """A backend instance is accepted."""
+        from director_ai.core.scoring.nli import NLIScorer
 
         class ConstBackend(ScorerBackend):
-            def score(self, premise, hypothesis):
+            def score(self, premise: str, hypothesis: str) -> float:
                 return 0.33
 
-            def score_batch(self, pairs):
+            def score_batch(self, pairs: list[tuple[str, str]]) -> list[float]:
                 return [0.33] * len(pairs)
 
         scorer = NLIScorer(backend=ConstBackend())
         assert scorer.score("a", "b") == 0.33
         assert scorer.score_batch([("a", "b")]) == [0.33]
 
-    def test_rejects_invalid_backend_type(self):
-        from director_ai.core.nli import NLIScorer
+    def test_rejects_invalid_backend_type(self) -> None:
+        """A backend of the wrong type is refused."""
+        from director_ai.core.scoring.nli import NLIScorer
 
         with pytest.raises(TypeError):
-            NLIScorer(backend=42)
+            make_scorer: Callable[..., object] = NLIScorer
+            make_scorer(backend=42)
 
-    def test_custom_backend_model_available(self):
-        from director_ai.core.nli import NLIScorer
+    def test_custom_backend_model_available(self) -> None:
+        """A custom backend counts as an available model."""
+        from director_ai.core.scoring.nli import NLIScorer
 
         class Dummy(ScorerBackend):
-            def score(self, premise, hypothesis):
+            def score(self, premise: str, hypothesis: str) -> float:
                 return 0.5
 
-            def score_batch(self, pairs):
+            def score_batch(self, pairs: list[tuple[str, str]]) -> list[float]:
                 return [0.5] * len(pairs)
 
         scorer = NLIScorer(backend=Dummy())
@@ -119,22 +146,27 @@ class TestNLIScorerCustomBackend:
 
 
 class TestRustBackend:
-    def test_rust_registration_conditional(self):
+    """The optional Rust backend."""
+
+    def test_rust_registration_conditional(self) -> None:
+        """The Rust backend is registered only when it imports."""
         backends = list_backends()
         # Entry-point always registers RustBackend; actual FFI availability
         # is checked at instantiation time, not registration.
         assert "rust" in backends
         assert "backfire" in backends
 
-    def test_rust_backend_class_exists(self):
-        from director_ai.core.backends import RustBackend
+    def test_rust_backend_class_exists(self) -> None:
+        """The Rust backend class is defined."""
+        from director_ai.core.scoring.backends import RustBackend
 
         assert issubclass(RustBackend, ScorerBackend)
 
-    def test_rust_instantiation_without_backfire_raises(self):
+    def test_rust_instantiation_without_backfire_raises(self) -> None:
+        """Without the kernel the Rust backend cannot be built."""
         from unittest.mock import patch
 
-        from director_ai.core.backends import RustBackend
+        from director_ai.core.scoring.backends import RustBackend
 
         with (
             patch.dict("sys.modules", {"backfire_kernel": None}),
@@ -142,34 +174,40 @@ class TestRustBackend:
         ):
             RustBackend()
 
-    def test_agent_falls_back_without_rust(self):
+    def test_agent_falls_back_without_rust(self) -> None:
+        """The agent falls back to the Python scorer without Rust."""
         from director_ai.core.agent import CoherenceAgent
 
         agent = CoherenceAgent()
         # Should not raise — falls back to Python scorer
         assert agent.scorer is not None
 
-    def test_rust_backend_forwards_config_and_score_object(self, monkeypatch):
-        from director_ai.core.backends import RustBackend
+    def test_rust_backend_forwards_config_and_score_object(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The threshold and the callback reach the Rust scorer, and a score object is read."""
+        from director_ai.core.scoring.backends import RustBackend
 
-        created = {}
+        created: dict[str, object] = {}
 
         class FakeBackfireConfig:
-            def __init__(self, coherence_threshold):
+            def __init__(self, coherence_threshold: float) -> None:
                 self.coherence_threshold = coherence_threshold
 
         class FakeRustCoherenceScorer:
-            def __init__(self, config, knowledge_callback):
+            def __init__(
+                self, config: FakeBackfireConfig, knowledge_callback: object
+            ) -> None:
                 created["threshold"] = config.coherence_threshold
                 created["knowledge_callback"] = knowledge_callback
 
-            def review(self, premise, hypothesis):
+            def review(self, premise: str, hypothesis: str) -> tuple[bool, object]:
                 created["review"] = (premise, hypothesis)
                 return True, SimpleNamespace(score=0.73)
 
         fake_backfire = types.ModuleType("backfire_kernel")
-        fake_backfire.BackfireConfig = FakeBackfireConfig
-        fake_backfire.RustCoherenceScorer = FakeRustCoherenceScorer
+        fake_backfire.__dict__["BackfireConfig"] = FakeBackfireConfig
+        fake_backfire.__dict__["RustCoherenceScorer"] = FakeRustCoherenceScorer
         monkeypatch.setitem(sys.modules, "backfire_kernel", fake_backfire)
 
         callback = object()
@@ -182,24 +220,27 @@ class TestRustBackend:
             "review": ("claim", "evidence"),
         }
 
-    def test_rust_backend_batch_accepts_numeric_review_result(self, monkeypatch):
-        from director_ai.core.backends import RustBackend
+    def test_rust_backend_batch_accepts_numeric_review_result(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A batch accepts numeric review results."""
+        from director_ai.core.scoring.backends import RustBackend
 
         class FakeBackfireConfig:
-            def __init__(self, coherence_threshold):
+            def __init__(self, coherence_threshold: float) -> None:
                 self.coherence_threshold = coherence_threshold
 
         class FakeRustCoherenceScorer:
-            def __init__(self, config, knowledge_callback):
-                self.calls = []
+            def __init__(self, config: object, knowledge_callback: object) -> None:
+                self.calls: list[tuple[str, str]] = []
 
-            def review(self, premise, hypothesis):
+            def review(self, premise: str, hypothesis: str) -> tuple[bool, object]:
                 self.calls.append((premise, hypothesis))
                 return True, 0.61 + (0.1 * len(self.calls))
 
         fake_backfire = types.ModuleType("backfire_kernel")
-        fake_backfire.BackfireConfig = FakeBackfireConfig
-        fake_backfire.RustCoherenceScorer = FakeRustCoherenceScorer
+        fake_backfire.__dict__["BackfireConfig"] = FakeBackfireConfig
+        fake_backfire.__dict__["RustCoherenceScorer"] = FakeRustCoherenceScorer
         monkeypatch.setitem(sys.modules, "backfire_kernel", fake_backfire)
 
         backend = RustBackend()
@@ -211,6 +252,8 @@ class TestRustBackend:
 
 
 class TestBackendWrappers:
+    """The wrappers that select an optional backend."""
+
     @pytest.mark.parametrize(
         ("wrapper_name", "expected_backend"),
         [
@@ -220,27 +263,28 @@ class TestBackendWrappers:
         ],
     )
     def test_nli_wrappers_select_backend_and_forward_scores(
-        self, monkeypatch, wrapper_name, expected_backend
-    ):
+        self, monkeypatch: pytest.MonkeyPatch, wrapper_name: str, expected_backend: str
+    ) -> None:
+        """Each NLI wrapper selects its backend and forwards scores."""
         import director_ai.core.scoring.backends as backends_mod
 
-        created = {}
+        created: dict[str, object] = {}
 
         class FakeNLIScorer:
-            def __init__(self, *, backend, **kwargs):
+            def __init__(self, *, backend: str, **kwargs: object) -> None:
                 created["backend"] = backend
                 created["kwargs"] = kwargs
 
-            def score(self, premise, hypothesis):
+            def score(self, premise: str, hypothesis: str) -> float:
                 created["score"] = (premise, hypothesis)
                 return 0.44
 
-            def score_batch(self, pairs):
+            def score_batch(self, pairs: list[tuple[str, str]]) -> list[float]:
                 created["batch"] = pairs
                 return [0.45 for _ in pairs]
 
         fake_nli = types.ModuleType("director_ai.core.scoring.nli")
-        fake_nli.NLIScorer = FakeNLIScorer
+        fake_nli.__dict__["NLIScorer"] = FakeNLIScorer
         monkeypatch.setitem(sys.modules, "director_ai.core.scoring.nli", fake_nli)
 
         wrapper_cls = getattr(backends_mod, wrapper_name)
@@ -255,25 +299,28 @@ class TestBackendWrappers:
             "batch": [("p1", "h1"), ("p2", "h2")],
         }
 
-    def test_rules_wrapper_selects_rules_file_and_forwards_scores(self, monkeypatch):
+    def test_rules_wrapper_selects_rules_file_and_forwards_scores(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The rules wrapper passes its file and forwards scores."""
         import director_ai.core.scoring.backends as backends_mod
 
-        created = {}
+        created: dict[str, object] = {}
 
         class FakeRulesBackend:
-            def __init__(self, *, rules_file):
+            def __init__(self, *, rules_file: str | None) -> None:
                 created["rules_file"] = rules_file
 
-            def score(self, premise, hypothesis):
+            def score(self, premise: str, hypothesis: str) -> float:
                 created["score"] = (premise, hypothesis)
                 return 0.12
 
-            def score_batch(self, pairs):
+            def score_batch(self, pairs: list[tuple[str, str]]) -> list[float]:
                 created["batch"] = pairs
                 return [0.13 for _ in pairs]
 
         fake_rules = types.ModuleType("director_ai.core.scoring.rules_scorer")
-        fake_rules.RulesBackend = FakeRulesBackend
+        fake_rules.__dict__["RulesBackend"] = FakeRulesBackend
         monkeypatch.setitem(
             sys.modules,
             "director_ai.core.scoring.rules_scorer",
@@ -291,26 +338,29 @@ class TestBackendWrappers:
         }
 
     def test_embed_wrapper_selects_model_device_cache_and_forwards_scores(
-        self, monkeypatch
-    ):
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The embedding wrapper passes model, device and cache, and forwards scores."""
         import director_ai.core.scoring.backends as backends_mod
 
-        created = {}
+        created: dict[str, object] = {}
 
         class FakeEmbedBackend:
-            def __init__(self, *, model_name, device, cache_dir):
+            def __init__(
+                self, *, model_name: str, device: str | None, cache_dir: str | None
+            ) -> None:
                 created["init"] = (model_name, device, cache_dir)
 
-            def score(self, premise, hypothesis):
+            def score(self, premise: str, hypothesis: str) -> float:
                 created["score"] = (premise, hypothesis)
                 return 0.23
 
-            def score_batch(self, pairs):
+            def score_batch(self, pairs: list[tuple[str, str]]) -> list[float]:
                 created["batch"] = pairs
                 return [0.24 for _ in pairs]
 
         fake_embed = types.ModuleType("director_ai.core.scoring.embed_scorer")
-        fake_embed.EmbedBackend = FakeEmbedBackend
+        fake_embed.__dict__["EmbedBackend"] = FakeEmbedBackend
         monkeypatch.setitem(
             sys.modules,
             "director_ai.core.scoring.embed_scorer",
@@ -335,26 +385,29 @@ class TestBackendWrappers:
         }
 
     def test_distilled_wrapper_selects_artifact_mode_and_forwards_scores(
-        self, monkeypatch
-    ):
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The distilled wrapper passes its artifact and mode, and forwards scores."""
         import director_ai.core.scoring.backends as backends_mod
 
-        created = {}
+        created: dict[str, object] = {}
 
         class FakeDistilledNLIBackend:
-            def __init__(self, *, model_path, use_onnx, device):
+            def __init__(
+                self, *, model_path: str, use_onnx: bool, device: str | None
+            ) -> None:
                 created["init"] = (model_path, use_onnx, device)
 
-            def score(self, premise, hypothesis):
+            def score(self, premise: str, hypothesis: str) -> float:
                 created["score"] = (premise, hypothesis)
                 return 0.34
 
-            def score_batch(self, pairs):
+            def score_batch(self, pairs: list[tuple[str, str]]) -> list[float]:
                 created["batch"] = pairs
                 return [0.35 for _ in pairs]
 
         fake_distilled = types.ModuleType("director_ai.core.scoring.distilled_scorer")
-        fake_distilled.DistilledNLIBackend = FakeDistilledNLIBackend
+        fake_distilled.__dict__["DistilledNLIBackend"] = FakeDistilledNLIBackend
         monkeypatch.setitem(
             sys.modules,
             "director_ai.core.scoring.distilled_scorer",
@@ -378,16 +431,19 @@ class TestBackendWrappers:
         }
 
     def test_optional_backend_registration_skips_missing_dependencies(
-        self, monkeypatch
-    ):
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Optional backends without their dependencies are not registered."""
         import director_ai.core.scoring.backends as backends_mod
 
         original_find_spec = importlib.util.find_spec
 
-        def fake_find_spec(name, *args, **kwargs):
+        def fake_find_spec(
+            name: str, package: str | None = None
+        ) -> importlib.machinery.ModuleSpec | None:
             if name in {"sentence_transformers", "backfire_kernel"}:
                 return None
-            return original_find_spec(name, *args, **kwargs)
+            return original_find_spec(name, package)
 
         monkeypatch.setattr(importlib.util, "find_spec", fake_find_spec)
         spec = importlib.util.spec_from_file_location(
@@ -407,15 +463,23 @@ class TestBackendWrappers:
 
 
 class TestEntryPointDiscovery:
-    def test_entry_points_loaded_flag(self):
-        import director_ai.core.backends as mod
+    """Backends discovered through entry points and wired into scoring."""
+
+    def test_entry_points_loaded_flag(self) -> None:
+        """Entry points are loaded once."""
+        import director_ai.core.scoring.backends as mod
 
         mod._load_entry_points()
         assert mod._ENTRY_POINTS_LOADED is True
 
 
 def test_backend_registry_allows_explicit_replacement() -> None:
-    from director_ai.core.backends import ScorerBackend, get_backend, register_backend
+    """An explicit registration can replace a backend."""
+    from director_ai.core.scoring.backends import (
+        ScorerBackend,
+        get_backend,
+        register_backend,
+    )
 
     class FirstBackend(ScorerBackend):
         def score(self, premise: str, hypothesis: str) -> float:
@@ -463,6 +527,7 @@ class TestScorerBackendBuildPathWiring:
         return _Stub
 
     def test_registered_backend_is_wired_as_custom_nli(self) -> None:
+        """A registered backend becomes the scorer's NLI."""
         from director_ai import CoherenceScorer
         from director_ai.core.scoring.backends import _REGISTRY
 
@@ -479,6 +544,7 @@ class TestScorerBackendBuildPathWiring:
             _REGISTRY.pop(name, None)
 
     def test_device_hint_forwarded_to_backend(self) -> None:
+        """The device hint reaches the backend."""
         from director_ai import CoherenceScorer
         from director_ai.core.scoring.backends import _REGISTRY
 
@@ -494,12 +560,14 @@ class TestScorerBackendBuildPathWiring:
             _REGISTRY.pop(name, None)
 
     def test_unregistered_backend_falls_back_to_heuristic(self) -> None:
+        """An unregistered backend name falls back to the heuristic."""
         from director_ai import CoherenceScorer
 
         scorer = CoherenceScorer(scorer_backend="no-such-backend-xyz", use_nli=False)
         assert scorer._nli is None
 
     def test_unregistered_backend_strict_raises(self) -> None:
+        """In strict mode an unregistered backend name raises."""
         from director_ai import CoherenceScorer
 
         with pytest.raises(KeyError):
@@ -510,6 +578,7 @@ class TestScorerBackendBuildPathWiring:
             )
 
     def test_native_lite_backend_not_routed_through_registry(self) -> None:
+        """The native lite backend does not go through the registry."""
         from director_ai import CoherenceScorer
 
         scorer = CoherenceScorer(scorer_backend="lite", use_nli=False)
@@ -520,6 +589,7 @@ class TestScorerBackendBuildPathWiring:
     def test_rules_backend_stays_heuristic_only(self) -> None:
         # "rules" is an intentional heuristic profile, not a registry backend:
         # it must keep its calibrated heuristic behaviour (no NLI surface).
+        """The rules backend stays heuristic."""
         from director_ai import CoherenceScorer
 
         scorer = CoherenceScorer(scorer_backend="rules", use_nli=False)
@@ -556,7 +626,7 @@ class TestScorerBackendBuildPathWiring:
                 return [self._grounded(h) for _p, h in pairs]
 
         fake_module = types.ModuleType("director_ai.core.scoring.embed_scorer")
-        fake_module.EmbedBackend = FakeGroundednessEmbed  # type: ignore[attr-defined]
+        fake_module.__dict__["EmbedBackend"] = FakeGroundednessEmbed
         monkeypatch.setitem(
             sys.modules, "director_ai.core.scoring.embed_scorer", fake_module
         )
@@ -580,7 +650,8 @@ class TestScorerBackendBuildPathWiring:
         assert cs_supported.score > 0.5 > cs_contra.score
 
     def test_custom_backend_skips_nli_checkpoint_load(self) -> None:
-        from director_ai.core.nli import NLIScorer
+        """A custom backend skips loading the NLI checkpoint."""
+        from director_ai.core.scoring.nli import NLIScorer
 
         class _Const(ScorerBackend):
             def score(self, premise: str, hypothesis: str) -> float:
