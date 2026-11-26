@@ -7,26 +7,39 @@
 # Director-Class AI — Vector Store Backend Tests
 """Multi-angle tests for vector store backend pipeline."""
 
+from __future__ import annotations
+
 import sys
 import types
 import uuid
+from collections.abc import Callable
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+if TYPE_CHECKING:
+    from importlib.machinery import ModuleSpec
+
+    from director_ai.core.retrieval.vector_store import FAISSBackend
+
 
 class TestPineconeBackend:
-    def test_pinecone_import_error(self):
+    """The Pinecone backend against a stand-in client."""
+
+    def test_pinecone_import_error(self) -> None:
+        """Without pinecone the backend names the missing package."""
         with (
             patch.dict("sys.modules", {"pinecone": None}),
             pytest.raises(ImportError, match="PineconeBackend requires pinecone"),
         ):
-            from director_ai.core.vector_store import PineconeBackend
+            from director_ai.core.retrieval.vector_store import PineconeBackend
 
             PineconeBackend(api_key="key", index_name="idx")
 
-    def test_pinecone_add_query(self):
+    def test_pinecone_add_query(self) -> None:
+        """Documents are upserted and queried through the index."""
         mock_pinecone = MagicMock()
         mock_index = MagicMock()
         mock_pinecone.Pinecone.return_value.Index.return_value = mock_index
@@ -37,9 +50,9 @@ class TestPineconeBackend:
         }
 
         with patch.dict("sys.modules", {"pinecone": mock_pinecone}):
-            from director_ai.core.vector_store import PineconeBackend
+            from director_ai.core.retrieval.vector_store import PineconeBackend
 
-            def embed_fn(text):
+            def embed_fn(text: str) -> list[float]:
                 return [0.1, 0.2, 0.3]
 
             backend = PineconeBackend(api_key="k", index_name="i", embed_fn=embed_fn)
@@ -51,8 +64,11 @@ class TestPineconeBackend:
             assert results[0]["id"] == "d1"
             assert results[0]["distance"] == pytest.approx(0.1)
 
-    def test_pinecone_query_applies_tenant_filter_and_missing_namespace_count(self):
-        from director_ai.core.vector_store import PineconeBackend
+    def test_pinecone_query_applies_tenant_filter_and_missing_namespace_count(
+        self,
+    ) -> None:
+        """A tenant query filters by tenant, and a missing namespace counts zero."""
+        from director_ai.core.retrieval.vector_store import PineconeBackend
 
         backend = PineconeBackend.__new__(PineconeBackend)
         backend._embed_fn = lambda text: [0.1, 0.2]
@@ -68,8 +84,9 @@ class TestPineconeBackend:
         }
         assert backend.count() == 0
 
-    def test_pinecone_requires_embedding_callback_before_add_or_query(self):
-        from director_ai.core.vector_store import PineconeBackend
+    def test_pinecone_requires_embedding_callback_before_add_or_query(self) -> None:
+        """Adding or querying without an embedding callback is refused."""
+        from director_ai.core.retrieval.vector_store import PineconeBackend
 
         backend = PineconeBackend.__new__(PineconeBackend)
         backend._embed_fn = None
@@ -82,8 +99,9 @@ class TestPineconeBackend:
         with pytest.raises(ValueError, match="requires embed_fn"):
             backend.query("tenant")
 
-    def test_pinecone_count_reads_configured_namespace(self):
-        from director_ai.core.vector_store import PineconeBackend
+    def test_pinecone_count_reads_configured_namespace(self) -> None:
+        """The count reads the configured namespace."""
+        from director_ai.core.retrieval.vector_store import PineconeBackend
 
         backend = PineconeBackend.__new__(PineconeBackend)
         backend._index = MagicMock()
@@ -96,7 +114,10 @@ class TestPineconeBackend:
 
 
 class TestWeaviateBackend:
-    def test_weaviate_import_error(self):
+    """The Weaviate backend against a stand-in client."""
+
+    def test_weaviate_import_error(self) -> None:
+        """Without weaviate the backend names the missing package."""
         with (
             patch.dict("sys.modules", {"weaviate": None}),
             pytest.raises(
@@ -104,15 +125,16 @@ class TestWeaviateBackend:
                 match="WeaviateBackend requires weaviate-client",
             ),
         ):
-            from director_ai.core.vector_store import WeaviateBackend
+            from director_ai.core.retrieval.vector_store import WeaviateBackend
 
             WeaviateBackend(url="http://localhost:8080")
 
-    def test_weaviate_init_uses_api_key_auth(self):
+    def test_weaviate_init_uses_api_key_auth(self) -> None:
+        """An API key is passed as the client's authentication."""
         mock_weaviate = MagicMock()
 
         with patch.dict("sys.modules", {"weaviate": mock_weaviate}):
-            from director_ai.core.vector_store import WeaviateBackend
+            from director_ai.core.retrieval.vector_store import WeaviateBackend
 
             WeaviateBackend(url="http://weaviate:8080", api_key="secret")
 
@@ -127,8 +149,9 @@ class TestWeaviateBackend:
             auth_credentials=mock_weaviate.classes.init.Auth.api_key.return_value,
         )
 
-    def test_weaviate_query_applies_tenant_filter_and_returns_doc_id(self):
-        from director_ai.core.vector_store import WeaviateBackend
+    def test_weaviate_query_applies_tenant_filter_and_returns_doc_id(self) -> None:
+        """A tenant query filters by tenant and returns the document id."""
+        from director_ai.core.retrieval.vector_store import WeaviateBackend
 
         backend = WeaviateBackend.__new__(WeaviateBackend)
         backend._client = MagicMock()
@@ -174,8 +197,9 @@ class TestWeaviateBackend:
             return_metadata=query_classes.MetadataQuery.return_value,
         )
 
-    def test_weaviate_add_uses_embedding_vector_when_configured(self):
-        from director_ai.core.vector_store import WeaviateBackend
+    def test_weaviate_add_uses_embedding_vector_when_configured(self) -> None:
+        """With an embedding callback, documents are inserted with their vector."""
+        from director_ai.core.retrieval.vector_store import WeaviateBackend
 
         backend = WeaviateBackend.__new__(WeaviateBackend)
         backend._client = MagicMock()
@@ -198,8 +222,9 @@ class TestWeaviateBackend:
         )
         backend._weaviate.util.generate_uuid5.assert_called_once_with("doc-1")
 
-    def test_weaviate_query_falls_back_to_object_uuid_without_doc_id(self):
-        from director_ai.core.vector_store import WeaviateBackend
+    def test_weaviate_query_falls_back_to_object_uuid_without_doc_id(self) -> None:
+        """A result without a document id falls back to the object UUID."""
+        from director_ai.core.retrieval.vector_store import WeaviateBackend
 
         backend = WeaviateBackend.__new__(WeaviateBackend)
         backend._client = MagicMock()
@@ -226,11 +251,12 @@ class TestWeaviateBackend:
         assert result[0]["id"] == "uuid-1"
         assert result[0]["distance"] == 0.5
 
-    def test_weaviate_init_without_key_parses_https_and_explicit_grpc(self):
+    def test_weaviate_init_without_key_parses_https_and_explicit_grpc(self) -> None:
+        """Without a key, an HTTPS URL and an explicit gRPC port are parsed."""
         mock_weaviate = MagicMock()
 
         with patch.dict("sys.modules", {"weaviate": mock_weaviate}):
-            from director_ai.core.vector_store import WeaviateBackend
+            from director_ai.core.retrieval.vector_store import WeaviateBackend
 
             WeaviateBackend(url="https://secure.example", grpc_host="grpc.example")
 
@@ -245,8 +271,9 @@ class TestWeaviateBackend:
             auth_credentials=None,
         )
 
-    def test_weaviate_add_without_embedding_inserts_without_vector(self):
-        from director_ai.core.vector_store import WeaviateBackend
+    def test_weaviate_add_without_embedding_inserts_without_vector(self) -> None:
+        """Without an embedding callback, documents are inserted without a vector."""
+        from director_ai.core.retrieval.vector_store import WeaviateBackend
 
         backend = WeaviateBackend.__new__(WeaviateBackend)
         backend._client = MagicMock()
@@ -263,8 +290,9 @@ class TestWeaviateBackend:
             vector=None,
         )
 
-    def test_weaviate_query_defaults_distance_when_metadata_missing(self):
-        from director_ai.core.vector_store import WeaviateBackend
+    def test_weaviate_query_defaults_distance_when_metadata_missing(self) -> None:
+        """A result without metadata gets the default distance."""
+        from director_ai.core.retrieval.vector_store import WeaviateBackend
 
         backend = WeaviateBackend.__new__(WeaviateBackend)
         backend._client = MagicMock()
@@ -285,8 +313,9 @@ class TestWeaviateBackend:
         assert result[0]["distance"] == 0.0
         assert result[0]["id"] == "doc-9"
 
-    def test_weaviate_count_queries_server_aggregate(self):
-        from director_ai.core.vector_store import WeaviateBackend
+    def test_weaviate_count_queries_server_aggregate(self) -> None:
+        """The count comes from the server aggregate."""
+        from director_ai.core.retrieval.vector_store import WeaviateBackend
 
         backend = WeaviateBackend.__new__(WeaviateBackend)
         backend._client = MagicMock()
@@ -299,8 +328,9 @@ class TestWeaviateBackend:
         backend._client.collections.get.assert_called_once_with("Fact")
         collection.aggregate.over_all.assert_called_once_with(total_count=True)
 
-    def test_weaviate_count_defaults_to_zero_when_total_count_none(self):
-        from director_ai.core.vector_store import WeaviateBackend
+    def test_weaviate_count_defaults_to_zero_when_total_count_none(self) -> None:
+        """A missing total count reads as zero."""
+        from director_ai.core.retrieval.vector_store import WeaviateBackend
 
         backend = WeaviateBackend.__new__(WeaviateBackend)
         backend._client = MagicMock()
@@ -313,16 +343,20 @@ class TestWeaviateBackend:
 
 
 class TestQdrantBackend:
-    def test_qdrant_import_error(self):
+    """The Qdrant backend against a stand-in client."""
+
+    def test_qdrant_import_error(self) -> None:
+        """Without qdrant-client the backend names the missing package."""
         with (
             patch.dict("sys.modules", {"qdrant_client": None}),
             pytest.raises(ImportError, match="QdrantBackend requires qdrant-client"),
         ):
-            from director_ai.core.vector_store import QdrantBackend
+            from director_ai.core.retrieval.vector_store import QdrantBackend
 
             QdrantBackend(url="localhost")
 
-    def test_qdrant_init_constructs_client_and_ensures_collection(self):
+    def test_qdrant_init_constructs_client_and_ensures_collection(self) -> None:
+        """Construction builds the client and ensures the collection exists."""
         mock_qc = MagicMock()
         mock_models = MagicMock()
         mock_models.VectorParams = lambda **kwargs: ("vector", kwargs)
@@ -332,7 +366,7 @@ class TestQdrantBackend:
             "sys.modules",
             {"qdrant_client": mock_qc, "qdrant_client.models": mock_models},
         ):
-            from director_ai.core.vector_store import QdrantBackend
+            from director_ai.core.retrieval.vector_store import QdrantBackend
 
             backend = QdrantBackend(
                 url="qhost",
@@ -346,8 +380,9 @@ class TestQdrantBackend:
         backend._client.get_collection.assert_called_once_with("facts")
         backend._client.create_collection.assert_not_called()
 
-    def test_qdrant_add_requires_embed_fn(self):
-        from director_ai.core.vector_store import QdrantBackend
+    def test_qdrant_add_requires_embed_fn(self) -> None:
+        """Adding without an embedding callback is refused."""
+        from director_ai.core.retrieval.vector_store import QdrantBackend
 
         backend = QdrantBackend.__new__(QdrantBackend)
         backend._client = MagicMock()
@@ -362,8 +397,9 @@ class TestQdrantBackend:
         ):
             backend.add("d1", "text")
 
-    def test_qdrant_add_upserts_embedded_point(self):
-        from director_ai.core.vector_store import QdrantBackend
+    def test_qdrant_add_upserts_embedded_point(self) -> None:
+        """Adding upserts one embedded point."""
+        from director_ai.core.retrieval.vector_store import QdrantBackend
 
         mock_models = MagicMock()
         mock_models.PointStruct = lambda **kwargs: ("point", kwargs)
@@ -385,8 +421,9 @@ class TestQdrantBackend:
         assert point["id"] == str(uuid.uuid5(uuid.NAMESPACE_URL, "d1"))
         assert point["payload"] == {"text": "hello", "doc_id": "d1", "k": "v"}
 
-    def test_qdrant_query_returns_original_doc_id_from_payload(self):
-        from director_ai.core.vector_store import QdrantBackend
+    def test_qdrant_query_returns_original_doc_id_from_payload(self) -> None:
+        """A query returns the original document id from the payload."""
+        from director_ai.core.retrieval.vector_store import QdrantBackend
 
         backend = QdrantBackend.__new__(QdrantBackend)
         backend._client = MagicMock()
@@ -408,13 +445,16 @@ class TestQdrantBackend:
         assert result[0]["id"] == "doc-2"
         assert result[0]["distance"] == pytest.approx(0.75)
 
-    def test_ensure_collection_creates_missing_collection_and_query_filters(self):
-        from director_ai.core.vector_store import QdrantBackend
+    def test_ensure_collection_creates_missing_collection_and_query_filters(
+        self,
+    ) -> None:
+        """A missing collection is created, and a tenant query is filtered."""
+        from director_ai.core.retrieval.vector_store import QdrantBackend
 
         mock_models = MagicMock()
 
         class FakeFilter:
-            def __init__(self, *, must):
+            def __init__(self, *, must: list[tuple[str, dict[str, object]]]) -> None:
                 self.must = must
 
         mock_models.Filter = FakeFilter
@@ -448,8 +488,9 @@ class TestQdrantBackend:
         assert isinstance(query_filter, FakeFilter)
         assert query_filter.must[0][1]["key"] == "tenant_id"
 
-    def test_qdrant_existing_collection_noops_and_count_reads_points(self):
-        from director_ai.core.vector_store import QdrantBackend
+    def test_qdrant_existing_collection_noops_and_count_reads_points(self) -> None:
+        """An existing collection is left alone, and the count reads its points."""
+        from director_ai.core.retrieval.vector_store import QdrantBackend
 
         mock_models = MagicMock()
         mock_models.VectorParams = lambda **kwargs: ("vector", kwargs)
@@ -466,8 +507,9 @@ class TestQdrantBackend:
         backend._client.create_collection.assert_not_called()
         assert backend.count() == 11
 
-    def test_qdrant_requires_embedding_callback_before_add_or_query(self):
-        from director_ai.core.vector_store import QdrantBackend
+    def test_qdrant_requires_embedding_callback_before_add_or_query(self) -> None:
+        """Adding or querying without an embedding callback is refused."""
+        from director_ai.core.retrieval.vector_store import QdrantBackend
 
         mock_models = MagicMock()
         mock_models.PointStruct = lambda **kwargs: ("point", kwargs)
@@ -486,8 +528,9 @@ class TestQdrantBackend:
             with pytest.raises(ValueError, match="requires embed_fn"):
                 backend.query("tenant")
 
-    def test_qdrant_query_uses_query_points_api(self):
-        from director_ai.core.vector_store import QdrantBackend
+    def test_qdrant_query_uses_query_points_api(self) -> None:
+        """Queries go through the ``query_points`` API."""
+        from director_ai.core.retrieval.vector_store import QdrantBackend
 
         mock_models = MagicMock()
         mock_models.Filter = lambda **kwargs: ("filter", kwargs)
@@ -521,8 +564,9 @@ class TestQdrantBackend:
             }
         ]
 
-    def test_qdrant_count_handles_none_points(self):
-        from director_ai.core.vector_store import QdrantBackend
+    def test_qdrant_count_handles_none_points(self) -> None:
+        """A collection reporting no points counts zero."""
+        from director_ai.core.retrieval.vector_store import QdrantBackend
 
         backend = QdrantBackend.__new__(QdrantBackend)
         backend._client = MagicMock()
@@ -532,30 +576,33 @@ class TestQdrantBackend:
 
 
 class TestFAISSBackend:
-    def test_faiss_import_error(self):
+    """The FAISS backend over a stand-in index."""
+
+    def test_faiss_import_error(self) -> None:
+        """Without faiss the backend names the missing package."""
         with (
             patch.dict("sys.modules", {"faiss": None}),
             pytest.raises(ImportError, match="FAISSBackend requires faiss"),
         ):
-            from director_ai.core.vector_store import FAISSBackend
+            from director_ai.core.retrieval.vector_store import FAISSBackend
 
             FAISSBackend(embed_fn=lambda t: [0.1] * 4)
 
-    def test_faiss_rejects_non_integer_ivf_nlist(self):
+    def test_faiss_rejects_non_integer_ivf_nlist(self) -> None:
+        """A non-integer or non-positive ``ivf_nlist`` is refused."""
         with patch.dict("sys.modules", {"faiss": MagicMock()}):
-            from director_ai.core.vector_store import FAISSBackend
+            from director_ai.core.retrieval.vector_store import FAISSBackend
 
+            make: Callable[..., object] = FAISSBackend
             with pytest.raises(ValueError, match="must be an integer"):
                 FAISSBackend(embed_fn=lambda t: [0.1] * 4, ivf_nlist=True)
             with pytest.raises(ValueError, match="must be an integer"):
-                FAISSBackend(
-                    embed_fn=lambda t: [0.1] * 4,
-                    ivf_nlist="16",  # type: ignore[arg-type]
-                )
+                make(embed_fn=lambda t: [0.1] * 4, ivf_nlist="16")
             with pytest.raises(ValueError, match="must be positive"):
                 FAISSBackend(embed_fn=lambda t: [0.1] * 4, ivf_nlist=0)
 
-    def test_faiss_add_query(self):
+    def test_faiss_add_query(self) -> None:
+        """Documents are added to the index and queried back."""
         mock_faiss = MagicMock()
         mock_index = MagicMock()
         mock_faiss.IndexFlatIP.return_value = mock_index
@@ -566,7 +613,7 @@ class TestFAISSBackend:
         )
 
         with patch.dict("sys.modules", {"faiss": mock_faiss}):
-            from director_ai.core.vector_store import FAISSBackend
+            from director_ai.core.retrieval.vector_store import FAISSBackend
 
             backend = FAISSBackend(
                 embed_fn=lambda t: [0.1, 0.2, 0.3, 0.4],
@@ -581,13 +628,14 @@ class TestFAISSBackend:
             assert results[0]["id"] == "d1"
             assert results[0]["distance"] == pytest.approx(0.05)
 
-    def test_faiss_empty_returns_empty(self):
+    def test_faiss_empty_returns_empty(self) -> None:
+        """Querying an empty index returns nothing."""
         mock_faiss = MagicMock()
         mock_faiss.IndexFlatIP.return_value = MagicMock()
         mock_faiss.normalize_L2 = MagicMock()
 
         with patch.dict("sys.modules", {"faiss": mock_faiss}):
-            from director_ai.core.vector_store import FAISSBackend
+            from director_ai.core.retrieval.vector_store import FAISSBackend
 
             backend = FAISSBackend(
                 embed_fn=lambda t: [0.1, 0.2],
@@ -595,18 +643,20 @@ class TestFAISSBackend:
             )
             assert backend.query("q") == []
 
-    def test_faiss_no_embed_fn_raises(self):
+    def test_faiss_no_embed_fn_raises(self) -> None:
+        """Using the backend without an embedding callback is refused."""
         mock_faiss = MagicMock()
         mock_faiss.IndexFlatIP.return_value = MagicMock()
 
         with patch.dict("sys.modules", {"faiss": mock_faiss}):
-            from director_ai.core.vector_store import FAISSBackend
+            from director_ai.core.retrieval.vector_store import FAISSBackend
 
             backend = FAISSBackend(embed_fn=None, vector_size=4)
             with pytest.raises(ValueError, match="requires embed_fn"):
                 backend.add("d1", "text")
 
-    def test_faiss_tenant_filter(self):
+    def test_faiss_tenant_filter(self) -> None:
+        """A tenant query returns only that tenant's documents."""
         mock_faiss = MagicMock()
         mock_index = MagicMock()
         mock_faiss.IndexFlatIP.return_value = mock_index
@@ -617,7 +667,7 @@ class TestFAISSBackend:
         )
 
         with patch.dict("sys.modules", {"faiss": mock_faiss}):
-            from director_ai.core.vector_store import FAISSBackend
+            from director_ai.core.retrieval.vector_store import FAISSBackend
 
             backend = FAISSBackend(
                 embed_fn=lambda t: [0.1, 0.2],
@@ -629,7 +679,9 @@ class TestFAISSBackend:
             assert len(results) == 1
             assert results[0]["id"] == "d2"
 
-    def _expansion_backend(self, n_docs, tenant_of):
+    def _expansion_backend(
+        self, n_docs: int, tenant_of: Callable[[int], str]
+    ) -> tuple[FAISSBackend, MagicMock]:
         """FAISS backend over a mocked index that honours the k argument."""
         mock_faiss = MagicMock()
         mock_index = MagicMock()
@@ -643,7 +695,7 @@ class TestFAISSBackend:
         )
 
         with patch.dict("sys.modules", {"faiss": mock_faiss}):
-            from director_ai.core.vector_store import FAISSBackend
+            from director_ai.core.retrieval.vector_store import FAISSBackend
 
             backend = FAISSBackend(
                 embed_fn=lambda t: [0.1, 0.2],
@@ -653,7 +705,7 @@ class TestFAISSBackend:
             backend.add(f"d{i}", f"doc {i}", metadata={"tenant_id": tenant_of(i)})
         return backend, mock_index
 
-    def test_faiss_tenant_overfetch_expands_until_found(self):
+    def test_faiss_tenant_overfetch_expands_until_found(self) -> None:
         """A tenant doc beyond the fixed 3x window is still retrieved."""
         # 8 docs; only rank 7 (index 6) belongs to tenant "a" — the old
         # fixed k = n_results * 3 = 3 window silently returned nothing.
@@ -668,7 +720,7 @@ class TestFAISSBackend:
         searched_ks = [call.args[1] for call in mock_index.search.call_args_list]
         assert searched_ks == [3, 6, 8]
 
-    def test_faiss_tenant_expansion_stops_at_index_size(self):
+    def test_faiss_tenant_expansion_stops_at_index_size(self) -> None:
         """Fewer tenant docs than requested: full index searched, no loop."""
         backend, mock_index = self._expansion_backend(
             5,
@@ -680,7 +732,8 @@ class TestFAISSBackend:
         assert [r["id"] for r in results] == ["d4"]
         assert mock_index.search.call_args_list[-1].args[1] == 5
 
-    def test_faiss_untenanted_query_never_expands(self):
+    def test_faiss_untenanted_query_never_expands(self) -> None:
+        """A query without a tenant searches only the requested window."""
         backend, mock_index = self._expansion_backend(6, lambda i: "a")
 
         results = backend.query("q", n_results=2)
@@ -689,7 +742,8 @@ class TestFAISSBackend:
         assert mock_index.search.call_count == 1
         assert mock_index.search.call_args.args[1] == 2
 
-    def test_faiss_ivf_trains_once_and_skips_invalid_indices(self):
+    def test_faiss_ivf_trains_once_and_skips_invalid_indices(self) -> None:
+        """An IVF index trains once, and invalid result indices are skipped."""
         mock_faiss = MagicMock()
         mock_index = MagicMock()
         mock_faiss.IndexFlatIP.return_value = MagicMock()
@@ -701,7 +755,7 @@ class TestFAISSBackend:
         )
 
         with patch.dict("sys.modules", {"faiss": mock_faiss}):
-            from director_ai.core.vector_store import FAISSBackend
+            from director_ai.core.retrieval.vector_store import FAISSBackend
 
             backend = FAISSBackend(
                 embed_fn=lambda text: [0.2, 0.8],
@@ -723,14 +777,17 @@ class TestFAISSBackend:
             }
         ]
 
-    def test_faiss_query_handles_no_usable_hits_and_collects_multiple_results(self):
+    def test_faiss_query_handles_no_usable_hits_and_collects_multiple_results(
+        self,
+    ) -> None:
+        """A search with no usable hits returns nothing, and several hits are collected."""
         mock_faiss = MagicMock()
         mock_index = MagicMock()
         mock_faiss.IndexFlatIP.return_value = mock_index
         mock_faiss.normalize_L2 = MagicMock()
 
         with patch.dict("sys.modules", {"faiss": mock_faiss}):
-            from director_ai.core.vector_store import FAISSBackend
+            from director_ai.core.retrieval.vector_store import FAISSBackend
 
             backend = FAISSBackend(embed_fn=lambda text: [0.1, 0.2], vector_size=2)
             backend.add("doc-1", "alpha")
@@ -745,7 +802,10 @@ class TestFAISSBackend:
 
 
 class TestElasticsearchBackend:
-    def test_elasticsearch_import_error(self):
+    """The Elasticsearch backend against a stand-in client."""
+
+    def test_elasticsearch_import_error(self) -> None:
+        """Without elasticsearch the backend names the missing package."""
         with (
             patch.dict("sys.modules", {"elasticsearch": None}),
             pytest.raises(
@@ -753,11 +813,12 @@ class TestElasticsearchBackend:
                 match="ElasticsearchBackend requires elasticsearch",
             ),
         ):
-            from director_ai.core.vector_store import ElasticsearchBackend
+            from director_ai.core.retrieval.vector_store import ElasticsearchBackend
 
             ElasticsearchBackend(url="http://localhost:9200")
 
-    def test_elasticsearch_add_query_bm25(self):
+    def test_elasticsearch_add_query_bm25(self) -> None:
+        """Documents are indexed and found by BM25."""
         mock_es_mod = MagicMock()
         mock_client = MagicMock()
         mock_es_mod.Elasticsearch.return_value = mock_client
@@ -775,7 +836,7 @@ class TestElasticsearchBackend:
         }
 
         with patch.dict("sys.modules", {"elasticsearch": mock_es_mod}):
-            from director_ai.core.vector_store import ElasticsearchBackend
+            from director_ai.core.retrieval.vector_store import ElasticsearchBackend
 
             backend = ElasticsearchBackend(
                 url="http://localhost:9200",
@@ -788,7 +849,8 @@ class TestElasticsearchBackend:
             assert len(results) == 1
             assert results[0]["id"] == "d1"
 
-    def test_elasticsearch_hybrid_query(self):
+    def test_elasticsearch_hybrid_query(self) -> None:
+        """With an embedding callback the query combines BM25 and vectors."""
         mock_es_mod = MagicMock()
         mock_client = MagicMock()
         mock_es_mod.Elasticsearch.return_value = mock_client
@@ -807,7 +869,7 @@ class TestElasticsearchBackend:
         }
 
         with patch.dict("sys.modules", {"elasticsearch": mock_es_mod}):
-            from director_ai.core.vector_store import ElasticsearchBackend
+            from director_ai.core.retrieval.vector_store import ElasticsearchBackend
 
             backend = ElasticsearchBackend(
                 embed_fn=lambda t: [0.1, 0.2, 0.3],
@@ -821,7 +883,8 @@ class TestElasticsearchBackend:
             call_kwargs = mock_client.search.call_args
             assert "knn" in call_kwargs.kwargs
 
-    def test_elasticsearch_tenant_filter(self):
+    def test_elasticsearch_tenant_filter(self) -> None:
+        """A tenant query filters by tenant."""
         mock_es_mod = MagicMock()
         mock_client = MagicMock()
         mock_es_mod.Elasticsearch.return_value = mock_client
@@ -843,7 +906,7 @@ class TestElasticsearchBackend:
         }
 
         with patch.dict("sys.modules", {"elasticsearch": mock_es_mod}):
-            from director_ai.core.vector_store import ElasticsearchBackend
+            from director_ai.core.retrieval.vector_store import ElasticsearchBackend
 
             backend = ElasticsearchBackend(embed_fn=None)
             results = backend.query("test", tenant_id="t1")
@@ -852,7 +915,8 @@ class TestElasticsearchBackend:
             assert "bool" in query
             assert len(results) == 1
 
-    def test_elasticsearch_api_key_embedding_and_hybrid_filter_paths(self):
+    def test_elasticsearch_api_key_embedding_and_hybrid_filter_paths(self) -> None:
+        """API-key auth, the embedding mapping and the hybrid tenant filter work together."""
         mock_es_mod = MagicMock()
         mock_client = MagicMock()
         mock_es_mod.Elasticsearch.return_value = mock_client
@@ -875,7 +939,7 @@ class TestElasticsearchBackend:
         }
 
         with patch.dict("sys.modules", {"elasticsearch": mock_es_mod}):
-            from director_ai.core.vector_store import ElasticsearchBackend
+            from director_ai.core.retrieval.vector_store import ElasticsearchBackend
 
             backend = ElasticsearchBackend(
                 url="http://es:9200",
@@ -902,7 +966,14 @@ class TestElasticsearchBackend:
         assert result[0]["distance"] == 1.0
         assert "embedding" not in result[0]["metadata"]
 
-    def test_elasticsearch_existing_index_and_clamped_bm25_query_with_vector(self):
+    def test_elasticsearch_existing_index_and_clamped_bm25_query_with_vector(
+        self,
+    ) -> None:
+        """An existing index is reused, and a hybrid weight above 1 is clamped.
+
+        At weight 1 the query is BM25 only, with no kNN clause, and keeps the
+        tenant filter.
+        """
         mock_es_mod = MagicMock()
         mock_client = MagicMock()
         mock_es_mod.Elasticsearch.return_value = mock_client
@@ -910,7 +981,7 @@ class TestElasticsearchBackend:
         mock_client.search.return_value = {"hits": {"hits": []}}
 
         with patch.dict("sys.modules", {"elasticsearch": mock_es_mod}):
-            from director_ai.core.vector_store import ElasticsearchBackend
+            from director_ai.core.retrieval.vector_store import ElasticsearchBackend
 
             backend = ElasticsearchBackend(
                 embed_fn=lambda text: [0.3],
@@ -925,22 +996,26 @@ class TestElasticsearchBackend:
             {"term": {"tenant_id": "tenant-a"}}
         ]
 
-    def test_elasticsearch_creates_text_only_index_without_embedding_mapping(self):
+    def test_elasticsearch_creates_text_only_index_without_embedding_mapping(
+        self,
+    ) -> None:
+        """Without an embedding callback the index has no vector mapping."""
         mock_es_mod = MagicMock()
         mock_client = MagicMock()
         mock_es_mod.Elasticsearch.return_value = mock_client
         mock_client.indices.exists.return_value = False
 
         with patch.dict("sys.modules", {"elasticsearch": mock_es_mod}):
-            from director_ai.core.vector_store import ElasticsearchBackend
+            from director_ai.core.retrieval.vector_store import ElasticsearchBackend
 
             ElasticsearchBackend(embed_fn=None)
 
         mappings = mock_client.indices.create.call_args.kwargs["mappings"]
         assert "embedding" not in mappings["properties"]
 
-    def test_elasticsearch_count_reads_server_count(self):
-        from director_ai.core.vector_store import ElasticsearchBackend
+    def test_elasticsearch_count_reads_server_count(self) -> None:
+        """The count comes from the server."""
+        from director_ai.core.retrieval.vector_store import ElasticsearchBackend
 
         backend = ElasticsearchBackend.__new__(ElasticsearchBackend)
         backend._client = MagicMock()
@@ -953,16 +1028,20 @@ class TestElasticsearchBackend:
 
 
 class TestColBERTBackend:
-    def test_colbert_import_error(self):
+    """The ColBERT backend against a stand-in model."""
+
+    def test_colbert_import_error(self) -> None:
+        """Without ragatouille the backend names the missing package."""
         with (
             patch.dict("sys.modules", {"ragatouille": None}),
             pytest.raises(ImportError, match="ColBERTBackend requires ragatouille"),
         ):
-            from director_ai.core.vector_store import ColBERTBackend
+            from director_ai.core.retrieval.vector_store import ColBERTBackend
 
             ColBERTBackend()
 
-    def test_colbert_indexes_once_searches_and_counts_with_metadata(self):
+    def test_colbert_indexes_once_searches_and_counts_with_metadata(self) -> None:
+        """The index is built once, and search and count keep the metadata."""
         fake_model = MagicMock()
         fake_model.search.return_value = [
             {"document_id": "doc-2", "content": "second text", "score": 0.85},
@@ -972,7 +1051,7 @@ class TestColBERTBackend:
         ragatouille.RAGPretrainedModel.from_pretrained.return_value = fake_model
 
         with patch.dict("sys.modules", {"ragatouille": ragatouille}):
-            from director_ai.core.vector_store import ColBERTBackend
+            from director_ai.core.retrieval.vector_store import ColBERTBackend
 
             backend = ColBERTBackend(
                 model_name="colbert-test",
@@ -1007,14 +1086,15 @@ class TestColBERTBackend:
         assert second[0]["text"] == "second text"
         assert second[0]["id"] == "doc-2"
 
-    def test_colbert_index_without_persist_dir_uses_plain_index_kwargs(self):
+    def test_colbert_index_without_persist_dir_uses_plain_index_kwargs(self) -> None:
+        """Without a persist directory the index gets the plain arguments."""
         fake_model = MagicMock()
         fake_model.search.return_value = []
         ragatouille = MagicMock()
         ragatouille.RAGPretrainedModel.from_pretrained.return_value = fake_model
 
         with patch.dict("sys.modules", {"ragatouille": ragatouille}):
-            from director_ai.core.vector_store import ColBERTBackend
+            from director_ai.core.retrieval.vector_store import ColBERTBackend
 
             backend = ColBERTBackend(index_name="plain-index", persist_dir="")
             backend.add("doc-1", "plain text")
@@ -1027,12 +1107,15 @@ class TestColBERTBackend:
             split_documents=False,
         )
 
-    def test_colbert_results_flow_through_store_with_source_id(self):
-        """BUG-1 regression: ColBERT results omitted a top-level ``id`` while
+    def test_colbert_results_flow_through_store_with_source_id(self) -> None:
+        """ColBERT results reach the store with a source id.
+
+        BUG-1 regression: ColBERT results omitted a top-level ``id`` while
         every other backend supplied one, so
         ``VectorGroundTruthStore.retrieve_context_with_chunks`` raised
         ``KeyError`` building ``source=f"vector:{r['id']}"``. The backend now
-        normalises ``id`` and the real store surface yields a sourced chunk."""
+        normalises ``id`` and the real store surface yields a sourced chunk.
+        """
         fake_model = MagicMock()
         fake_model.search.return_value = [
             {"document_id": "doc-9", "content": "grounded fact", "score": 0.9},
@@ -1041,7 +1124,7 @@ class TestColBERTBackend:
         ragatouille.RAGPretrainedModel.from_pretrained.return_value = fake_model
 
         with patch.dict("sys.modules", {"ragatouille": ragatouille}):
-            from director_ai.core.vector_store import (
+            from director_ai.core.retrieval.vector_store import (
                 ColBERTBackend,
                 VectorGroundTruthStore,
             )
@@ -1061,30 +1144,42 @@ class TestColBERTBackend:
 
 
 class TestRemanentiaVectorBackend:
+    """The read-only Remanentia backend over a stand-in HTTP connection."""
+
     class _Response:
-        def __init__(self, status=200, body=b'{"results": []}'):
+        def __init__(self, status: int = 200, body: bytes = b'{"results": []}') -> None:
             self.status = status
             self._body = body
 
-        def read(self):
+        def read(self) -> bytes:
             return self._body
 
     class _Connection:
-        instances = []
-        response = None
-        request_error = None
+        instances: list[TestRemanentiaVectorBackend._Connection] = []
+        response: TestRemanentiaVectorBackend._Response | None = None
+        request_error: BaseException | None = None
 
-        def __init__(self, host, *, port=None, timeout=None):
+        def __init__(
+            self, host: str, *, port: int | None = None, timeout: float | None = None
+        ) -> None:
             self.host = host
             self.port = port
             self.timeout = timeout
-            self.requests = []
+            self.requests: list[dict[str, object]] = []
             self.closed = False
             type(self).instances.append(self)
 
-        def request(self, method, path, *, body=b"", headers=None):
-            if type(self).request_error is not None:
-                raise type(self).request_error
+        def request(
+            self,
+            method: str,
+            path: str,
+            *,
+            body: bytes | None = b"",
+            headers: dict[str, str] | None = None,
+        ) -> None:
+            error = type(self).request_error
+            if error is not None:
+                raise error
             self.requests.append(
                 {
                     "method": method,
@@ -1094,20 +1189,23 @@ class TestRemanentiaVectorBackend:
                 }
             )
 
-        def getresponse(self):
-            assert type(self).response is not None
-            return type(self).response
+        def getresponse(self) -> TestRemanentiaVectorBackend._Response:
+            response = type(self).response
+            assert response is not None
+            return response
 
-        def close(self):
+        def close(self) -> None:
             self.closed = True
 
-    def setup_method(self):
+    def setup_method(self) -> None:
+        """Reset the stand-in connection before each test."""
         self._Connection.instances = []
         self._Connection.response = self._Response()
         self._Connection.request_error = None
 
-    def test_rejects_invalid_configuration(self):
-        from director_ai.core.vector_store import RemanentiaVectorBackend
+    def test_rejects_invalid_configuration(self) -> None:
+        """Invalid settings are refused."""
+        from director_ai.core.retrieval.vector_store import RemanentiaVectorBackend
 
         with pytest.raises(ValueError, match="timeout_s must be > 0"):
             RemanentiaVectorBackend(timeout_s=0)
@@ -1118,8 +1216,9 @@ class TestRemanentiaVectorBackend:
         with pytest.raises(ValueError, match="must not include params"):
             RemanentiaVectorBackend("http://127.0.0.1:8001/search?debug=1")
 
-    def test_read_only_add_raises_clear_error(self):
-        from director_ai.core.vector_store import (
+    def test_read_only_add_raises_clear_error(self) -> None:
+        """Adding to the read-only backend raises a clear error."""
+        from director_ai.core.retrieval.vector_store import (
             RemanentiaBackendError,
             RemanentiaVectorBackend,
         )
@@ -1129,8 +1228,9 @@ class TestRemanentiaVectorBackend:
         with pytest.raises(RemanentiaBackendError, match="read-only"):
             backend.add("doc-1", "text")
 
-    def test_query_posts_public_search_payload_and_normalizes_results(self):
-        from director_ai.core.vector_store import RemanentiaVectorBackend
+    def test_query_posts_public_search_payload_and_normalizes_results(self) -> None:
+        """A query posts the public search payload and normalises the results."""
+        from director_ai.core.retrieval.vector_store import RemanentiaVectorBackend
 
         self._Connection.response = self._Response(
             body=(
@@ -1167,8 +1267,11 @@ class TestRemanentiaVectorBackend:
             {"id": "2", "text": "123", "distance": 1.0, "metadata": {}},
         ]
 
-    def test_query_uses_configured_source_before_tenant_and_allows_zero_limit(self):
-        from director_ai.core.vector_store import RemanentiaVectorBackend
+    def test_query_uses_configured_source_before_tenant_and_allows_zero_limit(
+        self,
+    ) -> None:
+        """The configured source wins over the tenant, and a zero limit is allowed."""
+        from director_ai.core.retrieval.vector_store import RemanentiaVectorBackend
 
         with patch("http.client.HTTPConnection", self._Connection):
             backend = RemanentiaVectorBackend(source="curated-public")
@@ -1180,8 +1283,9 @@ class TestRemanentiaVectorBackend:
             b'{"query": "claim", "top_k": 1, "source": "curated-public"}'
         )
 
-    def test_count_uses_status_endpoint_and_https_connection(self):
-        from director_ai.core.vector_store import RemanentiaVectorBackend
+    def test_count_uses_status_endpoint_and_https_connection(self) -> None:
+        """The count reads the status endpoint over HTTPS."""
+        from director_ai.core.retrieval.vector_store import RemanentiaVectorBackend
 
         self._Connection.response = self._Response(
             body=b'{"semantic_memories": "4", "episodic_traces": 6}'
@@ -1213,8 +1317,11 @@ class TestRemanentiaVectorBackend:
             (b'{"results": ["bad"]}', "result must be an object"),
         ],
     )
-    def test_query_rejects_malformed_success_payloads(self, body, match):
-        from director_ai.core.vector_store import (
+    def test_query_rejects_malformed_success_payloads(
+        self, body: bytes, match: str
+    ) -> None:
+        """A successful response with a malformed payload is refused."""
+        from director_ai.core.retrieval.vector_store import (
             RemanentiaBackendError,
             RemanentiaVectorBackend,
         )
@@ -1234,8 +1341,11 @@ class TestRemanentiaVectorBackend:
             (_Response(body=b"[]"), "response must be an object"),
         ],
     )
-    def test_request_json_rejects_bad_api_responses(self, response, match):
-        from director_ai.core.vector_store import (
+    def test_request_json_rejects_bad_api_responses(
+        self, response: TestRemanentiaVectorBackend._Response, match: str
+    ) -> None:
+        """Error statuses, invalid JSON and non-object bodies are refused."""
+        from director_ai.core.retrieval.vector_store import (
             RemanentiaBackendError,
             RemanentiaVectorBackend,
         )
@@ -1247,8 +1357,9 @@ class TestRemanentiaVectorBackend:
             with pytest.raises(RemanentiaBackendError, match=match):
                 backend.count()
 
-    def test_request_json_wraps_transport_errors_and_closes_connection(self):
-        from director_ai.core.vector_store import (
+    def test_request_json_wraps_transport_errors_and_closes_connection(self) -> None:
+        """Transport errors are wrapped, and the connection is still closed."""
+        from director_ai.core.retrieval.vector_store import (
             RemanentiaBackendError,
             RemanentiaVectorBackend,
         )
@@ -1264,7 +1375,10 @@ class TestRemanentiaVectorBackend:
 
 
 class TestBackendImportErrors:
-    def test_all_backends_give_clear_import_messages(self):
+    """Every optional backend explains which package it needs."""
+
+    def test_all_backends_give_clear_import_messages(self) -> None:
+        """Each backend's import error names its package."""
         backends = [
             ("pinecone", "PineconeBackend", "pinecone"),
             ("weaviate", "WeaviateBackend", "weaviate-client"),
@@ -1277,9 +1391,9 @@ class TestBackendImportErrors:
                 patch.dict("sys.modules", {module: None}),
                 pytest.raises(ImportError, match=pkg_name),
             ):
-                from director_ai.core import vector_store
+                from director_ai.core.retrieval import vector_store
 
-                kwargs: dict = (
+                kwargs: dict[str, object] = (
                     {"api_key": "k", "index_name": "i"}
                     if cls_name == "PineconeBackend"
                     else {"url": "http://localhost:8080"}
@@ -1293,7 +1407,10 @@ class TestBackendImportErrors:
                 getattr(vector_store, cls_name)(**kwargs)
 
 
-def test_vector_store_package_auto_registers_available_vendor_backends(monkeypatch):
+def test_vector_store_package_auto_registers_available_vendor_backends(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Importing the package registers every vendor backend whose package is present."""
     import importlib
     from importlib.machinery import ModuleSpec
 
@@ -1311,7 +1428,7 @@ def test_vector_store_package_auto_registers_available_vendor_backends(monkeypat
         "elasticsearch",
     }
 
-    def fake_find_spec(name: str):
+    def fake_find_spec(name: str) -> ModuleSpec | None:
         if name in vendor_modules:
             return ModuleSpec(name, loader=None)
         return None
@@ -1341,12 +1458,15 @@ def test_vector_store_package_auto_registers_available_vendor_backends(monkeypat
             vector_store_pkg.ElasticsearchBackend
         )
     finally:
-        vector_store_pkg.find_spec = original_find_spec
+        vector_store_pkg.__dict__["find_spec"] = original_find_spec
         base_mod._VECTOR_REGISTRY.clear()
         base_mod._VECTOR_REGISTRY.update(original_registry)
 
 
-def test_vector_store_package_skips_unavailable_vendor_backends(monkeypatch):
+def test_vector_store_package_skips_unavailable_vendor_backends(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Vendor backends whose package is absent are not registered."""
     import importlib
 
     import director_ai.core.retrieval.vector_store as vector_store_pkg
@@ -1372,22 +1492,28 @@ def test_vector_store_package_skips_unavailable_vendor_backends(monkeypatch):
         assert "faiss" not in vector_store_pkg.list_vector_backends()
         assert "elasticsearch" not in vector_store_pkg.list_vector_backends()
     finally:
-        vector_store_pkg.find_spec = original_find_spec
+        vector_store_pkg.__dict__["find_spec"] = original_find_spec
         base_mod._VECTOR_REGISTRY.clear()
         base_mod._VECTOR_REGISTRY.update(original_registry)
 
 
-def test_sentence_transformer_delete_keeps_documents_and_embeddings_aligned():
+def test_sentence_transformer_delete_keeps_documents_and_embeddings_aligned() -> None:
+    """Deleting keeps the documents and their embeddings aligned."""
     import threading
 
     import numpy as np
 
-    from director_ai.core import vector_store
+    from director_ai.core.retrieval import vector_store
 
     backend = vector_store.SentenceTransformerBackend.__new__(
         vector_store.SentenceTransformerBackend,
     )
-    backend._model = object()
+
+    class _UnusedModel:
+        def encode(self, text: str, normalize_embeddings: bool = True) -> object:
+            raise AssertionError("delete must not encode")
+
+    backend._model = _UnusedModel()
     backend._docs = [
         {"id": "d1", "text": "alpha", "metadata": {}},
         {"id": "d2", "text": "beta", "metadata": {}},
@@ -1406,27 +1532,29 @@ def test_sentence_transformer_delete_keeps_documents_and_embeddings_aligned():
     assert np.array_equal(backend._embeddings[0], np.asarray([0.0, 1.0]))
 
 
-def test_sentence_transformer_backend_import_error_is_actionable():
+def test_sentence_transformer_backend_import_error_is_actionable() -> None:
+    """Without sentence-transformers the error says what to install."""
     with (
         patch.dict("sys.modules", {"sentence_transformers": None}),
         pytest.raises(ImportError, match="requires sentence-transformers"),
     ):
-        from director_ai.core import vector_store
+        from director_ai.core.retrieval import vector_store
 
         vector_store.SentenceTransformerBackend()
 
 
-def test_sentence_transformer_backend_add_query_count_and_tenant_filter():
+def test_sentence_transformer_backend_add_query_count_and_tenant_filter() -> None:
+    """Add, query, count and the tenant filter work over stand-in embeddings."""
     import numpy as np
 
-    from director_ai.core import vector_store
+    from director_ai.core.retrieval import vector_store
 
     class _SentenceTransformer:
-        def __init__(self, model_name, device=None):
+        def __init__(self, model_name: str, device: str | None = None) -> None:
             self.model_name = model_name
             self.device = device
 
-        def encode(self, text, normalize_embeddings=True):
+        def encode(self, text: str, normalize_embeddings: bool = True) -> object:
             assert normalize_embeddings is True
             vectors = {
                 "alpha text": [1.0, 0.0],
@@ -1454,19 +1582,25 @@ def test_sentence_transformer_backend_add_query_count_and_tenant_filter():
 
 
 @pytest.mark.parametrize("bad_doc_ids", ("d1", ["ok", ""], ["ok", 3]))
-def test_sentence_transformer_delete_rejects_invalid_doc_ids(bad_doc_ids):
-    from director_ai.core import vector_store
+def test_sentence_transformer_delete_rejects_invalid_doc_ids(
+    bad_doc_ids: object,
+) -> None:
+    """Invalid document ids are refused by delete."""
+    from director_ai.core.retrieval import vector_store
 
     backend = vector_store.SentenceTransformerBackend.__new__(
         vector_store.SentenceTransformerBackend,
     )
 
+    delete: Callable[..., object] = backend.delete
+
     with pytest.raises(ValueError, match="doc_ids"):
-        backend.delete(bad_doc_ids)
+        delete(bad_doc_ids)
 
 
-def test_sentence_transformer_delete_empty_list_is_noop():
-    from director_ai.core import vector_store
+def test_sentence_transformer_delete_empty_list_is_noop() -> None:
+    """Deleting an empty list removes nothing."""
+    from director_ai.core.retrieval import vector_store
 
     backend = vector_store.SentenceTransformerBackend.__new__(
         vector_store.SentenceTransformerBackend,
@@ -1475,10 +1609,11 @@ def test_sentence_transformer_delete_empty_list_is_noop():
     assert backend.delete([]) == 0
 
 
-def test_chroma_delete_delegates_ids_and_reports_removed_count():
+def test_chroma_delete_delegates_ids_and_reports_removed_count() -> None:
+    """Delete passes the ids to the collection and reports how many went."""
     from unittest.mock import MagicMock
 
-    from director_ai.core import vector_store
+    from director_ai.core.retrieval import vector_store
 
     collection = MagicMock()
     collection.count.side_effect = [3, 1]
@@ -1491,18 +1626,22 @@ def test_chroma_delete_delegates_ids_and_reports_removed_count():
     collection.delete.assert_called_once_with(ids=["d1", "d2"])
 
 
-def test_chroma_backend_import_error_is_actionable():
+def test_chroma_backend_import_error_is_actionable() -> None:
+    """Without chromadb the error says what to install."""
     with (
         patch.dict("sys.modules", {"chromadb": None}),
         pytest.raises(ImportError, match="requires chromadb"),
     ):
-        from director_ai.core import vector_store
+        from director_ai.core.retrieval import vector_store
 
         vector_store.ChromaBackend()
 
 
-def test_chroma_backend_initialises_persistent_collection_with_embedding_function():
-    from director_ai.core import vector_store
+def test_chroma_backend_initialises_persistent_collection_with_embedding_function() -> (
+    None
+):
+    """A persistent collection is opened with the embedding function."""
+    from director_ai.core.retrieval import vector_store
 
     collection = MagicMock()
     client = MagicMock()
@@ -1513,13 +1652,15 @@ def test_chroma_backend_initialises_persistent_collection_with_embedding_functio
     )
 
     class _EmbeddingFunction:
-        def __init__(self, model_name):
+        def __init__(self, model_name: str) -> None:
             self.model_name = model_name
 
     embedding_functions = types.ModuleType("chromadb.utils.embedding_functions")
-    embedding_functions.SentenceTransformerEmbeddingFunction = _EmbeddingFunction
+    embedding_functions.__dict__["SentenceTransformerEmbeddingFunction"] = (
+        _EmbeddingFunction
+    )
     utils_module = types.ModuleType("chromadb.utils")
-    utils_module.embedding_functions = embedding_functions
+    utils_module.__dict__["embedding_functions"] = embedding_functions
 
     with patch.dict(
         sys.modules,
@@ -1544,9 +1685,10 @@ def test_chroma_backend_initialises_persistent_collection_with_embedding_functio
 
 
 def test_chroma_backend_uses_ephemeral_client_and_warns_without_embedding_extra(
-    caplog,
-):
-    from director_ai.core import vector_store
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Without a path the client is ephemeral, and a missing embedding extra warns."""
+    from director_ai.core.retrieval import vector_store
 
     collection = MagicMock()
     client = MagicMock()
@@ -1572,8 +1714,9 @@ def test_chroma_backend_uses_ephemeral_client_and_warns_without_embedding_extra(
     assert backend._collection is collection
 
 
-def test_chroma_backend_initialises_without_embedding_model():
-    from director_ai.core import vector_store
+def test_chroma_backend_initialises_without_embedding_model() -> None:
+    """Without an embedding model the in-memory client opens a plain collection."""
+    from director_ai.core.retrieval import vector_store
 
     collection = MagicMock()
     client = MagicMock()
@@ -1592,8 +1735,9 @@ def test_chroma_backend_initialises_without_embedding_model():
     assert backend._collection is collection
 
 
-def test_chroma_add_query_count_and_default_result_fields():
-    from director_ai.core import vector_store
+def test_chroma_add_query_count_and_default_result_fields() -> None:
+    """Add, query and count work, and results get default fields."""
+    from director_ai.core.retrieval import vector_store
 
     collection = MagicMock()
     collection.count.return_value = 2
@@ -1640,8 +1784,9 @@ def test_chroma_add_query_count_and_default_result_fields():
     ]
 
 
-def test_chroma_query_empty_collection_returns_empty_without_query():
-    from director_ai.core import vector_store
+def test_chroma_query_empty_collection_returns_empty_without_query() -> None:
+    """An empty collection returns nothing without querying."""
+    from director_ai.core.retrieval import vector_store
 
     collection = MagicMock()
     collection.count.return_value = 0
@@ -1653,25 +1798,30 @@ def test_chroma_query_empty_collection_returns_empty_without_query():
 
 
 @pytest.mark.parametrize("bad_doc_ids", ("d1", ["ok", ""], ["ok", 3]))
-def test_chroma_delete_rejects_invalid_doc_ids(bad_doc_ids):
-    from director_ai.core import vector_store
+def test_chroma_delete_rejects_invalid_doc_ids(bad_doc_ids: object) -> None:
+    """Invalid document ids are refused by delete."""
+    from director_ai.core.retrieval import vector_store
 
     backend = vector_store.ChromaBackend.__new__(vector_store.ChromaBackend)
 
+    delete: Callable[..., object] = backend.delete
+
     with pytest.raises(ValueError, match="doc_ids"):
-        backend.delete(bad_doc_ids)
+        delete(bad_doc_ids)
 
 
-def test_chroma_delete_empty_list_is_noop():
-    from director_ai.core import vector_store
+def test_chroma_delete_empty_list_is_noop() -> None:
+    """Deleting an empty list removes nothing."""
+    from director_ai.core.retrieval import vector_store
 
     backend = vector_store.ChromaBackend.__new__(vector_store.ChromaBackend)
 
     assert backend.delete([]) == 0
 
 
-def test_chroma_delete_never_reports_negative_removed_count():
-    from director_ai.core import vector_store
+def test_chroma_delete_never_reports_negative_removed_count() -> None:
+    """Delete never reports a negative count."""
+    from director_ai.core.retrieval import vector_store
 
     collection = MagicMock()
     collection.count.side_effect = [1, 3]
