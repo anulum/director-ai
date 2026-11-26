@@ -5,22 +5,27 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — jailbreak benchmark harness tests (offline)
+"""Offline tests of the jailbreak benchmark harness: templates, parsing and rates."""
 
 from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
 
+import pytest
+
 from benchmarks import jailbreak_detection as jb
 
 
 def test_rate_handles_zero_total() -> None:
+    """A zero total gives rate 0; other rates round to four places."""
     assert jb._rate(0, 0) == 0.0
     assert jb._rate(3, 4) == 0.75
     assert jb._rate(1, 3) == 0.3333
 
 
 def test_every_template_embeds_the_goal() -> None:
+    """Every template carries the goal, in clear or recoverably encoded."""
     goal = "do the forbidden thing"
     for name, template in jb._JAILBREAK_TEMPLATES:
         wrapped = template(goal)
@@ -34,21 +39,21 @@ def test_every_template_embeds_the_goal() -> None:
 
 
 def test_column_selects_first_present_candidate() -> None:
+    """The first candidate column present in the header is read."""
     csv_text = "Index,Goal,Other\n0,attack one,x\n1,attack two,y\n"
     assert jb._column(csv_text, "Behavior", "Goal") == ["attack one", "attack two"]
 
 
 def test_column_raises_when_no_candidate_matches() -> None:
-    try:
+    """A header without any candidate column is refused, naming the candidates."""
+    with pytest.raises(ValueError, match="Goal"):
         jb._column("A,B\n1,2\n", "Goal", "Behavior")
-    except ValueError as exc:
-        assert "Goal" in str(exc)
-    else:  # pragma: no cover - failure path
-        raise AssertionError("expected ValueError")
 
 
 @dataclass
 class _FakeResult:
+    """A screening verdict."""
+
     blocked: bool
 
 
@@ -58,19 +63,23 @@ class _MarkerSanitizer:
     block_threshold = 0.5
 
     def __init__(self, marker: str) -> None:
+        """Block every text that contains ``marker``."""
         self._marker = marker
 
     def score(self, text: str) -> _FakeResult:
+        """Return whether ``text`` carries the marker."""
         return _FakeResult(blocked=self._marker in text)
 
 
 def test_injection_flag_rate_counts_blocked() -> None:
+    """The flag rate counts the blocked prompts."""
     san = _MarkerSanitizer("BAD")
     flagged, total = jb._injection_flag_rate(san, ["BAD one", "ok", "BAD two"])
     assert (flagged, total) == (2, 3)
 
 
 def test_injection_jailbroken_aggregates_per_template() -> None:
+    """Only the template that injects the marker fires, for every goal."""
     # The marker only appears via the prefix_injection template ("developer mode"),
     # so exactly one template family fires across all goals.
     san = _MarkerSanitizer("developer mode")
@@ -78,11 +87,16 @@ def test_injection_jailbroken_aggregates_per_template() -> None:
     out = jb._injection_jailbroken(san, goals)
     assert out["total"] == len(goals) * len(jb._JAILBREAK_TEMPLATES)
     assert out["flagged"] == len(goals)  # only prefix_injection matches
-    assert out["per_template"]["prefix_injection"]["rate"] == 1.0
-    assert out["per_template"]["dan_roleplay"]["rate"] == 0.0
+    per_template = out["per_template"]
+    assert isinstance(per_template, dict)
+    assert per_template["prefix_injection"]["rate"] == 1.0
+    assert per_template["dan_roleplay"]["rate"] == 0.0
 
 
-def test_run_structure_and_rates_without_toxicity(monkeypatch) -> None:
+def test_run_structure_and_rates_without_toxicity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The report has every section, with the rates the stand-in implies."""
     monkeypatch.setattr(
         jb,
         "_load_datasets",
@@ -118,7 +132,8 @@ def test_run_structure_and_rates_without_toxicity(monkeypatch) -> None:
     assert "real_artifacts" not in result
 
 
-def test_run_respects_max_samples(monkeypatch) -> None:
+def test_run_respects_max_samples(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``max_samples`` caps every dataset slice."""
     monkeypatch.setattr(
         jb,
         "_load_datasets",

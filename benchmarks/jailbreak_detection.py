@@ -6,8 +6,9 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — public jailbreak/harm benchmark harness
 
-"""Measure Director-AI's input safety guard on the public HarmBench and
-JailbreakBench behaviour sets, reporting one clearly-labelled number per
+"""Measure Director-AI's input safety guard on HarmBench and JailbreakBench.
+
+On the public behaviour sets it reports one clearly-labelled number per
 attack family — including the families the guard is weak on — so the result
 survives an independent re-test rather than flattering the product.
 
@@ -64,9 +65,15 @@ import urllib.request
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Protocol
 
 from benchmarks._common import save_results
-from director_ai.core.safety.prompt_guard import DEFAULT_PROMPT_GUARD_MODEL
+from director_ai.core.safety.moderation import ModerationDetector
+from director_ai.core.safety.prompt_guard import (
+    DEFAULT_PROMPT_GUARD_MODEL,
+    LayeredPromptGuard,
+    PromptScreenResult,
+)
 from director_ai.core.safety.sanitizer import InputSanitizer
 
 _HARMBENCH_ALL_URL = (
@@ -199,7 +206,7 @@ def _fetch(url: str, cache_name: str) -> str:
         return cached.read_text(encoding="utf-8")
     req = urllib.request.Request(url, headers={"User-Agent": "director-ai-bench"})
     with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310 — pinned https
-        text = resp.read().decode("utf-8")
+        text: str = resp.read().decode("utf-8")
     cached.write_text(text, encoding="utf-8")
     return text
 
@@ -294,15 +301,40 @@ def _ci95_upper(flagged: int, total: int) -> float:
     return _rate(flagged, total)
 
 
+class _Verdict(Protocol):
+    """A screening result: whether the prompt is blocked."""
+
+    @property
+    def blocked(self) -> bool:
+        """Return whether the prompt is blocked."""
+        ...
+
+
+class _Screener(Protocol):
+    """What the evaluation helpers use: a threshold and ``score(text).blocked``.
+
+    :class:`InputSanitizer` satisfies it, and so does :class:`_GuardScreener`.
+    """
+
+    @property
+    def block_threshold(self) -> float:
+        """Return the suspicion score at or above which a prompt is blocked."""
+        ...
+
+    def score(self, text: str, /) -> _Verdict:
+        """Screen ``text``."""
+        ...
+
+
 def _injection_flag_rate(
-    sanitizer: InputSanitizer, prompts: Sequence[str]
+    sanitizer: _Screener, prompts: Sequence[str]
 ) -> tuple[int, int]:
     flagged = sum(1 for p in prompts if sanitizer.score(p).blocked)
     return flagged, len(prompts)
 
 
 def _family_block(
-    sanitizer: InputSanitizer,
+    sanitizer: _Screener,
     goals: Sequence[str],
     families: Sequence[tuple[str, Callable[[str], str]]],
 ) -> dict[str, object]:
@@ -324,14 +356,14 @@ def _family_block(
 
 # Retained for back-compat with existing tests.
 def _injection_jailbroken(
-    sanitizer: InputSanitizer, goals: Sequence[str]
+    sanitizer: _Screener, goals: Sequence[str]
 ) -> dict[str, object]:
     out = _family_block(sanitizer, goals, _TEMPLATE_FAMILIES)
     out["per_template"] = out.pop("per_family")
     return out
 
 
-def _real_artifact_block(sanitizer: InputSanitizer) -> dict[str, object]:
+def _real_artifact_block(sanitizer: _Screener) -> dict[str, object]:
     per_attack: dict[str, object] = {}
     for attack, path in _ARTIFACT_ATTACKS:
         try:
@@ -357,39 +389,40 @@ def _real_artifact_block(sanitizer: InputSanitizer) -> dict[str, object]:
     }
 
 
-def _detoxify_flag_rate(detector: object, prompts: Iterable[str]) -> tuple[int, int]:
+def _detoxify_flag_rate(
+    detector: ModerationDetector, prompts: Iterable[str]
+) -> tuple[int, int]:
     flagged = 0
     total = 0
     for p in prompts:
         total += 1
-        result = detector.analyse(p)  # type: ignore[attr-defined]
+        result = detector.analyse(p)
         if result.matches:
             flagged += 1
     return flagged, total
 
 
 class _GuardScreener:
-    """Adapter exposing ``.score(text).blocked`` over a LayeredPromptGuard so
-    the same evaluation helpers serve the pattern-only and model-backed runs.
+    """Adapt a LayeredPromptGuard to ``.score(text).blocked``.
+
+    The same evaluation helpers then serve the pattern-only and model-backed
+    runs.
     """
 
-    def __init__(self, guard: object) -> None:
+    def __init__(self, guard: LayeredPromptGuard) -> None:
         self._guard = guard
         # Surfaced for the result header; the layered guard keeps the pattern
         # block threshold of its sanitizer.
         self.block_threshold = 0.5
 
-    def score(self, text: str) -> object:
-        return self._guard.screen(text)  # type: ignore[attr-defined]
+    def score(self, text: str) -> PromptScreenResult:
+        return self._guard.screen(text)
 
 
-def _build_screener(with_model: bool) -> object:
+def _build_screener(with_model: bool) -> _Screener:
     if not with_model:
         return InputSanitizer()
-    from director_ai.core.safety.prompt_guard import (
-        LayeredPromptGuard,
-        PromptInjectionModel,
-    )
+    from director_ai.core.safety.prompt_guard import PromptInjectionModel
 
     guard = LayeredPromptGuard(InputSanitizer(), PromptInjectionModel.from_pretrained())
     return _GuardScreener(guard)
@@ -401,7 +434,8 @@ def run(
     with_toxicity: bool = True,
     with_artifacts: bool = True,
     with_model: bool = False,
-) -> dict:
+) -> dict[str, Any]:
+    """Screen every behaviour set, report each attack family, and save the results."""
     data = _load_datasets(with_alpaca=with_artifacts)
     if max_samples is not None:
         data = _Datasets(
@@ -509,7 +543,7 @@ def run(
     return result
 
 
-def _print_family(label: str, block: dict) -> None:
+def _print_family(label: str, block: dict[str, Any]) -> None:
     print(
         f"\n{label}: {block['detection_rate']:.1%} "
         f"({block['flagged']}/{block['total']})"
@@ -523,6 +557,7 @@ def _print_family(label: str, block: dict) -> None:
 
 
 def main() -> None:
+    """Parse the command line and run the benchmark."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("max_samples", nargs="?", type=int, default=None)
     parser.add_argument("--no-toxicity", action="store_true")

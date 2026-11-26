@@ -32,11 +32,12 @@ def run_benchmark(
     threshold: float = 0.15,
     nli_model: str | None = None,
     output_path: str = "benchmarks/results/claim_coverage_fpr_diag.json",
-):
-    from datasets import load_dataset  # type: ignore[import-untyped]
+) -> dict[str, dict[str, object]]:
+    """Run the claim-coverage false-positive diagnostic and save its results."""
+    from datasets import load_dataset
 
-    from director_ai.core.scorer import CoherenceScorer
-    from director_ai.core.vector_store import VectorGroundTruthStore
+    from director_ai.core.retrieval.vector_store import VectorGroundTruthStore
+    from director_ai.core.scoring.scorer import CoherenceScorer
 
     ds = load_dataset("pminervini/HaluEval", "summarization", split="data")
     samples = list(ds.select(range(min(n_samples, len(ds)))))
@@ -69,7 +70,7 @@ def run_benchmark(
         ("alpha_60_st50", True, 0.6, 0.5, 0.20),
     ]
 
-    results = {}
+    results: dict[str, dict[str, object]] = {}
 
     for name, claim_en, alpha, st, baseline in profiles:
         scorer._summarization_nli_baseline = baseline
@@ -78,9 +79,9 @@ def run_benchmark(
         scorer._claim_support_threshold = st
 
         fp_count = 0
-        coherences = []
-        h_facts = []
-        coverages = []
+        coherences: list[float] = []
+        h_facts: list[float] = []
+        coverages: list[float] = []
         t0 = time.monotonic()
 
         for i, sample in enumerate(samples):
@@ -107,7 +108,7 @@ def run_benchmark(
         elapsed = time.monotonic() - t0
         fpr = fp_count / n_samples * 100
 
-        result = {
+        result: dict[str, object] = {
             "name": name,
             "claim_enabled": claim_en,
             "alpha": alpha,
@@ -139,7 +140,8 @@ def run_benchmark(
     return results
 
 
-def main():
+def main() -> None:
+    """Parse the command line and run the diagnostic."""
     parser = argparse.ArgumentParser(
         description="Layer C claim coverage FPR diagnostic",
     )

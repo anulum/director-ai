@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 from collections import Counter
 from collections.abc import Sequence
@@ -22,12 +23,14 @@ import numpy as np
 try:
     from datasets import load_dataset
 except ModuleNotFoundError:  # pragma: no cover - optional in unit tests
-    load_dataset = None  # type: ignore[assignment]
+    load_dataset = None
 
 try:
     from training.eval_ragtruth_token import _as_text, _enrich_cached_records
 except ModuleNotFoundError:  # pragma: no cover - flat script mode
-    from eval_ragtruth_token import _as_text, _enrich_cached_records
+    _flat = importlib.import_module("eval_ragtruth_token")
+    _as_text = _flat._as_text
+    _enrich_cached_records = _flat._enrich_cached_records
 
 
 DEFAULT_RESULT = Path(

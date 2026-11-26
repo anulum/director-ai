@@ -6,8 +6,9 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — contradiction signal on the full LLM-AggreFact corpus
 
-"""Evaluate the streaming-halt contradiction signal on all 29,320 LLM-AggreFact
-claims.
+"""Evaluate the streaming-halt contradiction signal on LLM-AggreFact.
+
+The run covers all 29,320 claims.
 
 For each (document, claim) the :class:`ContradictionScorer` returns
 ``P(contradiction)``. AggreFact labels each claim ``1`` (supported by the
@@ -34,6 +35,7 @@ import argparse
 import json
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 from benchmarks._common import save_results, select_relevant_passages
 from director_ai.core.scoring.contradiction import ContradictionScorer
@@ -41,7 +43,8 @@ from director_ai.core.scoring.contradiction import ContradictionScorer
 _DATA = Path(__file__).resolve().parent / "aggrefact_test.jsonl"
 
 
-def _load() -> list[dict]:
+def _load() -> list[dict[str, Any]]:
+    """Return the AggreFact rows, one JSON object per line."""
     return [json.loads(line) for line in _DATA.read_text(encoding="utf-8").splitlines()]
 
 
@@ -67,20 +70,23 @@ def _auc(labels: list[int], scores: list[float]) -> float:
     return (rank_pos - n_pos * (n_pos + 1) / 2.0) / (n_pos * n_neg)
 
 
-def _metrics(con_inconsistent: list[float], con_supported: list[float]) -> dict:
+def _metrics(
+    con_inconsistent: list[float], con_supported: list[float]
+) -> dict[str, object]:
     # contradiction predicts the "inconsistent" (label 0) class
     labels = [1] * len(con_inconsistent) + [0] * len(con_supported)
     scores = con_inconsistent + con_supported
+    thresholds: dict[str, dict[str, float]] = {}
     out: dict[str, object] = {
         "n_supported": len(con_supported),
         "n_inconsistent": len(con_inconsistent),
         "auc_contra_vs_inconsistent": round(_auc(labels, scores), 4),
-        "thresholds": {},
+        "thresholds": thresholds,
     }
     for thr in (0.1, 0.2, 0.3, 0.5):
         fh = sum(1 for x in con_supported if x >= thr)
         rec = sum(1 for x in con_inconsistent if x >= thr)
-        out["thresholds"][str(thr)] = {  # type: ignore[index]
+        thresholds[str(thr)] = {
             "false_halt_rate": round(fh / len(con_supported), 4)
             if con_supported
             else 0.0,
@@ -120,7 +126,7 @@ def _batch_scores(
 
 def _score_rows(
     scorer: ContradictionScorer,
-    rows: list[dict],
+    rows: list[dict[str, Any]],
     *,
     granularity: str,
     top_k: int,
@@ -160,7 +166,8 @@ def run(
     device: int = -1,
     granularity: str = "document",
     top_k: int = 5,
-) -> dict:
+) -> dict[str, Any]:
+    """Score every claim, compute the metrics, and save the results."""
     rows = _load()
     if max_samples is not None:
         rows = rows[:max_samples]
@@ -201,6 +208,7 @@ def run(
 
 
 def main() -> None:
+    """Parse the command line and run the evaluation."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("max_samples", nargs="?", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=64)
