@@ -6,11 +6,21 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — token-level span detector tests
 
+"""Tests of the token-level hallucination span detector.
+
+Covers the span merge (Rust accelerator and Python floor), the detection record,
+construction and ``from_pretrained``, the ``detect`` glue over a fake model and
+tokenizer, and the guard's opt-in wiring. Without torch installed, a fake
+``torch`` stands in, scoped to each test of this module.
+"""
+
 from __future__ import annotations
 
 import random
 import sys
+from collections.abc import Iterator, Sequence
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -22,6 +32,9 @@ from director_ai.core.scoring.span_detector import (
     _merge_flagged_spans_py,
     merge_flagged_spans,
 )
+
+if TYPE_CHECKING:
+    from director_ai.guard import ProductionGuard
 
 try:
     import torch
@@ -35,38 +48,38 @@ except ImportError:  # pragma: no cover - environment-dependent optional extra
             return self
 
     class _FakeOffsetTensor:
-        def __init__(self, offsets):
+        def __init__(self, offsets: Sequence[tuple[int, int]]) -> None:
             self._offsets = offsets
 
         def __getitem__(self, index: int) -> _FakeOffsetTensor:
             assert index == 0
             return self
 
-        def tolist(self):
-            return self._offsets
+        def tolist(self) -> list[tuple[int, int]]:
+            return list(self._offsets)
 
     class _FakeProbabilityVector:
-        def __init__(self, probs):
+        def __init__(self, probs: list[float]) -> None:
             self._probs = probs
 
         def cpu(self) -> _FakeProbabilityVector:
             return self
 
-        def tolist(self):
+        def tolist(self) -> list[float]:
             return self._probs
 
     class _FakeProbabilityMatrix:
-        def __init__(self, probs):
+        def __init__(self, probs: list[float]) -> None:
             self._probs = probs
 
-        def __getitem__(self, key):
+        def __getitem__(self, key: tuple[slice, int]) -> _FakeProbabilityVector:
             rows, label_idx = key
             assert rows == slice(None)
             assert label_idx == 1
             return _FakeProbabilityVector(self._probs)
 
     class _FakeLogits:
-        def __init__(self, probs):
+        def __init__(self, probs: list[float]) -> None:
             self.probs = probs
 
         def __getitem__(self, index: int) -> _FakeLogits:
@@ -77,13 +90,13 @@ except ImportError:  # pragma: no cover - environment-dependent optional extra
         def __enter__(self) -> None:
             return None
 
-        def __exit__(self, *_exc: object) -> bool:
-            return False
+        def __exit__(self, *_exc: object) -> None:
+            return None
 
-    torch = SimpleNamespace(  # type: ignore[assignment]
-        FakeLogits=_FakeLogits,
+    # Bound through the module namespace: the name ``torch`` keeps the type of
+    # the import above, and the fake only has to quack where detect() reads it.
+    globals()["torch"] = SimpleNamespace(
         cuda=SimpleNamespace(is_available=lambda: False),
-        nn=SimpleNamespace(Module=object, Linear=lambda *_args, **_kwargs: object()),
         no_grad=lambda: _NoGrad(),
         softmax=lambda logits, *, dim: _FakeProbabilityMatrix(logits.probs),
         tensor=lambda _value: _FakeInputTensor(),
@@ -91,7 +104,7 @@ except ImportError:  # pragma: no cover - environment-dependent optional extra
 
 
 @pytest.fixture(autouse=True)
-def _scope_fake_torch():
+def _scope_fake_torch() -> Iterator[None]:
     """Expose the fake ``torch`` for this module's tests only.
 
     The span detector imports ``torch`` lazily inside its functions, so the fake
@@ -115,7 +128,10 @@ def _scope_fake_torch():
 
 
 class TestMergeFlaggedSpans:
+    """Merging flagged tokens into response spans."""
+
     def test_no_tokens_flagged_returns_empty(self) -> None:
+        """No token over the threshold gives no span, but the maximum is kept."""
         resp = "all grounded text here"
         offsets = [(0, 3), (4, 12), (13, 17)]
         scores = [0.1, 0.2, 0.05]
@@ -125,6 +141,7 @@ class TestMergeFlaggedSpans:
         assert mx == pytest.approx(0.2)
 
     def test_single_flagged_token_one_span(self) -> None:
+        """One flagged token is one span with its text, offsets and score."""
         resp = "Paris Berlin Rome"
         offsets = [(0, 5), (6, 12), (13, 17)]
         scores = [0.1, 0.99, 0.2]
@@ -138,6 +155,7 @@ class TestMergeFlaggedSpans:
 
     def test_contiguous_tokens_bridge_whitespace(self) -> None:
         # Two flagged tokens separated only by a space merge into one phrase.
+        """Flagged tokens separated only by whitespace merge into one span."""
         resp = "offers takeout seating"
         offsets = [(0, 6), (7, 14), (15, 22)]
         scores = [0.98, 0.97, 0.1]
@@ -149,6 +167,7 @@ class TestMergeFlaggedSpans:
 
     def test_gap_with_grounded_token_splits_spans(self) -> None:
         # A non-whitespace grounded token between two flagged ones splits them.
+        """A grounded token between flagged ones splits the spans."""
         resp = "wrong ok wrong"
         offsets = [(0, 5), (6, 8), (9, 14)]
         scores = [0.99, 0.1, 0.99]
@@ -158,6 +177,7 @@ class TestMergeFlaggedSpans:
 
     def test_zero_width_offsets_skipped(self) -> None:
         # Special tokens carry (0, 0) offsets and must never become spans.
+        """Special tokens with zero-width offsets never become spans."""
         resp = "text"
         offsets = [(0, 0), (0, 4)]
         scores = [0.99, 0.99]
@@ -166,6 +186,7 @@ class TestMergeFlaggedSpans:
         assert spans[0].text == "text"
 
     def test_threshold_boundary_inclusive(self) -> None:
+        """A score equal to the threshold is flagged."""
         resp = "edge"
         spans, flagged, _ = merge_flagged_spans([(0, 4)], [0.95], resp, 0.95)
         assert flagged == 1 and len(spans) == 1
@@ -176,6 +197,7 @@ class TestRustPythonParity:
 
     def test_python_floor_matches_default_dispatch(self) -> None:
         # The floor produces the same spans/flagged/max as the public dispatcher.
+        """The Python floor equals the public dispatcher."""
         resp = "wrong ok wrong phrase here"
         offsets = [(0, 5), (6, 8), (9, 14), (15, 21), (22, 26)]
         scores = [0.99, 0.1, 0.97, 0.96, 0.2]
@@ -183,8 +205,11 @@ class TestRustPythonParity:
             offsets, scores, resp, 0.95
         ) == _merge_flagged_spans_py(offsets, scores, resp, 0.95)
 
-    def test_fallback_to_python_floor_when_rust_absent(self, monkeypatch) -> None:
+    def test_fallback_to_python_floor_when_rust_absent(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         # Force the Python-floor branch of the dispatcher and confirm it is taken.
+        """Without the accelerator the dispatcher takes the Python floor."""
         monkeypatch.setattr(span_module, "_RUST_SPAN_MERGE", False)
         resp = "Paris is wrong here"
         offsets = [(0, 5), (6, 8), (9, 14), (15, 19)]
@@ -197,13 +222,16 @@ class TestRustPythonParity:
     def test_differential_sweep_rust_vs_floor(self) -> None:
         # A seeded random sweep over varied offsets, thresholds, and a charset that
         # includes Unicode and C0 separators (the str.isspace edge) finds no drift.
+        """A seeded random sweep finds no drift between Rust and Python."""
         if not span_module._RUST_SPAN_MERGE:  # pragma: no cover - accelerator absent
             pytest.skip("Rust span-merge accelerator not installed")
         rng = random.Random(20260616)
         charset = "ab cd.ef\n\t\x1f  xyz,"
         for _ in range(3000):
             resp = "".join(rng.choice(charset) for _ in range(rng.randint(0, 50)))
-            offsets, scores, pos = [], [], 0
+            offsets: list[tuple[int, int]] = []
+            scores: list[float] = []
+            pos = 0
             while pos < len(resp) and len(offsets) < 30:
                 cs = pos
                 ce = min(len(resp), pos + rng.randint(0, 3))
@@ -217,40 +245,52 @@ class TestRustPythonParity:
 
 
 class TestSpanDetection:
+    """The coverage of a detection record."""
+
     def test_coverage_fraction(self) -> None:
+        """Coverage is flagged tokens over response tokens."""
         d = SpanDetection(True, (), 0.9, 3, 12)
         assert d.coverage == pytest.approx(0.25)
 
     def test_coverage_zero_when_no_tokens(self) -> None:
+        """No response tokens give zero coverage."""
         d = SpanDetection(False, (), 0.0, 0, 0)
         assert d.coverage == 0.0
 
 
 class TestDetectorConstruction:
+    """Constructor checks and loading through ``from_pretrained``."""
+
     def test_requires_model_and_tokenizer(self) -> None:
+        """A missing model or tokenizer is refused."""
         with pytest.raises(ValueError, match="required"):
             HallucinationSpanDetector(None, object())
         with pytest.raises(ValueError, match="required"):
             HallucinationSpanDetector(object(), None)
 
     def test_threshold_range_validated(self) -> None:
+        """A threshold outside [0, 1] is refused."""
         with pytest.raises(ValueError, match="token_threshold"):
             HallucinationSpanDetector(object(), object(), token_threshold=1.5)
 
     def test_min_tokens_validated(self) -> None:
+        """``min_tokens`` below 1 is refused."""
         with pytest.raises(ValueError, match="min_tokens"):
             HallucinationSpanDetector(object(), object(), min_tokens=0)
 
     def test_max_length_validated(self) -> None:
+        """``max_length`` below 1 is refused."""
         with pytest.raises(ValueError, match="max_length"):
             HallucinationSpanDetector(object(), object(), max_length=0)
 
     def test_default_model_id(self) -> None:
+        """The default model id is the published span model."""
         assert DEFAULT_SPAN_MODEL == "anulum/director-ragtruth-token-modernbert"
 
     def test_from_pretrained_uses_pinned_revision_and_cuda_device(
-        self, monkeypatch
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Loading pins the revision and moves the model to CUDA when asked."""
         calls: list[tuple[str, str, str]] = []
 
         class FakeModel:
@@ -320,8 +360,10 @@ class TestDetectorConstruction:
         ]
 
     def test_from_pretrained_default_device_does_not_move_model(
-        self, monkeypatch
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Without a device the model stays where it was loaded."""
+
         class FakeModel:
             def __init__(self) -> None:
                 self.device = ""
@@ -366,70 +408,79 @@ class TestDetectorConstruction:
 # ── detect() glue, exercised with a lightweight fake model + tokenizer ──
 
 
-class _FakeEnc(dict):
+class _FakeEnc(dict[str, object]):
     """Mimic a transformers BatchEncoding for the slice detect() touches."""
 
-    def __init__(self, seq_ids, offsets):
+    def __init__(
+        self, seq_ids: Sequence[int | None], offsets: Sequence[tuple[int, int]]
+    ) -> None:
+        """Hold the token ids, the offsets and the sequence ids."""
         super().__init__(input_ids=torch.tensor([[0] * len(seq_ids)]))
         self["offset_mapping"] = (
             _FakeOffsetTensor(offsets) if _USING_FAKE_TORCH else torch.tensor([offsets])
         )
         self._seq_ids = seq_ids
 
-    def sequence_ids(self):
+    def sequence_ids(self) -> Sequence[int | None]:
+        """Return which sequence each token belongs to, as transformers does."""
         return self._seq_ids
 
 
 class _FakeTokenizer:
-    def __init__(self, seq_ids, offsets):
+    """Encode any context and response into fixed tokens."""
+
+    def __init__(
+        self, seq_ids: Sequence[int | None], offsets: Sequence[tuple[int, int]]
+    ) -> None:
+        """Hold the tokens every call returns."""
         self._seq_ids = seq_ids
         self._offsets = offsets
 
-    def __call__(self, *_a, **_k):
+    def __call__(self, *_a: object, **_k: object) -> _FakeEnc:
+        """Return the fixed encoding."""
         return _FakeEnc(self._seq_ids, self._offsets)
 
 
-class _FakeModel(torch.nn.Module):
-    """Returns fixed per-token logits; index 1 is the hallucinated class."""
+class _FakeModel:
+    """Returns fixed per-token logits; index 1 is the hallucinated class.
 
-    def __init__(self, hallucinated_probs):
-        super().__init__()
-        self.lin = torch.nn.Linear(1, 1)  # gives .parameters() a device
+    ``detect`` reads only the device of the first parameter and the ``logits``
+    of the output, so a plain object serves with and without torch.
+    """
+
+    def __init__(self, hallucinated_probs: list[float]) -> None:
+        """Hold the probability of the hallucinated class per token."""
         self._probs = hallucinated_probs
 
-    def parameters(self):
-        if _USING_FAKE_TORCH:
-            yield SimpleNamespace(device="cpu")
-            return
-        yield from super().parameters()
+    def parameters(self) -> Iterator[SimpleNamespace]:
+        """Yield one parameter on the CPU."""
+        yield SimpleNamespace(device="cpu")
 
-    def __call__(self, **inputs):
+    def __call__(self, **_inputs: object) -> SimpleNamespace:
+        """Return an output whose ``logits`` give the fixed probabilities."""
         if _USING_FAKE_TORCH:
-            return self.forward(**inputs)
-        return super().__call__(**inputs)
-
-    def forward(self, **_inputs):
-        if _USING_FAKE_TORCH:
-            logits = torch.FakeLogits(self._probs)
+            logits: object = _FakeLogits(self._probs)
         else:
             rows = [[1.0 - p, p] for p in self._probs]
             logits = torch.log(torch.tensor([rows]).clamp_min(1e-6))
-
-        class _Out:
-            pass
-
-        out = _Out()
-        out.logits = logits
-        return out
+        return SimpleNamespace(logits=logits)
 
 
-def _detector(seq_ids, offsets, probs, **kw):
+def _detector(
+    seq_ids: Sequence[int | None],
+    offsets: Sequence[tuple[int, int]],
+    probs: list[float],
+    *,
+    min_tokens: int = span_module.DEFAULT_MIN_TOKENS,
+) -> HallucinationSpanDetector:
+    """Return a detector over the fake model and tokenizer."""
     return HallucinationSpanDetector(
-        _FakeModel(probs), _FakeTokenizer(seq_ids, offsets), **kw
+        _FakeModel(probs), _FakeTokenizer(seq_ids, offsets), min_tokens=min_tokens
     )
 
 
 def test_detect_empty_response_short_circuits() -> None:
+    """A blank response is not run through the model."""
     det = _detector([None], [(0, 0)], [0.0])
     out = det.detect("ctx", "   ")
     assert out == SpanDetection(False, (), 0.0, 0, 0)
@@ -437,6 +488,7 @@ def test_detect_empty_response_short_circuits() -> None:
 
 def test_detect_flags_response_span_only() -> None:
     # tokens: [CLS] ctx ctx [SEP] resp resp resp ; only response tokens scored.
+    """Only response tokens are scored, and the hallucinated one is flagged."""
     resp = "Paris is wrong"
     seq_ids = [None, 0, 0, None, 1, 1, 1]
     offsets = [(0, 0), (0, 0), (0, 0), (0, 0), (0, 5), (6, 8), (9, 14)]
@@ -450,6 +502,7 @@ def test_detect_flags_response_span_only() -> None:
 
 
 def test_detect_min_tokens_gate() -> None:
+    """Fewer flagged tokens than ``min_tokens`` do not flag the response."""
     resp = "one two"
     seq_ids = [1, 1]
     offsets = [(0, 3), (4, 7)]
@@ -461,6 +514,7 @@ def test_detect_min_tokens_gate() -> None:
 
 
 def test_detect_all_grounded() -> None:
+    """A fully grounded response has no span, and its coverage is zero."""
     resp = "fully supported answer"
     seq_ids = [1, 1, 1]
     offsets = [(0, 5), (6, 15), (16, 22)]
@@ -473,24 +527,41 @@ def test_detect_all_grounded() -> None:
 class TestGuardWiring:
     """``ProductionGuard.span_detector`` / ``detect_spans`` opt-in gate."""
 
-    def _guard(self, **cfg_kw):
+    def _guard(
+        self, *, enabled: bool, token_threshold: float = 0.5, min_tokens: int = 1
+    ) -> ProductionGuard:
+        """Return a guard with span detection configured as given."""
         from director_ai.core.config import DirectorConfig
         from director_ai.guard import ProductionGuard
 
-        return ProductionGuard(config=DirectorConfig(**cfg_kw))
+        return ProductionGuard(
+            config=DirectorConfig(
+                span_detection_enabled=enabled,
+                span_token_threshold=token_threshold,
+                span_min_tokens=min_tokens,
+            )
+        )
 
     def test_disabled_raises(self) -> None:
-        guard = self._guard(span_detection_enabled=False)
+        """With span detection disabled the detector is refused."""
+        guard = self._guard(enabled=False)
         with pytest.raises(RuntimeError, match="span detection is disabled"):
             _ = guard.span_detector
 
-    def test_enabled_builds_and_delegates(self, monkeypatch) -> None:
+    def test_enabled_builds_and_delegates(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """With it enabled the guard builds the detector once and delegates to it."""
         sentinel = _detector([1], [(0, 4)], [0.99])
-        captured = {}
+        model_ids: list[str] = []
+        options: list[dict[str, object]] = []
 
-        def fake_from_pretrained(model_id, **kw):
-            captured["model_id"] = model_id
-            captured["kw"] = kw
+        def fake_from_pretrained(
+            model_id: str, **kw: object
+        ) -> HallucinationSpanDetector:
+            """Record the build arguments and return the prepared detector."""
+            model_ids.append(model_id)
+            options.append(kw)
             return sentinel
 
         monkeypatch.setattr(
@@ -500,15 +571,11 @@ class TestGuardWiring:
                 lambda cls, model_id, **kw: fake_from_pretrained(model_id, **kw)
             ),
         )
-        guard = self._guard(
-            span_detection_enabled=True,
-            span_token_threshold=0.9,
-            span_min_tokens=2,
-        )
+        guard = self._guard(enabled=True, token_threshold=0.9, min_tokens=2)
         assert guard.span_detector is sentinel
-        assert captured["model_id"] == "anulum/director-ragtruth-token-modernbert"
-        assert captured["kw"]["token_threshold"] == 0.9
-        assert captured["kw"]["min_tokens"] == 2
+        assert model_ids == ["anulum/director-ragtruth-token-modernbert"]
+        assert options[0]["token_threshold"] == 0.9
+        assert options[0]["min_tokens"] == 2
         # second access is cached (no rebuild)
         assert guard.span_detector is sentinel
         # detect_spans delegates to the detector
