@@ -102,15 +102,18 @@ class ResponseDefenceMixin:
         """Detect prompt injection effects in a response via NLI divergence.
 
         Lazily initialises InjectionDetector on first call using config
-        thresholds.  Reuses the scorer's NLI model when available.
+        thresholds.  Reuses the scorer's NLI model when available, and gives
+        the detector an ``InputSanitizer`` so stage 1 scores the user query.
         """
         if self._injection_detector is None:
             from director_ai.core.safety.injection import InjectionDetector
+            from director_ai.core.safety.sanitizer import InputSanitizer
 
             nli = getattr(self._scorer, "_nli", None)
             cfg = self._config
             self._injection_detector = InjectionDetector(
                 nli_scorer=nli,
+                sanitizer=InputSanitizer(block_threshold=cfg.sanitizer_block_threshold),
                 injection_threshold=cfg.injection_threshold,
                 drift_threshold=cfg.injection_drift_threshold,
                 injection_claim_threshold=cfg.injection_claim_threshold,

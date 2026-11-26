@@ -482,6 +482,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     That form is used for matching only. Arabic, Devanagari, Thai and
     Vietnamese text is never blocked for its marks.
   - `scrub()`, whose output feeds the NLI model, is unchanged.
+- `ProductionGuard.check_injection`, and so `firewall()`, now builds its
+  `InjectionDetector` with an `InputSanitizer`, using the configured
+  `sanitizer_block_threshold`. Without one, stage 1 scored every user
+  query 0.0, so the combined score carried only the response stage. An
+  injection in the query added nothing. The scorer's own injection
+  detection already passed a sanitizer.
 
 ## [3.21.0] - 2026-07-29
 
