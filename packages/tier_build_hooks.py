@@ -30,6 +30,7 @@ error when these modules are absent.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 from setuptools.command.build_py import build_py
@@ -66,6 +67,54 @@ def paid_module_names() -> frozenset[str]:
     )
 
 
+def _module_triples(found: object) -> list[tuple[str, str, str]]:
+    """Return setuptools' module listing as checked ``(package, module, file)`` triples.
+
+    ``build_py.find_package_modules`` is untyped in setuptools and in its
+    stubs, so its result is checked here instead of trusted.
+
+    Parameters
+    ----------
+    found : object
+        The value ``find_package_modules`` returned.
+
+    Returns
+    -------
+    list[tuple[str, str, str]]
+        The same triples, item by item.
+
+    Raises
+    ------
+    TypeError
+        If ``found`` is not a list, or an item is not a tuple of three str,
+        naming the first such item by index.
+    """
+    if not isinstance(found, list):
+        raise TypeError(
+            f"find_package_modules must return a list, got {type(found).__name__}"
+        )
+    items: list[object] = found
+    triples: list[tuple[str, str, str]] = []
+    for index, item in enumerate(items):
+        parts: tuple[object, ...] = item if isinstance(item, tuple) else ()
+        if len(parts) != 3:
+            raise TypeError(
+                f"find_package_modules item {index} must be a (package, module, file) "
+                f"tuple, got {item!r}"
+            )
+        package, module, path = parts
+        if not (
+            isinstance(package, str)
+            and isinstance(module, str)
+            and isinstance(path, str)
+        ):
+            raise TypeError(
+                f"find_package_modules item {index} must hold three str, got {item!r}"
+            )
+        triples.append((package, module, path))
+    return triples
+
+
 class FreeTierBuildPy(build_py):
     """``build_py`` that keeps the paid single modules out of the free wheel."""
 
@@ -89,9 +138,10 @@ class FreeTierBuildPy(build_py):
             The ``(package, module, file)`` triples setuptools would build,
             minus the entries listed in ``paid_tier_manifest.json``.
         """
-        # type-ignore reason: types-setuptools leaves find_package_modules
-        # unannotated, so the super() call is "untyped" to strict mypy.
-        modules = super().find_package_modules(package, package_dir)  # type: ignore[no-untyped-call]
+        # setuptools and types-setuptools leave find_package_modules untyped,
+        # so its result is read as an object and checked by _module_triples.
+        find: Callable[..., object] = super().find_package_modules
+        modules = _module_triples(find(package, package_dir))
         return [
             (pkg, mod, path)
             for pkg, mod, path in modules

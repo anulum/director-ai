@@ -17,10 +17,16 @@ These tests pin the parity so the boundary cannot drift silently.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import tomllib
 from pathlib import Path
+from types import ModuleType
+
+import pytest
+from setuptools.command.build_py import build_py
+from setuptools.dist import Distribution
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -211,3 +217,63 @@ def test_build_hooks_agree_with_the_manifest() -> None:
     assert hooks.paid_module_paths() == frozenset(PAID_MODULES)
     assert "director_ai.server" in hooks.paid_module_names()
     assert hooks.FreeTierBuildPy._paid_names == hooks.paid_module_names()
+
+
+def _load_hooks() -> ModuleType:
+    """Load ``packages/tier_build_hooks.py`` as the three ``setup.py`` files do."""
+    spec = importlib.util.spec_from_file_location(
+        "tier_build_hooks", ROOT / "packages" / "tier_build_hooks.py"
+    )
+    assert spec is not None and spec.loader is not None
+    hooks = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hooks)
+    return hooks
+
+
+def test_the_free_build_filters_paid_modules_from_real_setuptools_output(
+    tmp_path: Path,
+) -> None:
+    """The free hook reads setuptools' real module listing and drops paid modules."""
+    hooks = _load_hooks()
+    package_dir = tmp_path / "director_ai"
+    package_dir.mkdir()
+    for name in ("__init__.py", "server.py", "free_module.py"):
+        (package_dir / name).write_text("", encoding="utf-8")
+    distribution = Distribution()
+    distribution.script_name = str(tmp_path / "setup.py")
+    command = hooks.FreeTierBuildPy(distribution)
+
+    found = command.find_package_modules("director_ai", str(package_dir))
+
+    names = {(package, module) for package, module, _path in found}
+    assert names == {("director_ai", "__init__"), ("director_ai", "free_module")}
+    assert all(isinstance(path, str) for _package, _module, path in found)
+
+
+@pytest.mark.parametrize(
+    ("listing", "message"),
+    [
+        (("director_ai", "module", "file.py"), "must return a list"),
+        ([("director_ai", "module")], "item 0 must be a"),
+        ([("director_ai", "a", "a.py"), "b.py"], "item 1 must be a"),
+        ([("director_ai", 7, "file.py")], "item 0 must hold three str"),
+    ],
+    ids=["not-a-list", "pair", "not-a-tuple", "not-str"],
+)
+def test_a_setuptools_listing_of_another_shape_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, listing: object, message: str
+) -> None:
+    """The untyped setuptools result is checked item by item, not trusted."""
+    hooks = _load_hooks()
+
+    def find_package_modules(self: build_py, package: str, package_dir: str) -> object:
+        """Return the listing under test instead of globbing the package."""
+        return listing
+
+    monkeypatch.setattr(build_py, "find_package_modules", find_package_modules)
+    distribution = Distribution()
+    distribution.script_name = str(tmp_path / "setup.py")
+    command = hooks.FreeTierBuildPy(distribution)
+
+    with pytest.raises(TypeError, match=message):
+        command.find_package_modules("director_ai", str(tmp_path))
