@@ -227,6 +227,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The ReDoS guard on operator-supplied regexes now also walks both arms
+  of a conditional group. It skipped `(?(1)…|…)` entirely, so a pattern
+  such as `(a)?(?(1)(b+)+$|c)` passed the guard although it backtracks
+  catastrophically: a 26-character input already took 1.75 s, and each
+  further character doubles it. The guard's import of the parser and its
+  walk over the parsed pattern are now typed, with both type ignores
+  gone, and a repeat whose bound it cannot read counts as unbounded, so
+  an unknown parser shape fails closed.
 - The Vault, AWS and Azure secrets backends name the client calls they
   make and read every response by its shape. The calls sat behind type
   ignores on an untyped client. An AWS secret blob that was valid JSON

@@ -9,7 +9,7 @@
     "python_model_classes": 1212,
     "python_model_source_modules": 621,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 903
+    "test_files": 904
   },
   "documentation": {
     "public_pages": [
@@ -6906,6 +6906,7 @@
       "tests/test_redis_enterprise.py",
       "tests/test_redis_enterprise_real_surface.py",
       "tests/test_redteam_engine.py",
+      "tests/test_regex_guard_constructs.py",
       "tests/test_release_gate_blockers.py",
       "tests/test_release_gate_evidence.py",
       "tests/test_report_generator.py",

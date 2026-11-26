@@ -21,11 +21,18 @@ to clear the guard; the error says which construct was rejected.
 from __future__ import annotations
 
 import re
+from typing import TYPE_CHECKING
 
 # The package floor is Python 3.11, where the sre parser lives at
 # re._parser (private but stable across 3.11-3.13; the guard's tests
-# exercise it on every supported version in CI).
-from re import _parser as _sre_parser  # type: ignore[attr-defined]
+# exercise it on every supported version in CI). The type stubs describe
+# it under its public alias sre_parse, which on 3.11+ re-exports
+# re._parser unchanged and warns on import, so only the type checker
+# reads that name.
+if TYPE_CHECKING:
+    import sre_parse as _sre_parser
+else:
+    from re import _parser as _sre_parser
 
 __all__ = ["ensure_safe_pattern"]
 
@@ -35,6 +42,9 @@ _MAX_PATTERN_LENGTH = 4096
 #: A bounded repeat above this count is treated as unbounded — ``{2,4000}``
 #: backtracks just as catastrophically as ``+`` when nested.
 _UNBOUNDED_FLOOR = 256
+
+#: The parser's repeat constructs: greedy, lazy and possessive.
+_REPEATS = frozenset({"MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT"})
 
 
 def ensure_safe_pattern(
@@ -85,34 +95,87 @@ def ensure_safe_pattern(
     return re.compile(pattern, flags)
 
 
-def _has_nested_unbounded_repeat(parsed: object, *, inside_unbounded: bool) -> bool:
-    """Walk one parsed subpattern for the nested-unbounded-repeat shape."""
-    for op, arg in parsed:  # type: ignore[attr-defined]
-        name = str(op)
-        if name in ("MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT"):
-            _min_count, max_count, subpattern = arg
-            unbounded = (
-                max_count == _sre_parser.MAXREPEAT or max_count >= _UNBOUNDED_FLOOR
-            )
-            if unbounded and inside_unbounded:
-                return True
+def _items(arg: object, size: int) -> tuple[object, ...]:
+    """Return ``arg`` when it is a tuple of ``size`` items, else ``()``."""
+    if isinstance(arg, tuple) and len(arg) == size:
+        items: tuple[object, ...] = arg
+        return items
+    return ()
+
+
+def _subpatterns(*values: object) -> list[_sre_parser.SubPattern]:
+    """Return the values that are parsed subpatterns, in order.
+
+    A list of subpatterns, as a branch holds, is flattened. Other values,
+    such as the ``None`` of a conditional group without a "no" branch, are
+    skipped.
+    """
+    found: list[_sre_parser.SubPattern] = []
+    for value in values:
+        if isinstance(value, _sre_parser.SubPattern):
+            found.append(value)
+        elif isinstance(value, list):
+            alternatives: list[object] = value
+            found.extend(_subpatterns(*alternatives))
+    return found
+
+
+def _nested(name: str, arg: object) -> tuple[list[_sre_parser.SubPattern], bool]:
+    """Return the subpatterns nested in one parsed construct.
+
+    Parameters
+    ----------
+    name : str
+        The construct's opcode name, such as ``"MAX_REPEAT"``.
+    arg : object
+        The construct's argument from the parser.
+
+    Returns
+    -------
+    tuple[list[SubPattern], bool]
+        The nested subpatterns, and whether the construct is a repeat
+        without a usable bound. A repeat whose bound is not an int counts
+        as unbounded, so a parser shape the guard does not know fails
+        closed.
+    """
+    if name in _REPEATS:
+        items = _items(arg, 3)
+        bound = items[1] if items else None
+        unbounded = (
+            not isinstance(bound, int)
+            or bound == _sre_parser.MAXREPEAT
+            or bound >= _UNBOUNDED_FLOOR
+        )
+        return _subpatterns(*items[2:]), unbounded
+    if name == "SUBPATTERN":
+        return _subpatterns(*_items(arg, 4)[3:]), False
+    if name == "BRANCH":
+        return _subpatterns(*_items(arg, 2)[1:]), False
+    if name in ("ASSERT", "ASSERT_NOT"):
+        return _subpatterns(*_items(arg, 2)[1:]), False
+    if name == "GROUPREF_EXISTS":
+        return _subpatterns(*_items(arg, 3)[1:]), False
+    if name == "ATOMIC_GROUP":
+        return _subpatterns(arg), False
+    return [], False
+
+
+def _has_nested_unbounded_repeat(
+    parsed: _sre_parser.SubPattern, *, inside_unbounded: bool
+) -> bool:
+    """Walk one parsed subpattern for the nested-unbounded-repeat shape.
+
+    Every construct that holds a subpattern is walked: repeats, groups,
+    branches, lookarounds, atomic groups and both arms of a conditional
+    group.
+    """
+    for op, arg in parsed.data:
+        children, unbounded = _nested(str(op), arg)
+        if unbounded and inside_unbounded:
+            return True
+        for child in children:
             if _has_nested_unbounded_repeat(
-                subpattern, inside_unbounded=inside_unbounded or unbounded
+                child, inside_unbounded=inside_unbounded or unbounded
             ):
-                return True
-        elif name == "SUBPATTERN":
-            if _has_nested_unbounded_repeat(arg[3], inside_unbounded=inside_unbounded):
-                return True
-        elif name == "BRANCH":
-            for alternative in arg[1]:
-                if _has_nested_unbounded_repeat(
-                    alternative, inside_unbounded=inside_unbounded
-                ):
-                    return True
-        elif name in ("ASSERT", "ASSERT_NOT"):
-            if _has_nested_unbounded_repeat(arg[1], inside_unbounded=inside_unbounded):
-                return True
-        elif name == "ATOMIC_GROUP":
-            if _has_nested_unbounded_repeat(arg, inside_unbounded=inside_unbounded):
                 return True
     return False
