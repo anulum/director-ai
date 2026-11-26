@@ -6,10 +6,10 @@
     "optional_extras": 62,
     "public_api_exports": 227,
     "public_documentation_pages": 209,
-    "python_model_classes": 1212,
-    "python_model_source_modules": 621,
+    "python_model_classes": 1214,
+    "python_model_source_modules": 622,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 906
+    "test_files": 907
   },
   "documentation": {
     "public_pages": [
@@ -2216,6 +2216,10 @@
         "path": "src/director_ai/integrations/autogen_swarm.py"
       },
       {
+        "name": "GrpcRegistrationError",
+        "path": "src/director_ai/_grpc_registration.py"
+      },
+      {
         "name": "GuardAction",
         "path": "src/director_ai/core/routing/economics.py"
       },
@@ -4276,6 +4280,10 @@
         "path": "src/director_ai/core/retrieval/vector_store/embedding.py"
       },
       {
+        "name": "ServicerRegistration",
+        "path": "src/director_ai/_grpc_registration.py"
+      },
+      {
         "name": "ServingMemoryBudget",
         "path": "src/director_ai/model_lifecycle/promotion_records.py"
       },
@@ -5201,6 +5209,7 @@
       "src/director_ai/_finetune_operator_benchmark.py",
       "src/director_ai/_finetune_schemas.py",
       "src/director_ai/_finetune_worker.py",
+      "src/director_ai/_grpc_registration.py",
       "src/director_ai/_guard_canary.py",
       "src/director_ai/_guard_defence.py",
       "src/director_ai/_guard_distributed.py",
@@ -6552,6 +6561,7 @@
       "tests/test_grounded_logical_premise.py",
       "tests/test_grounding_judge.py",
       "tests/test_grpc_api_docs.py",
+      "tests/test_grpc_registration.py",
       "tests/test_grpc_scoring.py",
       "tests/test_grpc_server.py",
       "tests/test_grpc_server_real_surface.py",

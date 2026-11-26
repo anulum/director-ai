@@ -431,13 +431,15 @@ def create_grpc_server(
 
     if has_proto:
         from . import director_pb2_grpc
+        from ._grpc_registration import servicer_registration
 
-        # The generated grpc ``*_pb2_grpc`` stubs are untyped, so this
-        # registration call is untyped to mypy.
-        director_pb2_grpc.add_DirectorServiceServicer_to_server(  # type: ignore[no-untyped-call]
-            DirectorServicer(),
-            server,
+        # The generated ``*_pb2_grpc`` module is untyped, so its registration
+        # function is checked here, where the server is built, before it is
+        # called.
+        register = servicer_registration(
+            director_pb2_grpc, "add_DirectorServiceServicer_to_server", DirectorServicer
         )
+        register(DirectorServicer(), server)
     else:
         logger.warning(
             "Proto stubs not found — run scripts/gen_proto.sh. "

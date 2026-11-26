@@ -227,6 +227,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Both gRPC servers check the generated registration function before
+  they call it. The `*_pb2_grpc` modules are generated without types, so
+  the servers called `add_…Servicer_to_server` behind type ignores. Each
+  server now reads the function from its module, checks when the server
+  is built that it exists, is callable and takes exactly
+  `(servicer, server)`, and refuses anything else with
+  `GrpcRegistrationError`; importing the package does not depend on it.
 - The `director-ai-lite` streaming guard now halts when an injected
   scorer returns a NaN or infinite coherence. Every comparison with NaN
   is false, so such a score never fell below the threshold and the guard

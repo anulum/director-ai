@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING
 
 import grpc
 
+from director_ai._grpc_registration import servicer_registration
 from director_ai.core.retrieval.knowledge import GroundTruthStore
 from director_ai.core.scoring.scorer import CoherenceScorer
 from director_ai.proto.converters import verdict_to_proto
@@ -198,12 +199,12 @@ def serve(
             ("grpc.max_receive_message_length", 8 * 1024 * 1024),
         ),
     )
-    # The generated grpc ``*_pb2_grpc`` stubs are untyped, so this registration
-    # call is untyped to mypy.
-    rpc.add_CoherenceScoringServicer_to_server(  # type: ignore[no-untyped-call]
-        service or CoherenceScoringService(),
-        server,
+    # The generated ``*_pb2_grpc`` module is untyped, so its registration
+    # function is checked here, where the server is built, before it is called.
+    register = servicer_registration(
+        rpc, "add_CoherenceScoringServicer_to_server", rpc.CoherenceScoringServicer
     )
+    register(service or CoherenceScoringService(), server)
     port = server.add_insecure_port(listen_addr)
     server.start()
     logger.info(
