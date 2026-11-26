@@ -32,7 +32,7 @@ import logging
 import threading
 import time
 from concurrent import futures
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import grpc
 
@@ -46,31 +46,54 @@ from director_ai.proto.director.v1 import director_pb2_grpc as rpc
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
 
-    from director_ai.core.types import CoherenceScore
-
-__all__ = ["CoherenceScoringService", "serve"]
+__all__ = ["ClaimReviewer", "CoherenceScoringService", "ReviewScore", "serve"]
 
 logger = logging.getLogger("DirectorAI.gRPC.Scoring")
+
+
+class ReviewScore(Protocol):
+    """The part of a review's score that a verdict reports."""
+
+    @property
+    def score(self) -> float:
+        """Return the coherence score in [0, 1]."""
+        ...
+
+
+class ClaimReviewer(Protocol):
+    """What the service needs from its scorer: one ``review`` call.
+
+    :class:`CoherenceScorer` satisfies it, and so does any stand-in with the
+    same call, which lets tests and alternative scorers avoid loading NLI.
+    """
+
+    def review(
+        self, prompt: str, action: str, *, tenant_id: str = ""
+    ) -> tuple[bool, ReviewScore]:
+        """Review ``action`` against ``prompt``; return approval and the score."""
+        ...
 
 
 class CoherenceScoringService(rpc.CoherenceScoringServicer):
     """Implementation of ``director.v1.CoherenceScoring``.
 
-    The service delegates scoring to an injected
-    :class:`CoherenceScorer`. Tests may pass a stub scorer through
-    ``scorer=`` to avoid loading NLI models.
+    The service delegates scoring to an injected :class:`ClaimReviewer`,
+    a :class:`CoherenceScorer` by default. Tests may pass a stub scorer
+    through ``scorer=`` to avoid loading NLI models. ``store`` is the
+    grounding store that requests push their documents into; the default
+    scorer reads its facts from it.
     """
 
     def __init__(
         self,
         *,
-        scorer: CoherenceScorer | None = None,
+        scorer: ClaimReviewer | None = None,
         store: GroundTruthStore | None = None,
         threshold: float = 0.5,
         use_nli: bool | None = False,
     ) -> None:
         self._store = store if store is not None else GroundTruthStore()
-        self._scorer = (
+        self._scorer: ClaimReviewer = (
             scorer
             if scorer is not None
             else CoherenceScorer(
@@ -158,12 +181,12 @@ class CoherenceScoringService(rpc.CoherenceScoringServicer):
 
 def _score_to_verdict(
     *,
-    score: CoherenceScore,
+    score: ReviewScore,
     approved: bool,
     hard_limit: float,
 ) -> pb.CoherenceVerdict:
     return verdict_to_proto(
-        score=getattr(score, "score", 0.0),
+        score=score.score,
         halted=not approved,
         halt_reason="coherence" if not approved else "none",
         hard_limit=hard_limit,

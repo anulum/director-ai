@@ -6,7 +6,7 @@
     "optional_extras": 62,
     "public_api_exports": 227,
     "public_documentation_pages": 209,
-    "python_model_classes": 1226,
+    "python_model_classes": 1228,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
     "test_files": 916
@@ -934,6 +934,10 @@
       {
         "name": "ClaimRelation",
         "path": "src/director_ai/core/symbolic_chain/claims.py"
+      },
+      {
+        "name": "ClaimReviewer",
+        "path": "src/director_ai/grpc_scoring.py"
       },
       {
         "name": "ClaimVerdict",
@@ -3974,6 +3978,10 @@
       {
         "name": "ReviewResult",
         "path": "src/director_ai/core/types.py"
+      },
+      {
+        "name": "ReviewScore",
+        "path": "src/director_ai/grpc_scoring.py"
       },
       {
         "name": "ReviewSubmission",

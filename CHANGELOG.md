@@ -185,6 +185,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `CoherenceScoringService` takes any `ClaimReviewer` as `scorer=`.
+  That is a Protocol with the one `review(prompt, action, *,
+  tenant_id=...)` call the service makes, returning approval and a
+  `ReviewScore`. `CoherenceScorer` satisfies it unchanged. The verdict
+  reads `score.score` directly, typed by `ReviewScore`. Behaviour is
+  unchanged.
 - The knowledge guard and the contradiction halt now type their
   collaborators by what they use, not by one concrete class.
   - **The knowledge guard.** `ConflictAwareKnowledgeGuard` takes any
