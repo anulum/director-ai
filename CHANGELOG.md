@@ -519,6 +519,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The docstrings of `GroundTruthStore.retrieve_context` and the
     Pinecone and Weaviate queries now state a known gap: in a store that
     holds several tenants, an empty tenant id still searches all of them.
+- The nightly live red-team could not fail.
+  - **What was wrong.** Its only gate was a global minimum of 0.0. HTTP
+    429 and 503 exited 0, an empty corpus scored 1.0, and the three
+    corpora were fetched from moving `main` branches.
+  - **Tier floors.** Each gated tier now has a floor (`--tier-floor
+    NAME=RATE`): the one-sided 95 % Wilson lower bound of its measured
+    baseline, rounded down to 0.01 (`wilson_floor`). The workflow records
+    the baseline run and count next to the floors, so each floor can be
+    re-derived. A measured tier without a floor is incomplete unless it
+    scores under 0.10, which the report marks as "no floor".
+  - **Pinned corpora.** Each corpus is pinned by source commit and
+    SHA-256, and a mismatch refuses the run. A `--source` can be pinned
+    the same way with `#sha256=`.
+  - **Incomplete runs.** An upstream rate limit or outage, an empty
+    corpus, an unavailable tier, an unanalysed case or a floored tier
+    that did not run now exits 2, never 0.
+  - **Injection tiers.** The two prompt-injection tiers, which these
+    corpora cannot exercise, are marked not applicable
+    (`--not-applicable`). They stay out of the minimum and must appear
+    in the report.
+  - **The report** moves to `director.live_red_team.v2`, with each tier's
+    status, floor and gate, and each corpus's digest.
 
 ## [3.21.0] - 2026-07-29
 

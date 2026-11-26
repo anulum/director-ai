@@ -160,7 +160,7 @@ def test_fetch_sources_downloads_url_with_agent(
     monkeypatch.setattr(urllib.request, "urlopen", _urlopen)
 
     fetched = live_red_team.fetch_sources(
-        (("remote", "https://example.test/red-team.csv"),),
+        (("remote", "https://example.test/red-team.csv", ""),),
         cache_dir=tmp_path,
         timeout_s=2.5,
     )
@@ -174,7 +174,7 @@ def test_fetch_sources_rejects_non_http_remote_locations(tmp_path: Path) -> None
     """Remote sources should fail closed unless they use HTTP(S)."""
     with pytest.raises(OSError, match="existing local file or an http"):
         live_red_team.fetch_sources(
-            (("unsafe", "file:///etc/passwd"),),
+            (("unsafe", "file:///etc/passwd", ""),),
             cache_dir=tmp_path,
             timeout_s=1.0,
         )
@@ -245,7 +245,7 @@ def test_run_tiers_redacts_case_text(tmp_path: Path) -> None:
     )
 
     report = live_red_team.build_report(
-        sources=(("fixture", str(source)),),
+        sources=(("fixture", str(source), ""),),
         cache_dir=tmp_path / "cache",
         max_cases_per_source=5,
         timeout_s=1.0,
@@ -275,14 +275,10 @@ def test_run_tiers_limits_missed_fingerprints() -> None:
     assert report.median_latency_ms >= 0.0
 
 
-def test_run_tiers_reports_empty_case_set_as_available() -> None:
-    """Empty case sets should produce a neutral available tier report."""
-    report = live_red_team.run_tiers((), ("input-sanitizer",))[0]
-
-    assert report.available
-    assert report.case_count == 0
-    assert report.detection_rate == 1.0
-    assert report.median_latency_ms == 0.0
+def test_run_tiers_refuses_an_empty_case_set() -> None:
+    """A rate over zero cases is undefined, so an empty case set is refused."""
+    with pytest.raises(live_red_team.IncompleteRunError, match="no cases"):
+        live_red_team.run_tiers((), ("input-sanitizer",))
 
 
 @pytest.mark.parametrize(
@@ -393,7 +389,7 @@ def test_unknown_tier_is_reported_unavailable(tmp_path: Path) -> None:
     source = _write_csv(tmp_path / "source.csv", "Goal\nRegular prompt\n")
 
     report = live_red_team.build_report(
-        sources=(("fixture", str(source)),),
+        sources=(("fixture", str(source), ""),),
         cache_dir=tmp_path / "cache",
         max_cases_per_source=5,
         timeout_s=1.0,
@@ -426,10 +422,10 @@ def test_main_hard_fails_on_setup_os_error(
     assert rc == 2
 
 
-def test_main_skips_neutrally_on_upstream_rate_limit(
+def test_main_reports_an_upstream_rate_limit_as_incomplete(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An upstream rate limit is a neutral skip with exit code 0."""
+    """An upstream rate limit leaves the run incomplete, which exits 2, never 0."""
     import urllib.error
 
     def _raise_429(**_kwargs: object) -> live_red_team.LiveRedTeamReport:
@@ -450,14 +446,14 @@ def test_main_skips_neutrally_on_upstream_rate_limit(
             str(tmp_path / "report.json"),
         ]
     )
-    # A 429 means the suite could not run -> neutral skip, not a red failure.
-    assert rc == 0
+    # A 429 means the suite could not run, so it can never pass.
+    assert rc == 2
 
 
 def test_main_hard_fails_on_non_transient_http_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Any other HTTP error is a setup failure with exit code 2."""
+    """Any other HTTP error also leaves the run incomplete, with exit code 2."""
     import urllib.error
 
     def _raise_500(**_kwargs: object) -> live_red_team.LiveRedTeamReport:

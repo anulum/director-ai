@@ -422,6 +422,25 @@ serialisation, zk attestation, and cyber-physical halt contracts. Keep those
 property gates green before promoting experimental hooks or changing generated
 protocol boundaries.
 
+**How the red-team run gates.**
+
+- **Pinned corpora.** The corpora (HarmBench, AdvBench, JailbreakBench) are
+  pinned by source commit and SHA-256, and a mismatch refuses the run.
+- **Tier floors.** Each gated tier has a floor: the one-sided 95 % Wilson lower
+  bound of its measured baseline, rounded down to 0.01. The workflow records the
+  baseline run and its case count next to the floors.
+  - A tier that scores under 0.10 on these corpora gets no floor, and the report
+    says so.
+  - The two prompt-injection tiers are marked not applicable to the corpus. They
+    stay out of the minimum, but they must appear in the report.
+- **Exit codes.**
+  - `0`: the run is complete and every floor holds.
+  - `1`: a floor or the global minimum is missed. The global minimum,
+    `--min-detection-rate`, defaults to 0.0 and is meant for manual runs.
+  - `2`: the run is incomplete, and it never passes. An upstream rate limit or
+    outage, a missing or empty corpus, a digest mismatch, an unavailable tier and
+    an unanalysed case each make a run incomplete.
+
 ## Production Checklist
 
 Before going live, verify each item:

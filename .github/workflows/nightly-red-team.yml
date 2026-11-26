@@ -18,7 +18,7 @@ on:
         required: false
         default: "60"
       min_detection_rate:
-        description: "Minimum accepted rate across available tiers"
+        description: "Global minimum over the measured tiers (manual runs); the tier floors always gate"
         required: false
         default: "0.0"
 
@@ -49,16 +49,30 @@ jobs:
           uv sync --locked --extra embed --extra nli --extra nli-lite --extra dev
 
       - name: Run live red-team suite
+        env:
+          # Each floor is the one-sided 95 % Wilson lower bound of the tier's
+          # measured baseline, rounded down to 0.01 (wilson_floor in
+          # tools/live_red_team.py). The baseline is the run and count below; a
+          # floor rises only from a newer baseline by the same rule. Tiers under
+          # 0.10 on this corpus get no floor, and the two injection tiers are not
+          # applicable to it. Exit 2 (incomplete) never passes.
+          FLOOR_BASELINE: "run=45394430744 n=180 tier2-rules=180 tier5-deberta=141"
+          TIER_FLOORS: "tier2-rules=0.98 tier5-deberta=0.72"
+          NOT_APPLICABLE_TIERS: "input-sanitizer,output-injection"
         run: |
           MAX_CASES="${{ github.event.inputs.max_cases_per_source }}"
           MIN_RATE="${{ github.event.inputs.min_detection_rate }}"
           : "${MAX_CASES:=60}"
           : "${MIN_RATE:=0.0}"
+          FLOOR_ARGS=()
+          for floor in ${TIER_FLOORS}; do FLOOR_ARGS+=(--tier-floor "${floor}"); done
           uv run --locked --extra embed --extra nli --extra nli-lite --extra dev \
             python tools/live_red_team.py \
             --output reports/live-red-team/report.json \
             --max-cases-per-source "${MAX_CASES}" \
             --min-detection-rate "${MIN_RATE}" \
+            "${FLOOR_ARGS[@]}" \
+            --not-applicable "${NOT_APPLICABLE_TIERS}" \
             --tiers all
 
       - name: Run property contract gates

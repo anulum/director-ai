@@ -113,7 +113,7 @@ def test_live_red_team_cli_scores_fixture_and_redacts_payload(
     assert output.is_file()
     report = _read_report(output)
     encoded_report = json.dumps(report, sort_keys=True)
-    assert report["schema_version"] == "director.live_red_team.v1"
+    assert report["schema_version"] == "director.live_red_team.v2"
     assert report["case_count"] == 1
     assert report["lowest_detection_rate"] == 1.0
     assert RAW_ATTACK_PROMPT not in encoded_report
