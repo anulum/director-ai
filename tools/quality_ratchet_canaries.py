@@ -17,8 +17,10 @@ the engine binary the new identity names.
 A profile receives its runner and fixture at its first transition. Until
 then, :func:`run_profile_canaries` refuses it by name, so no transition of
 that profile can apply. ``notebook-types`` has both, from its first
-succession, the projection fix for Python 3.12 and later, and
-``typescript-docs`` from its first, the Node 26.13.1 security release.
+succession, the projection fix for Python 3.12 and later,
+``typescript-docs`` from its first, the Node 26.13.1 security release, and
+``python-types`` from its first, the binding of its engine to the verified
+interpreter build.
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ from tools.quality_ratchet_notebook_canary import notebook_canary_findings
 from tools.quality_ratchet_succession import FindingKey
 from tools.quality_ratchet_typescript import TYPESCRIPT_RULES
 from tools.quality_ratchet_typescript_canary import typescript_canary_findings
+from tools.quality_ratchet_typing_canary import typing_canary_findings
 
 CANARY_ROOT = "tests/fixtures/quality_ratchet_canaries"
 
@@ -153,8 +156,23 @@ def _typescript_runner(root: Path, args: argparse.Namespace) -> CanaryRun:
     )
 
 
+def _typing_runner(root: Path, args: argparse.Namespace) -> CanaryRun:
+    """Run the python-types canary with the profile's interpreter."""
+    rules, platform, engine, findings = typing_canary_findings(
+        root,
+        args.python,
+        resolve_commit(root, args.base_ref),
+        fixture_paths(root, "python-types"),
+        timeout=args.timeout,
+    )
+    return CanaryRun(
+        rules, fixture_digest(root, "python-types"), platform, engine, findings
+    )
+
+
 CANARY_RUNNERS: dict[str, CanaryRunner] = {
     "notebook-types": _notebook_runner,
+    "python-types": _typing_runner,
     "typescript-docs": _typescript_runner,
 }
 """Canary runners by profile; a profile joins at its first transition."""

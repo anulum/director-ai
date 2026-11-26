@@ -22,6 +22,7 @@ import time
 import tomllib
 from pathlib import Path
 
+from tools import quality_ratchet_python_engine, quality_ratchet_typing_protocol
 from tools.ci_workflow_inventory import object_mapping
 from tools.quality_ratchet_contracts import (
     SCHEMA,
@@ -36,6 +37,12 @@ from tools.quality_ratchet_inventory import (
     hash_sources,
     python_sources,
     source_path,
+)
+from tools.quality_ratchet_python_engine import (
+    PROBE_CODE,
+    PYTHON_ARTEFACTS,
+    probed_engine,
+    running_engine,
 )
 from tools.quality_ratchet_typing_protocol import (
     parse_typing_environment,
@@ -243,9 +250,42 @@ def _environment(
     return parse_typing_environment(version, installed)
 
 
-def capture_python_typing(
-    root: Path, python: str, *, timeout: float = 120.0
-) -> Snapshot:
+def _engine(
+    root: Path, python: str, deadline: float, environment: dict[str, str]
+) -> tuple[str, str]:
+    """Check both interpreters of the profile against the verified build.
+
+    The running interpreter and the one that runs MyPy are checked against the
+    same platform's :data:`PYTHON_ARTEFACTS` entry, as the notebook profile
+    checks them, so on one host they pass only as the same verified build.
+    """
+    platform, binary = running_engine()
+    probed_engine(
+        _run([python, "-I", "-B", "-c", PROBE_CODE], root, deadline, environment)
+    )
+    return platform, binary
+
+
+def _engine_files() -> tuple[Path, ...]:
+    """Return the modules whose bytes define this profile's analysis."""
+    return tuple(
+        Path(path)
+        for path in (
+            __file__,
+            quality_ratchet_python_engine.__file__,
+            quality_ratchet_typing_protocol.__file__,
+        )
+    )
+
+
+def _file_digest(path: Path) -> str:
+    """Return the SHA-256 of one engine module's bytes."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def analyse_python_typing(
+    root: Path, python: str, *, timeout: float
+) -> tuple[Snapshot, str, str]:
     """Analyse every maintained Python/stub file using the actual strict compiler.
 
     Parameters
@@ -259,16 +299,18 @@ def capture_python_typing(
 
     Returns
     -------
-    Snapshot
-        Original error identities bound to complete Python/stub source bytes.
+    tuple[Snapshot, str, str]
+        Original error identities bound to complete Python/stub source bytes,
+        the engine's platform and its verified interpreter binary digest.
         Notebook typing needs its separate native profile; this profile does not
         claim to type-check notebook JSON or the whole repository.
 
     Raises
     ------
     ValueError, OSError, subprocess.SubprocessError
-        If native process, configuration, syntax, source or environment is
-        unqualified, incomplete or changed during analysis.
+        If an interpreter differs from its verified artefact, or native process,
+        configuration, syntax, source, engine or environment is unqualified,
+        incomplete or changed during analysis.
     """
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("Native quality deadline must be positive and finite")
@@ -282,7 +324,10 @@ def capture_python_typing(
     hashes = hash_sources(root, PYTHON_TYPING_CONFIGURATIONS)
     configuration = _configuration(root)
     environment = _compiler_environment(root)
+    platform, binary = _engine(root, python, deadline, environment)
     installed = _environment(root, python, deadline, environment)
+    engine_files = _engine_files()
+    engine = tuple(_file_digest(path) for path in engine_files)
     identity = hashlib.sha256(
         json.dumps(
             {
@@ -297,6 +342,8 @@ def capture_python_typing(
                 "source_roots": PYTHON_ROOTS,
                 "generated_paths": GENERATED_PYTHON,
                 "generated_modules": sorted(GENERATED_MODULES),
+                "engine": engine,
+                "artefacts": {"engine": PYTHON_ARTEFACTS},
             },
             sort_keys=True,
         ).encode()
@@ -337,11 +384,13 @@ def capture_python_typing(
         or hash_sources(root, paths) != sources
         or hash_sources(root, PYTHON_TYPING_CONFIGURATIONS) != hashes
         or _environment(root, python, deadline, environment) != installed
+        or tuple(_file_digest(path) for path in engine_files) != engine
+        or _engine(root, python, deadline, environment) != (platform, binary)
     ):
         raise ValueError(
-            "Typing source, configuration or environment changed during analysis"
+            "Typing source, configuration, engine or environment changed during analysis"
         )
-    return parse_snapshot(
+    snapshot = parse_snapshot(
         snapshot_payload(
             Snapshot(
                 "python-types",
@@ -353,3 +402,31 @@ def capture_python_typing(
             )
         )
     )
+    return snapshot, platform, binary
+
+
+def capture_python_typing(
+    root: Path, python: str, *, timeout: float = 120.0
+) -> Snapshot:
+    """Analyse every maintained Python/stub file using the actual strict compiler.
+
+    Parameters
+    ----------
+    root : Path
+        Actual selected Git source repository, including pending source additions.
+    python : str
+        Interpreter with the pinned MyPy and actual declared typing environment.
+    timeout : float
+        Positive finite deadline for the entire native analysis, in seconds.
+
+    Returns
+    -------
+    Snapshot
+        Original error identities bound to complete Python/stub source bytes.
+
+    Raises
+    ------
+    ValueError, OSError, subprocess.SubprocessError
+        As :func:`analyse_python_typing` raises them.
+    """
+    return analyse_python_typing(root, python, timeout=timeout)[0]

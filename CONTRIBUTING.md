@@ -25,8 +25,8 @@ make install-hooks
 pytest tests/ -v
 ```
 
-The notebook profile tests run the native check with the pinned quality
-interpreter. Set `DIRECTOR_QUALITY_PYTHON` to it before the full suite, as
+The notebook and Python typing profile tests run the native check with the
+pinned quality interpreter. Set `DIRECTOR_QUALITY_PYTHON` to it before the full suite, as
 described under [Required native quality check](#required-native-quality-check).
 
 ## Python-Only Contributor Path
@@ -212,6 +212,16 @@ for each platform, and only `linux-x64` is listed. The check refuses any other
 build by name, both for the checking interpreter and for the one that runs
 MyPy. The tests that run the notebook check launch the interpreter that
 `DIRECTOR_QUALITY_PYTHON` names, and fail by name when it is unset.
+
+The `python-types` profile binds the same interpreter build. Its identity also
+binds the digests of the typing adapter's modules, so the `notebook-types`
+identity changes with them. Its canary,
+`tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt`, seeds one
+known positive for each MyPy code in the trusted base's baseline. One of them is
+a type comment that suppresses nothing, the positive of `unused-ignore`. The
+`.py.txt` suffix keeps the file out of every profile's inventory and out of the
+Python hooks. The runner analyses it as `tests/canary.py` in a temporary
+repository that holds the typing configuration files.
 
 With the Julia declaration analyzer project instantiated, run
 `make quality-julia-native` to capture diagnostic evidence for the complete Julia

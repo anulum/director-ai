@@ -10,10 +10,11 @@
 from __future__ import annotations
 
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+
+from tests.quality_ratchet_python_support import quality_python
 
 
 def commit_typing_sources(root: Path) -> None:
@@ -49,6 +50,9 @@ def typing_cli(
 ) -> subprocess.CompletedProcess[str]:
     """Invoke the public quality CLI with its actual native Python typing profile.
 
+    The profile refuses any running or MyPy interpreter but the verified
+    build, so the pinned quality interpreter runs the CLI.
+
     Parameters
     ----------
     root : Path
@@ -65,7 +69,7 @@ def typing_cli(
     """
     return subprocess.run(
         [
-            sys.executable,
+            quality_python(),
             "-B",
             "-m",
             "tools.check_quality_ratchet",

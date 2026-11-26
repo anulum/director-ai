@@ -17,7 +17,27 @@ from pathlib import Path
 
 import pytest
 
+from tests.quality_ratchet_python_support import quality_python, run_typing_capture
+from tools.quality_ratchet_contracts import Snapshot, parse_snapshot
 from tools.quality_ratchet_typing import capture_python_typing
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _capture(root: Path) -> Snapshot:
+    """Return the snapshot of a capture that must succeed."""
+    result = run_typing_capture(root)
+    assert result.returncode == 0, result.stdout + result.stderr
+    return parse_snapshot(json.loads(result.stdout))
+
+
+def _refusal(root: Path, python: str = "", timeout: float = 120.0) -> tuple[str, str]:
+    """Return the exception type and message of a capture that must refuse."""
+    result = run_typing_capture(root, python, timeout)
+    assert result.returncode == 3, result.stdout + result.stderr
+    kind, message = json.loads(result.stdout)
+    assert isinstance(kind, str) and isinstance(message, str)
+    return kind, message
 
 
 def commit_typing_sources(root: Path) -> None:
@@ -101,7 +121,7 @@ def test_native_typing_binds_original_zero_based_column(
     typing_repository : Path
         Actual committed fixture supplied to MyPy.
     """
-    snapshot = capture_python_typing(typing_repository, sys.executable)
+    snapshot = _capture(typing_repository)
     assert snapshot.complete and snapshot.profile == "python-types"
     assert snapshot.sources == {
         "src/legacy.py": hashlib.sha256(
@@ -130,7 +150,7 @@ def test_native_typing_retains_each_independent_setup(typing_repository: Path) -
         path = typing_repository / name
         path.parent.mkdir(exist_ok=True)
         path.write_text('quantity: int = "wrong"\n')
-    snapshot = capture_python_typing(typing_repository, sys.executable)
+    snapshot = _capture(typing_repository)
     assert set(snapshot.sources) == {
         "src/legacy.py",
         "setup.py",
@@ -154,7 +174,7 @@ def test_native_typing_clean_source_and_stub(typing_repository: Path) -> None:
     (typing_repository / "src/declared.pyi").write_text(
         "def size(value: str) -> int: ...\n"
     )
-    snapshot = capture_python_typing(typing_repository, sys.executable)
+    snapshot = _capture(typing_repository)
     assert not snapshot.findings and len(snapshot.sources) == 2
 
 
@@ -174,7 +194,7 @@ def test_native_typing_removes_maintained_module_masking(
             'disallow_untyped_defs=false\nfollow_imports="skip"\n'
             'disable_error_code=["no-untyped-def"]\n'
         )
-    snapshot = capture_python_typing(typing_repository, sys.executable)
+    snapshot = _capture(typing_repository)
     assert len(snapshot.findings) == 1
     assert snapshot.findings[0].rule == "no-untyped-def"
 
@@ -236,8 +256,8 @@ def test_native_typing_refuses_actual_syntax_failure(typing_repository: Path) ->
         Actual selected repository.
     """
     (typing_repository / "src/broken.py").write_text("def broken(:\n")
-    with pytest.raises(ValueError, match="completely analyse"):
-        capture_python_typing(typing_repository, sys.executable)
+    kind, message = _refusal(typing_repository)
+    assert kind == "ValueError" and "completely analyse" in message
 
 
 def test_native_typing_actual_process_timeout(typing_repository: Path) -> None:
@@ -248,8 +268,8 @@ def test_native_typing_actual_process_timeout(typing_repository: Path) -> None:
     typing_repository : Path
         Actual selected source repository.
     """
-    with pytest.raises((ValueError, subprocess.TimeoutExpired)):
-        capture_python_typing(typing_repository, sys.executable, timeout=0.000001)
+    kind, _message = _refusal(typing_repository, timeout=0.000001)
+    assert kind in {"ValueError", "TimeoutExpired"}
 
 
 def test_native_typing_absent_interpreter(typing_repository: Path) -> None:
@@ -260,10 +280,10 @@ def test_native_typing_absent_interpreter(typing_repository: Path) -> None:
     typing_repository : Path
         Actual selected source repository.
     """
-    with pytest.raises(FileNotFoundError):
-        capture_python_typing(
-            typing_repository, str(typing_repository / "absent-python")
-        )
+    kind, _message = _refusal(
+        typing_repository, python=str(typing_repository / "absent-python")
+    )
+    assert kind == "FileNotFoundError"
 
 
 def test_native_typing_retains_strict_mode_under_a_module_override(
@@ -278,7 +298,7 @@ def test_native_typing_retains_strict_mode_under_a_module_override(
     """
     with (typing_repository / "pyproject.toml").open("a") as stream:
         stream.write('[[tool.mypy.overrides]]\nmodule="legacy"\nstrict=false\n')
-    snapshot = capture_python_typing(typing_repository, sys.executable)
+    snapshot = _capture(typing_repository)
     assert snapshot.findings[0].rule == "no-untyped-def"
 
 
@@ -292,7 +312,7 @@ def test_native_typing_only_setup_remains_analyzed(typing_repository: Path) -> N
     """
     (typing_repository / "src/legacy.py").unlink()
     (typing_repository / "setup.py").write_text('quantity: int = "wrong"\n')
-    snapshot = capture_python_typing(typing_repository, sys.executable)
+    snapshot = _capture(typing_repository)
     assert len(snapshot.sources) == 1 and snapshot.findings[0].path == "setup.py"
 
 
@@ -324,7 +344,7 @@ def test_native_typing_distinguishes_actual_notes_from_errors(
         Actual selected source repository.
     """
     (typing_repository / "src/legacy.py").write_text("reveal_type(1)\n")
-    snapshot = capture_python_typing(typing_repository, sys.executable)
+    snapshot = _capture(typing_repository)
     assert snapshot.complete and not snapshot.findings
 
 
@@ -350,7 +370,7 @@ def test_native_typing_preserves_only_original_generated_module_boundary(
             '[[tool.mypy.overrides]]\nmodule="director_ai.director_pb2"\n'
             "ignore_errors=true\n"
         )
-    snapshot = capture_python_typing(typing_repository, sys.executable)
+    snapshot = _capture(typing_repository)
     assert snapshot.complete and not snapshot.findings
     assert set(snapshot.sources) == {"src/legacy.py", "src/director_ai/__init__.py"}
 
@@ -377,7 +397,7 @@ def test_native_typing_retains_actual_unused_override_notice_and_unknown_column(
             '[[tool.mypy.overrides]]\nmodule=["never_imported", "other_unused.*"]\n'
             "ignore_missing_imports=true\n"
         )
-    snapshot = capture_python_typing(typing_repository, sys.executable)
+    snapshot = _capture(typing_repository)
     assert snapshot.complete
     assert snapshot.advisories == (
         "mypy-unused-override:never_imported",
@@ -390,3 +410,189 @@ def test_native_typing_retains_actual_unused_override_notice_and_unknown_column(
         assert snapshot.findings[0].line == 1
     else:
         assert not snapshot.findings
+
+
+def test_the_lane_interpreter_is_refused_as_the_running_engine(
+    typing_repository: Path,
+) -> None:
+    """Refuse by name a capture run by the lane's own setup-python build.
+
+    Parameters
+    ----------
+    typing_repository : Path
+        Actual selected source repository.
+    """
+    with pytest.raises(
+        ValueError,
+        match=r"The running Python (binary|tokenize|token) differs from its verified",
+    ):
+        capture_python_typing(typing_repository, sys.executable)
+
+
+def test_a_mypy_interpreter_other_than_the_pinned_build_is_refused(
+    typing_repository: Path,
+) -> None:
+    """Refuse by name a MyPy interpreter that is not the verified build.
+
+    Parameters
+    ----------
+    typing_repository : Path
+        Actual selected source repository.
+    """
+    kind, message = _refusal(typing_repository, python=sys.executable)
+    assert kind == "ValueError"
+    assert message == "The MyPy Python binary differs from its verified artefact"
+
+
+SWAPPED = """
+import sys
+from pathlib import Path
+
+import tools.quality_ratchet_typing as adapter
+
+real = adapter.probed_engine
+probes = []
+
+
+def probed(result):
+    probes.append(result)
+    if len(probes) > 1:
+        raise ValueError("The MyPy Python binary differs from its verified artefact")
+    return real(result)
+
+
+adapter.probed_engine = probed
+try:
+    adapter.capture_python_typing(Path(sys.argv[1]), sys.executable)
+except ValueError as error:
+    print(len(probes), error)
+"""
+
+
+def test_the_mypy_interpreter_is_checked_again_after_the_analysis(
+    typing_repository: Path,
+) -> None:
+    """Refuse a MyPy interpreter that no longer passes when the analysis ends.
+
+    Parameters
+    ----------
+    typing_repository : Path
+        Actual selected source repository.
+    """
+    result = subprocess.run(
+        [quality_python(), "-B", "-c", SWAPPED, str(typing_repository)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == (
+        "2 The MyPy Python binary differs from its verified artefact"
+    )
+
+
+CHANGED_ENGINE = """
+import sys
+from pathlib import Path
+
+import tools.quality_ratchet_typing as adapter
+
+real = adapter._file_digest
+reads = []
+
+
+def digest(path):
+    reads.append(path.name)
+    return real(path) if len(reads) <= 3 else "0" * 64
+
+
+adapter._file_digest = digest
+try:
+    adapter.capture_python_typing(Path(sys.argv[1]), sys.executable)
+except ValueError as error:
+    print(reads[:3], len(reads), error)
+"""
+
+
+def test_an_engine_module_changed_during_the_analysis_is_refused(
+    typing_repository: Path,
+) -> None:
+    """Refuse an analysis whose engine modules differ when it ends.
+
+    The three modules are hashed once into the identity and again after
+    MyPy; a different digest on the second reading refuses the snapshot.
+
+    Parameters
+    ----------
+    typing_repository : Path
+        Actual selected source repository.
+    """
+    result = subprocess.run(
+        [quality_python(), "-B", "-c", CHANGED_ENGINE, str(typing_repository)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == (
+        "['quality_ratchet_typing.py', 'quality_ratchet_python_engine.py', "
+        "'quality_ratchet_typing_protocol.py'] 6 Typing source, configuration, "
+        "engine or environment changed during analysis"
+    )
+
+
+IDENTITIES = """
+import json
+import sys
+from pathlib import Path
+
+import tools.quality_ratchet_typing as adapter
+
+root = Path(sys.argv[1])
+snapshots = [adapter.capture_python_typing(root, sys.executable)]
+pinned = adapter.PYTHON_ARTEFACTS
+adapter.PYTHON_ARTEFACTS = {
+    platform: {**files, "binary": "0" * 64} for platform, files in pinned.items()
+}
+snapshots.append(adapter.capture_python_typing(root, sys.executable))
+adapter.PYTHON_ARTEFACTS = pinned
+engine_files = adapter._engine_files
+adapter._engine_files = lambda: engine_files()[:2]
+snapshots.append(adapter.capture_python_typing(root, sys.executable))
+print(json.dumps([
+    [snapshot.identity, snapshot.sources, len(snapshot.findings)]
+    for snapshot in snapshots
+]))
+"""
+
+
+def test_the_identity_binds_the_artefact_pin_and_the_engine_modules(
+    typing_repository: Path,
+) -> None:
+    """Give another identity to another engine pin or another engine module set.
+
+    The engine check reads the pin of the engine module, so the changed pin
+    of this adapter alters only the identity, as does a dropped engine module.
+
+    Parameters
+    ----------
+    typing_repository : Path
+        Actual selected source repository.
+    """
+    result = subprocess.run(
+        [quality_python(), "-B", "-c", IDENTITIES, str(typing_repository)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    pinned, other_pin, other_modules = json.loads(result.stdout)
+    assert len({pinned[0], other_pin[0], other_modules[0]}) == 3
+    assert pinned[1:] == other_pin[1:] == other_modules[1:]
+    assert pinned[2] == 1

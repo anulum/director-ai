@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: Apache-2.0
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Director-AI — seeded known positives of the python-types canary run
+"""Seeded known positives of the python-types profile, one per enabled rule.
+
+The python-types canary runner copies this file to ``tests/canary.py`` in a
+temporary Git repository that holds the profile's typing configuration, and
+runs the profile's own analysis there. Each block is a known positive of the
+MyPy error code its comment names. The suffix ``.py.txt`` keeps the file out
+of every profile's source inventory.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Final, TypeVar
+
+import director_canary_absent_module  # import-not-found
+import pandas  # import-untyped
+
+count: int = "one"  # assignment
+items: list[int] = ["one"]  # list-item
+table: dict[str, int] = {"one": "1"}  # dict-item
+LIMIT: Final = 1
+LIMIT = 2  # misc
+clean: int = 1  # type: ignore[assignment]  # unused-ignore: suppresses nothing
+print(undefined_canary_name)  # name-defined
+(1).no_such_attribute  # attr-defined
+
+
+def untyped(value):  # no-untyped-def
+    return value
+
+
+def typed() -> None:
+    untyped(1)  # no-untyped-call
+
+
+def one(value: int) -> int:
+    return value
+
+
+one(1, 2)  # call-arg
+len(1)  # arg-type
+int(object())  # call-overload
+
+
+def overlap(value: int) -> bool:
+    return value == "one"  # comparison-overlap
+
+
+def nothing() -> None:
+    return None
+
+
+result = nothing()  # func-returns-value
+
+
+def first(value: int) -> object:
+    return value[0]  # index
+
+
+def add(value: int) -> object:
+    return value + "one"  # operator
+
+
+def passthrough(value: Any) -> int:
+    return value  # no-any-return
+
+
+def wrong() -> int:
+    return "one"  # return-value
+
+
+def show(value: bytes) -> str:
+    return f"{value}"  # str-bytes-safe
+
+
+def count_items(values: list) -> int:  # type-arg
+    return len(values)
+
+
+def length(value: str | None) -> int:
+    return value.count("a")  # union-attr
+
+
+def collect() -> None:
+    bucket = []  # var-annotated
+
+
+Number = TypeVar("Number", bound=int)
+
+
+def identity(value: Number) -> Number:
+    return value
+
+
+identity("one")  # type-var
+
+
+def twice() -> None:
+    return None
+
+
+def twice() -> None:  # no-redef
+    return None
+
+
+def decorate(function):  # no-untyped-def
+    return function
+
+
+@decorate  # untyped-decorator
+def decorated() -> None:
+    return None
+
+
+class Context:
+    def __enter__(self) -> Context:
+        return self
+
+    def __exit__(self, *arguments: object) -> bool:  # exit-return
+        return False
+
+
+class Greeter:
+    def greet(self) -> str:
+        return "hello"
+
+
+def replace_greeting(greeter: Greeter) -> None:
+    greeter.greet = lambda: "bye"  # method-assign
+
+
+class Base:
+    def size(self) -> int:
+        return 1
+
+
+class Derived(Base):
+    def size(self) -> str:  # override
+        return "one"
+
+
+class Left:
+    def __init__(self) -> None:
+        self.value = Right().value  # has-type
+
+
+class Right:
+    def __init__(self) -> None:
+        self.value = Left().value

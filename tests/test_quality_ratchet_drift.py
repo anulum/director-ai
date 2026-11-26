@@ -19,9 +19,9 @@ from pathlib import Path
 
 import pytest
 
+from tests.quality_ratchet_python_support import run_typing_capture
 from tools.quality_ratchet_native import capture_python_documentation
 from tools.quality_ratchet_profiles import PROFILE_CONFIGURATIONS
-from tools.quality_ratchet_typing import capture_python_typing
 
 
 @pytest.fixture
@@ -128,11 +128,15 @@ def test_actual_concurrent_custody_changes_refuse(
 
         with ThreadPoolExecutor(max_workers=1) as executor:
             mutation_job = executor.submit(mutate_after_original_read)
-            with pytest.raises(ValueError, match="changed during"):
-                {
-                    "documentation": capture_python_documentation,
-                    "typing": capture_python_typing,
-                }[profile](root, sys.executable)
+            if profile == "typing":
+                # The typing profile refuses any interpreter but the verified
+                # build, so the pinned one runs it; the watch sees its reads.
+                result = run_typing_capture(root)
+                assert result.returncode == 3, result.stdout + result.stderr
+                assert "changed during" in result.stdout, result.stdout
+            else:
+                with pytest.raises(ValueError, match="changed during"):
+                    capture_python_documentation(root, sys.executable)
             mutation_job.result(timeout=10)
         assert target.read_bytes() == payload
     finally:

@@ -185,6 +185,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The `python-types` quality profile now binds its engine, as the notebook
+  profile does. Its identity includes the verified python-build-standalone
+  3.11.17 build and the digests of the typing adapter's modules. The check
+  refuses any other running or MyPy interpreter by name, before and after the
+  analysis. The change is declared in the append-only transitions file, with
+  equal findings under both identities and a seeded canary that fires every
+  MyPy code of the trusted baseline. The `notebook-types` identity follows,
+  because it binds the same adapter module.
 - Document the `SelfEvolver` calibration in the online calibration guide,
   including that its coverage guarantee is cluster-weighted, and note that
   loading a manifest-bound ONNX model can briefly need about twice the
