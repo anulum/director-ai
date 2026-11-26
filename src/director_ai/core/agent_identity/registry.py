@@ -162,6 +162,14 @@ class AgentPassportRegistry:
             new_active_key_id=new_active_key_id,
         )
 
+    def retire_signer_key(self, key_id: str) -> None:
+        """Retire one inactive signer key, so passports under it are refused.
+
+        From then on :meth:`evaluate_action` blocks a passport signed under
+        ``key_id`` with ``passport_invalid``. See :meth:`PassportSigner.retire`.
+        """
+        self._signer.retire(key_id)
+
     def evaluate_action(
         self,
         *,

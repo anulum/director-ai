@@ -9,7 +9,7 @@
     "python_model_classes": 1220,
     "python_model_source_modules": 623,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 914
+    "test_files": 915
   },
   "documentation": {
     "public_pages": [
@@ -6826,6 +6826,7 @@
       "tests/test_paladin_mini.py",
       "tests/test_paladin_mini_real_surface.py",
       "tests/test_parent_child_backend.py",
+      "tests/test_passport_lifetime.py",
       "tests/test_phase2_hardening.py",
       "tests/test_phase3_hardening.py",
       "tests/test_phase4_hardening.py",

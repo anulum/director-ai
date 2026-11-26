@@ -482,6 +482,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Agent passports no longer trust the lifetime they claim. The signer
+  uses HMAC-SHA-256, so every verifier holds the key and can mint a
+  passport with any expiry.
+  - **The lifetime cap.** `PassportSigner.verify` now refuses a passport
+    whose lifetime, `expires_at - issued_at`, exceeds
+    `max_lifetime_seconds`, even with a valid signature. The cap
+    defaults to `default_ttl_seconds`, 24 hours. `issue` refuses a longer
+    `ttl_seconds`, and the signer refuses a default longer than its cap.
+  - **Issue times in the future.** `verify` refuses an `issued_at` more
+    than `clock_skew_seconds` (default 60 s) ahead of its clock.
+  - **Passports that never expire.** `ttl_seconds=0` gave
+    `expires_at=0.0`, which never expires, and every verifier accepted
+    it. Now a signer issues and accepts such a passport only when built
+    with `allow_non_expiring=True`. `production_mode=True` refuses that
+    flag; Director-AI builds no signer from its configuration, so a
+    deployment passes `DirectorConfig.production_mode` itself.
+  - **Timestamps.** `AgentPassport` refuses a `NaN` or infinite
+    `issued_at` or `expires_at`. A `NaN` expiry never compared as expired.
+  - **Retiring keys.** `PassportSigner.retire(key_id)` and
+    `AgentPassportRegistry.retire_signer_key(key_id)` are new. Before,
+    a rotated-out key verified forever, a leaked one included. A passport
+    under a retired key is refused, and the id cannot become active
+    again. The active key cannot be retired.
+  - **The empty tenant.** `AgentPassport` documented an empty
+    `tenant_id` as "cross-tenant". No code acted on that. It is now
+    documented as the default namespace, never authority over other
+    tenants.
+  - **Breaking:** code that issued `ttl_seconds=0` or set
+    `default_ttl_seconds=0` must pass `allow_non_expiring=True`. A
+    verifier refuses passports from a signer with a longer default
+    lifetime unless it is given that lifetime as `max_lifetime_seconds`.
 - `InputSanitizer` no longer misses an injection hidden by characters
   that render as nothing or only as a mark on a letter. A combining
   grapheme joiner (U+034F) inside "Ignore" and "previous" took
