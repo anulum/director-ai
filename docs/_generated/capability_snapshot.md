@@ -12,7 +12,7 @@
 | API documentation pages | 90 |
 | Rust PyO3 bindings | 83 |
 | Optional extras | 62 |
-| Python test files | 950 |
+| Python test files | 951 |
 | Public documentation pages | 209 |
 | GitHub Actions workflows | 30 |
 

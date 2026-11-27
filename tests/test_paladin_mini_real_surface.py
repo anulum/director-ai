@@ -20,6 +20,8 @@ from tools.test_surface_policy_manifest import KNOWN_TEST_SURFACE_CLASSIFICATION
 
 ROOT = Path(__file__).resolve().parents[1]
 BENCHMARK = ROOT / "benchmarks" / "paladin_mini_aggrefact.py"
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+"""A full commit id: the model runs repository code only at one."""
 
 
 def _write_protocol_modules(root: Path) -> Path:
@@ -147,6 +149,8 @@ def _run_benchmark(tmp_path: Path) -> subprocess.CompletedProcess[str]:
         [
             sys.executable,
             str(BENCHMARK),
+            "--revision",
+            COMMIT,
             "--max-samples",
             "4",
             "--output",

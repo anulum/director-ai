@@ -29,6 +29,9 @@ torch = pytest.importorskip("torch", reason="torch required for paladin_mini moc
 # cleanly on the base CI job, which ships without the NLI extra.
 pytest.importorskip("transformers", reason="transformers required to patch backends")
 
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+"""A full commit id: the model runs repository code only at one."""
+
 pytestmark = pytest.mark.usefixtures("_ensure_datasets_stub")
 
 
@@ -111,6 +114,8 @@ class TestMainCli:
                 "sys.argv",
                 [
                     "prog",
+                    "--revision",
+                    COMMIT,
                     "--max-samples",
                     "4",
                     "--output",
@@ -129,6 +134,9 @@ class TestMainCli:
 
             main()
 
+        # The model runs repository code, so both loads must name the commit.
+        assert tok_cls.from_pretrained.call_args.kwargs["revision"] == COMMIT
+        assert model_cls.from_pretrained.call_args.kwargs["revision"] == COMMIT
         payload = json.loads(out_file.read_text(encoding="utf-8"))
         assert isinstance(payload, dict)
         return cast(dict[str, Any], payload)

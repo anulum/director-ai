@@ -26,6 +26,8 @@ logger = logging.getLogger("DirectorAI.Benchmark")
 CACHE_DIR = Path(__file__).parent / ".cache"
 RESULTS_DIR = Path(__file__).parent / "results"
 RESULTS_ENV = "DIRECTOR_BENCHMARK_RESULTS_DIR"
+COMMIT_REVISION = re.compile(r"[0-9a-f]{40}")
+"""A full Git commit id: the only revision at which repository code may run."""
 """Environment variable naming another directory for saved benchmark results."""
 LABEL_NAMES = ["entailment", "neutral", "contradiction"]
 
@@ -309,6 +311,44 @@ def save_results(data: Mapping[str, object], filename: str) -> Path:
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(f"\nResults saved to {path}")
     return path
+
+
+def remote_code_revision(model_id: str, revision: str | None = None) -> str | None:
+    """Return the commit a model load that runs repository code must use.
+
+    Loading with ``trust_remote_code=True`` runs Python from the model
+    repository, and a branch or tag can move to other code. Such a load is
+    therefore allowed only at a full commit id: ``revision`` when given, else
+    the pin of ``model_id`` in the package's model revision registry.
+
+    Parameters
+    ----------
+    model_id : str
+        A Hugging Face repository id, or a local path.
+    revision : str or None
+        The commit the caller asks for, or None to use the registry's pin.
+
+    Returns
+    -------
+    str or None
+        The commit id, or None for a local path, whose code is the caller's
+        own files.
+
+    Raises
+    ------
+    ValueError
+        If a remote id has no pin and no revision was given, or the revision
+        is not a full lowercase commit id.
+    """
+    from director_ai.core.model_revisions import resolve_model_revision
+
+    resolved = resolve_model_revision(model_id, revision)
+    if resolved is not None and not COMMIT_REVISION.fullmatch(resolved):
+        raise ValueError(
+            f"remote code of {model_id!r} runs only at a full commit id, "
+            f"not at {resolved!r}"
+        )
+    return resolved
 
 
 def add_common_args(parser: argparse.ArgumentParser) -> None:

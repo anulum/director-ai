@@ -23,8 +23,12 @@ Usage::
 
     HIP_VISIBLE_DEVICES=4 OMP_NUM_THREADS=2 \
         python -m benchmarks.paladin_mini_aggrefact \
+        --revision COMMIT \
         --max-samples 29320 \
         --output benchmarks/results/paladin_mini.json
+
+The model runs code from its repository, so ``COMMIT`` must be the full commit
+id of the repository version to run; a branch or tag is refused.
 """
 
 from __future__ import annotations
@@ -38,6 +42,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, cast
 
+from benchmarks._common import remote_code_revision
 from benchmarks._judge_common import (
     ba_fields,
     compute_balanced_accuracy_with_coverage,
@@ -132,11 +137,20 @@ def main(argv: Sequence[str] | None = None) -> None:
     """Run the Paladin-mini AggreFact benchmark CLI."""
     p = argparse.ArgumentParser()
     p.add_argument("--model", default="qualifire/context-grounding-paladin-mini")
+    p.add_argument(
+        "--revision",
+        default=None,
+        help="Model repository commit; the model runs repository code, so an "
+        "id without a registry pin needs one",
+    )
     p.add_argument("--max-samples", type=int, default=None)
     p.add_argument("--max-input-tokens", type=int, default=4096)
     p.add_argument("--output", type=str, default="benchmarks/results/paladin_mini.json")
     p.add_argument("--log-every", type=int, default=200)
     args = p.parse_args(argv)
+    # The model runs code from its repository: refuse an unpinned remote id
+    # before anything is downloaded.
+    commit = remote_code_revision(args.model, args.revision)
 
     import torch
     from datasets import load_dataset
@@ -150,12 +164,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     logger.info("Loading: %s", args.model)
     tokenizer = cast(
         PaladinTokenizer,
-        AutoTokenizer.from_pretrained(args.model, trust_remote_code=True),
+        AutoTokenizer.from_pretrained(
+            args.model, revision=commit, trust_remote_code=True
+        ),
     )
     model = cast(
         PaladinModel,
         AutoModelForCausalLM.from_pretrained(
             args.model,
+            revision=commit,
             torch_dtype=torch.bfloat16,
             device_map="cuda",
             trust_remote_code=True,

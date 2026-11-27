@@ -179,6 +179,8 @@ class TestMainCli:
                     "prog",
                     "--model",
                     model_id,
+                    "--revision",
+                    "0123456789abcdef0123456789abcdef01234567",
                     "--max-samples",
                     "4",
                     "--output",

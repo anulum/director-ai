@@ -739,6 +739,12 @@ the old behaviour can be had back.
 
 ### Security
 
+- `benchmarks.competitor_aggrefact` (its HHEM backend) and
+  `benchmarks.paladin_mini_aggrefact` run model repository code only at a full
+  commit id, taken from their new `--revision` option or from the package's
+  model revision registry. An unpinned remote id, a branch, a tag or a short
+  id is refused before anything is downloaded. `benchmarks._common` gains
+  `remote_code_revision`.
 - A stored customer benchmark result or model selection is checked when read
   back. `CustomerBenchmarkResult.from_dict` took `ready` and `result_hash` as
   given, so an edited metric or a flipped readiness was accepted. It now

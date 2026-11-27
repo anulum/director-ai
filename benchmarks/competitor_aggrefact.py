@@ -23,7 +23,11 @@ Usage::
 
     HIP_VISIBLE_DEVICES=4 python -m benchmarks.competitor_aggrefact \
         --model vectara/hallucination_evaluation_model \
+        --revision COMMIT \
         --output benchmarks/results/competitor_hhem_21.json
+
+HHEM's classifier is code in its model repository, so ``COMMIT`` must be the
+full commit id of the repository version to run; a branch or tag is refused.
 """
 
 from __future__ import annotations
@@ -37,6 +41,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, TypedDict, cast
 
+from benchmarks._common import remote_code_revision
 from benchmarks._judge_common import ba_fields, compute_balanced_accuracy_with_coverage
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s: %(message)s")
@@ -78,8 +83,14 @@ class ScoringBackend(Protocol):
 class HHEMBackend:
     """vectara/hallucination_evaluation_model — sequence classifier."""
 
-    def __init__(self, model_id: str, max_length: int) -> None:
+    def __init__(
+        self, model_id: str, max_length: int, revision: str | None = None
+    ) -> None:
         """Load the HHEM sequence-classification backend.
+
+        HHEM's classifier is code in its model repository, so it loads only
+        at a full commit id (see :func:`benchmarks._common.remote_code_revision`);
+        an unpinned remote id is refused before anything is downloaded.
 
         Parameters
         ----------
@@ -87,14 +98,19 @@ class HHEMBackend:
             Hugging Face model identifier for the HHEM classifier.
         max_length:
             Maximum tokenised sequence length.
+        revision:
+            The repository commit to load, or None for the registry's pin.
         """
+        commit = remote_code_revision(model_id, revision)
         import torch
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
         self.torch: Any = torch
-        self.tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True)
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            model_id, revision=commit, trust_remote_code=True
+        )
         self.model = AutoModelForSequenceClassification.from_pretrained(
-            model_id, torch_dtype=torch.float32, trust_remote_code=True
+            model_id, revision=commit, torch_dtype=torch.float32, trust_remote_code=True
         )
         self.model.to("cuda")
         self.model.eval()
@@ -121,7 +137,9 @@ class HHEMBackend:
 class MiniCheckBackend:
     """lytang/MiniCheck-Roberta-Large — Roberta entailment classifier."""
 
-    def __init__(self, model_id: str, max_length: int) -> None:
+    def __init__(
+        self, model_id: str, max_length: int, revision: str | None = None
+    ) -> None:
         """Load the MiniCheck sequence-classification backend.
 
         Parameters
@@ -130,13 +148,18 @@ class MiniCheckBackend:
             Hugging Face model identifier for the MiniCheck classifier.
         max_length:
             Maximum tokenised sequence length.
+        revision:
+            The repository revision to load, or None for its default branch;
+            this model runs no repository code.
         """
         import torch
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
         self.torch: Any = torch
-        self.tokenizer = AutoTokenizer.from_pretrained(model_id)
-        self.model = AutoModelForSequenceClassification.from_pretrained(model_id)
+        self.tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision)
+        self.model = AutoModelForSequenceClassification.from_pretrained(
+            model_id, revision=revision
+        )
         self.model.to("cuda")
         self.model.eval()
         self.max_length = max_length
@@ -157,7 +180,7 @@ class MiniCheckBackend:
             return float(probs[0, 0].item())
 
 
-BACKENDS: dict[str, Callable[[str, int], ScoringBackend]] = {
+BACKENDS: dict[str, Callable[[str, int, str | None], ScoringBackend]] = {
     "vectara/hallucination_evaluation_model": HHEMBackend,
     "lytang/MiniCheck-Roberta-Large": MiniCheckBackend,
 }
@@ -457,6 +480,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         default=None,
         help="JSON array of support probabilities aligned to the selected rows",
     )
+    p.add_argument(
+        "--revision",
+        default=None,
+        help="Model repository commit; HHEM runs repository code, so an id "
+        "without a registry pin needs one",
+    )
     p.add_argument("--max-samples", type=int, default=None)
     p.add_argument("--max-length", type=int, default=512)
     p.add_argument("--output", required=True)
@@ -485,7 +514,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         if precomputed_scores is None:
             logger.info("Loading: %s", args.model)
             backend: ScoringBackend | None = BACKENDS[args.model](
-                args.model, args.max_length
+                args.model, args.max_length, args.revision
             )
             logger.info("Loaded")
         else:
