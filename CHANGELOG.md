@@ -739,6 +739,10 @@ the old behaviour can be had back.
 
 ### Security
 
+- `tools/train_meta_classifier.py`: `MetaClassifier(path, sha256)` unpickles a
+  bundle only when its bytes have the recorded SHA-256; a replaced file is
+  refused before any of its code runs. The trainers save through
+  `save_bundle` and return the digest as `model_sha256`.
 - `benchmarks.competitor_aggrefact` (its HHEM backend) and
   `benchmarks.paladin_mini_aggrefact` run model repository code only at a full
   commit id, taken from their new `--revision` option or from the package's

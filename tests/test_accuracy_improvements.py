@@ -14,15 +14,18 @@ CoherenceScorer and VerifiedScorer, and performance documentation.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import pickle
 import tempfile
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from director_ai.core.config import DirectorConfig
 from director_ai.core.metrics import metrics
+from director_ai.core.scoring.scorer import CoherenceScorer
 
 # ── Phase 1: Task-type detection & adaptive thresholds ──────────────
 
@@ -31,22 +34,24 @@ class TestTaskTypeDetection:
     """Phase 1B: _detect_task_type returns 6 categories."""
 
     @pytest.fixture
-    def scorer(self):
-        from director_ai.core.scorer import CoherenceScorer
-
+    def scorer(self) -> CoherenceScorer:
+        """Return a heuristic scorer, without the NLI model."""
         return CoherenceScorer(use_nli=False)
 
-    def test_dialogue_detection(self, scorer):
+    def test_dialogue_detection(self, scorer: CoherenceScorer) -> None:
+        """A user/assistant transcript is dialogue."""
         prompt = "User: Hello\nAssistant: Hi there"
         assert scorer._detect_task_type(prompt) == "dialogue"
 
-    def test_dialogue_bracket_format(self, scorer):
+    def test_dialogue_bracket_format(self, scorer: CoherenceScorer) -> None:
+        """Bracketed speaker tags are dialogue too."""
         prompt = (
             "[Human]: What is AI? [Assistant]: It stands for artificial intelligence."
         )
         assert scorer._detect_task_type(prompt) == "dialogue"
 
-    def test_summarization_detection(self, scorer):
+    def test_summarization_detection(self, scorer: CoherenceScorer) -> None:
+        """Requests for a summary or a TLDR are summarisation."""
         assert scorer._detect_task_type("Summarize this article") == "summarization"
         assert (
             scorer._detect_task_type("Give me a summary of the paper")
@@ -54,29 +59,34 @@ class TestTaskTypeDetection:
         )
         assert scorer._detect_task_type("TLDR of this document") == "summarization"
 
-    def test_qa_detection(self, scorer):
+    def test_qa_detection(self, scorer: CoherenceScorer) -> None:
+        """Questions and requests for an answer are question answering."""
         assert scorer._detect_task_type("What is the capital of France?") == "qa"
         assert scorer._detect_task_type("Answer the question below") == "qa"
         assert scorer._detect_task_type("Based on the text, what happened?") == "qa"
 
-    def test_fact_check_detection(self, scorer):
+    def test_fact_check_detection(self, scorer: CoherenceScorer) -> None:
+        """Requests to verify or fact-check a claim are fact checking."""
         assert scorer._detect_task_type("Verify this claim") == "fact_check"
         assert scorer._detect_task_type("Is it true that water is wet?") == "fact_check"
         assert scorer._detect_task_type("Fact-check this statement") == "fact_check"
 
-    def test_rag_detection(self, scorer):
+    def test_rag_detection(self, scorer: CoherenceScorer) -> None:
+        """Prompts that point at a context, document or passages are retrieval tasks."""
         assert scorer._detect_task_type("Based on the context, answer:") == "rag"
         assert scorer._detect_task_type("Given the document below") == "rag"
         assert scorer._detect_task_type("Using the retrieved passages") == "rag"
 
-    def test_default_fallback(self, scorer):
+    def test_default_fallback(self, scorer: CoherenceScorer) -> None:
+        """Any other prompt falls back to the default type."""
         assert scorer._detect_task_type("Write me a poem about the sea") == "default"
 
 
 class TestAdaptiveThresholds:
     """Phase 1B: per-task-type threshold selection in review()."""
 
-    def test_config_fields_exist(self):
+    def test_config_fields_exist(self) -> None:
+        """Adaptive thresholds are on by default, with the documented per-type values."""
         cfg = DirectorConfig()
         assert cfg.adaptive_threshold_enabled is True
         assert cfg.threshold_summarization == 0.72
@@ -85,16 +95,16 @@ class TestAdaptiveThresholds:
         assert cfg.threshold_rag == 0.78
         assert cfg.threshold_dialogue == 0.68
 
-    def test_scorer_receives_adaptive_config(self):
+    def test_scorer_receives_adaptive_config(self) -> None:
+        """The built scorer carries the adaptive switch and the per-type thresholds."""
         cfg = DirectorConfig(adaptive_threshold_enabled=True)
         scorer = cfg.build_scorer()
         assert scorer._adaptive_threshold_enabled is True
         assert scorer._task_type_thresholds["summarization"] == 0.72
         assert scorer._task_type_thresholds["qa"] == 0.69
 
-    def test_scorer_uses_adaptive_threshold(self):
-        from director_ai.core.scorer import CoherenceScorer
-
+    def test_scorer_uses_adaptive_threshold(self) -> None:
+        """A scorer with adaptive thresholds reviews a question and returns a score."""
         scorer = CoherenceScorer(use_nli=False, threshold=0.5)
         scorer._adaptive_threshold_enabled = True
         scorer._task_type_thresholds = {
@@ -113,13 +123,15 @@ class TestAdaptiveThresholds:
 class TestChunkingConfig:
     """Phase 2A/2B: overlap ratio and confidence-weighted aggregation config."""
 
-    def test_config_fields(self):
+    def test_config_fields(self) -> None:
+        """The chunk overlap, the QA premise ratio and weighted aggregation have their defaults."""
         cfg = DirectorConfig()
         assert cfg.nli_chunk_overlap_ratio == 0.5
         assert cfg.nli_qa_premise_ratio == 0.7
         assert cfg.nli_confidence_weighted_agg is True
 
-    def test_scorer_receives_chunking_config(self):
+    def test_scorer_receives_chunking_config(self) -> None:
+        """The built scorer carries the configured chunking settings."""
         cfg = DirectorConfig(
             nli_chunk_overlap_ratio=0.3,
             nli_qa_premise_ratio=0.8,
@@ -134,21 +146,24 @@ class TestChunkingConfig:
 class TestNLIConfidence:
     """Phase 2B: _probs_to_confidence helper."""
 
-    def test_high_confidence_peaked_distribution(self):
+    def test_high_confidence_peaked_distribution(self) -> None:
+        """A peaked distribution gives a high confidence."""
         from director_ai.core.nli import _probs_to_confidence
 
         probs = np.array([[0.99, 0.01]])
         confs = _probs_to_confidence(probs)
         assert confs[0] > 0.8
 
-    def test_low_confidence_uniform_distribution(self):
+    def test_low_confidence_uniform_distribution(self) -> None:
+        """A uniform distribution gives a confidence near zero."""
         from director_ai.core.nli import _probs_to_confidence
 
         probs = np.array([[0.5, 0.5]])
         confs = _probs_to_confidence(probs)
         assert confs[0] < 0.1
 
-    def test_batch_operation(self):
+    def test_batch_operation(self) -> None:
+        """A batch gets one confidence per row, higher for peaked rows."""
         from director_ai.core.nli import _probs_to_confidence
 
         probs = np.array([[0.9, 0.1], [0.5, 0.5], [0.01, 0.99]])
@@ -164,11 +179,13 @@ class TestNLIConfidence:
 class TestLoRAConfig:
     """Phase 3A: lora_adapter_path config field."""
 
-    def test_config_field_exists(self):
+    def test_config_field_exists(self) -> None:
+        """The LoRA adapter path is empty by default."""
         cfg = DirectorConfig()
         assert cfg.lora_adapter_path == ""
 
-    def test_config_field_accepts_path(self):
+    def test_config_field_accepts_path(self) -> None:
+        """The LoRA adapter path keeps the value it is given."""
         cfg = DirectorConfig(lora_adapter_path="/path/to/adapter")
         assert cfg.lora_adapter_path == "/path/to/adapter"
 
@@ -179,7 +196,8 @@ class TestLoRAConfig:
 class TestDistillationPipeline:
     """Phase 4A: verify distillation module structure."""
 
-    def test_module_importable(self):
+    def test_module_importable(self) -> None:
+        """The distillation tool exists in tools/."""
         assert os.path.isfile(
             os.path.join(
                 os.path.dirname(__file__),
@@ -196,8 +214,9 @@ class TestDistillationPipeline:
 class TestMetaClassifierFeatures:
     """Phase 6A: feature extraction for meta-classifier."""
 
-    def test_extract_features_basic(self):
+    def test_extract_features_basic(self) -> None:
         # Import from tools path
+        """A plain pair gives its score, confidence, length and overlap features."""
         import sys
 
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -221,7 +240,8 @@ class TestMetaClassifierFeatures:
         finally:
             sys.path.pop(0)
 
-    def test_extract_features_negation(self):
+    def test_extract_features_negation(self) -> None:
+        """A negated premise against a plain hypothesis sets the negation features."""
         import sys
 
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -244,12 +264,14 @@ class TestMetaClassifierFeatures:
 class TestMetaClassifierConfig:
     """Phase 6A: meta_classifier_path config integration."""
 
-    def test_config_field_exists(self):
+    def test_config_field_exists(self) -> None:
+        """The meta-classifier path is empty and fail-closed is off by default."""
         cfg = DirectorConfig()
         assert cfg.meta_classifier_path == ""
         assert cfg.adaptive_threshold_fail_closed is False
 
-    def test_adaptive_fail_closed_requires_adaptive_threshold_enabled(self):
+    def test_adaptive_fail_closed_requires_adaptive_threshold_enabled(self) -> None:
+        """Fail-closed without adaptive thresholds is refused."""
         with pytest.raises(
             ValueError,
             match="adaptive_threshold_fail_closed=True requires adaptive_threshold_enabled=True",
@@ -259,12 +281,14 @@ class TestMetaClassifierConfig:
                 adaptive_threshold_fail_closed=True,
             )
 
-    def test_scorer_meta_classifier_path(self):
+    def test_scorer_meta_classifier_path(self) -> None:
+        """The built scorer carries the configured meta-classifier path."""
         cfg = DirectorConfig(meta_classifier_path="/path/to/model.pkl")
         scorer = cfg.build_scorer()
         assert scorer._meta_classifier_path == "/path/to/model.pkl"
 
-    def test_scorer_receives_adaptive_fail_closed_config(self):
+    def test_scorer_receives_adaptive_fail_closed_config(self) -> None:
+        """Fail-closed either reaches the scorer or stops it for lack of a classifier."""
         cfg = DirectorConfig(adaptive_threshold_fail_closed=True)
         try:
             scorer = cfg.build_scorer()
@@ -278,16 +302,14 @@ class TestMetaClassifierConfig:
             return
         assert scorer._adaptive_threshold_fail_closed is True
 
-    def test_scorer_lazy_load_returns_none_for_missing(self):
-        from director_ai.core.scorer import CoherenceScorer
-
+    def test_scorer_lazy_load_returns_none_for_missing(self) -> None:
+        """Without a path the scorer loads no meta-classifier."""
         scorer = CoherenceScorer(use_nli=False)
         scorer._meta_classifier_path = ""
         assert scorer._get_meta_classifier() is None
 
-    def test_scorer_lazy_load_raises_when_fail_closed_and_missing(self):
-        from director_ai.core.scorer import CoherenceScorer
-
+    def test_scorer_lazy_load_raises_when_fail_closed_and_missing(self) -> None:
+        """A missing classifier stops a fail-closed scorer when it is first needed."""
         scorer = CoherenceScorer(use_nli=False)
         scorer._meta_classifier_path = "/nonexistent/meta_classifier.pkl"
         scorer._adaptive_threshold_fail_closed = True
@@ -297,7 +319,8 @@ class TestMetaClassifierConfig:
         ):
             scorer._get_meta_classifier()
 
-    def test_build_scorer_fail_fast_when_adaptive_fail_closed_and_missing(self):
+    def test_build_scorer_fail_fast_when_adaptive_fail_closed_and_missing(self) -> None:
+        """A missing classifier stops a fail-closed build, and the failure is counted."""
         metrics.reset()
         cfg = DirectorConfig(
             adaptive_threshold_enabled=True,
@@ -337,7 +360,7 @@ class TestMetaClassifierConfig:
 class TestMetaClassifierIntegration:
     """Phase 6A: MetaClassifier class end-to-end."""
 
-    def test_meta_classifier_predict(self):
+    def test_meta_classifier_predict(self) -> None:
         """Create a minimal pickled model and verify MetaClassifier loads it."""
         import sys
 
@@ -385,7 +408,8 @@ class TestMetaClassifierIntegration:
                 tmp_path = f.name
 
             try:
-                mc = MetaClassifier(tmp_path)
+                digest = hashlib.sha256(Path(tmp_path).read_bytes()).hexdigest()
+                mc = MetaClassifier(tmp_path, digest)
                 is_supported, prob = mc.predict(
                     "The capital of France is Paris.",
                     "Paris is the capital.",
@@ -406,7 +430,8 @@ class TestMetaClassifierIntegration:
 class TestThresholdAnalysis:
     """Phase 1A: threshold_analysis.py tool structure."""
 
-    def test_task_type_map_complete(self):
+    def test_task_type_map_complete(self) -> None:
+        """The threshold analysis maps every AggreFact dataset to a task type."""
         import sys
 
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -441,7 +466,8 @@ class TestThresholdAnalysis:
 class TestLoRATrainingTool:
     """Phase 3A: run_lora_training.py tool structure."""
 
-    def test_load_dataset_pairs_function_exists(self):
+    def test_load_dataset_pairs_function_exists(self) -> None:
+        """The LoRA tool provides its dataset loader."""
         import sys
 
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -452,7 +478,8 @@ class TestLoRATrainingTool:
         finally:
             sys.path.pop(0)
 
-    def test_factcg_template(self):
+    def test_factcg_template(self) -> None:
+        """The FactCG template places both texts and the answer prompt."""
         import sys
 
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -469,7 +496,8 @@ class TestLoRATrainingTool:
         finally:
             sys.path.pop(0)
 
-    def test_sieving_collator_structure(self):
+    def test_sieving_collator_structure(self) -> None:
+        """The LoRA tool provides the sieving collator."""
         import sys
 
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -480,7 +508,8 @@ class TestLoRATrainingTool:
         finally:
             sys.path.pop(0)
 
-    def test_format_for_factcg(self):
+    def test_format_for_factcg(self) -> None:
+        """Formatting a pair keeps its label and puts the premise in the text."""
         import sys
 
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -508,9 +537,8 @@ class TestLoRATrainingTool:
 class TestQAPremiseRatio:
     """Phase 2A: QA tasks get higher premise_ratio."""
 
-    def test_qa_premise_ratio_applied(self):
-        from director_ai.core.scorer import CoherenceScorer
-
+    def test_qa_premise_ratio_applied(self) -> None:
+        """The scorer keeps separate premise ratios for QA and other tasks."""
         scorer = CoherenceScorer(use_nli=False)
         scorer._premise_ratio = 0.4
         scorer._qa_premise_ratio = 0.7

@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Meta-Classifier Training
 
-"""Train a lightweight logistic regression meta-classifier (Phase 6A).
+r"""Train a lightweight logistic regression meta-classifier (Phase 6A).
 
 Takes (NLI_score, confidence_entropy, text_length, has_negation,
 chunk_count) as features and predicts the optimal decision. Better
@@ -16,27 +16,56 @@ when to defer.
 Usage::
 
     # Step 1: Generate features from AggreFact
-    python tools/train_meta_classifier.py --generate-features \\
+    python tools/train_meta_classifier.py --generate-features \
         --output features/aggrefact_meta_features.json
 
     # Step 2: Train meta-classifier
-    python tools/train_meta_classifier.py --train \\
-        --features features/aggrefact_meta_features.json \\
+    python tools/train_meta_classifier.py --train \
+        --features features/aggrefact_meta_features.json \
         --output models/meta_classifier.pkl
+
+The trainers log and return the SHA-256 of each pickled bundle, and
+``MetaClassifier(path, sha256)`` unpickles a bundle only when the file has
+that digest.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import os
+import pickle
 import re
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Protocol, TypedDict
 
 import numpy as np
 
 logger = logging.getLogger("DirectorAI.MetaClassifier")
+
+FeatureRow = dict[str, float | str]
+"""One feature vector with its ``label`` and ``dataset``, as saved to JSON."""
+
+
+class _Estimator(Protocol):
+    """The part of a scikit-learn classifier that the evaluation uses."""
+
+    def fit(self, x: np.ndarray, y: np.ndarray) -> object:
+        """Fit the classifier to ``x`` and ``y``."""
+
+    def predict(self, x: np.ndarray) -> np.ndarray:
+        """Predict one label per row of ``x``."""
+
+
+class _LeaveOneOut(TypedDict):
+    """One classifier's leave-one-dataset-out result."""
+
+    macro_ba: float
+    per_dataset: dict[str, float]
+
 
 NEGATION_WORDS = frozenset(
     {
@@ -99,7 +128,7 @@ def extract_features(
     nli_score: float,
     confidence: float,
     chunk_count: int = 1,
-) -> dict:
+) -> dict[str, float]:
     """Extract meta-classifier features from a scored pair."""
     h_words = hypothesis.lower().split()
     p_words = premise.lower().split()
@@ -131,8 +160,10 @@ def extract_features(
         "hypothesis_sent_count": hypothesis.count(".")
         + hypothesis.count("!")
         + hypothesis.count("?"),
-        "avg_word_len_premise": np.mean([len(w) for w in p_words]) if p_words else 0.0,
-        "avg_word_len_hypothesis": np.mean([len(w) for w in h_words])
+        "avg_word_len_premise": float(np.mean([len(w) for w in p_words]))
+        if p_words
+        else 0.0,
+        "avg_word_len_hypothesis": float(np.mean([len(w) for w in h_words]))
         if h_words
         else 0.0,
     }
@@ -142,14 +173,14 @@ def generate_features_aggrefact(
     model_name: str | None = None,
     max_samples: int | None = None,
     output_path: str = "features/aggrefact_meta_features.json",
-) -> list[dict]:
+) -> list[FeatureRow]:
     """Score all AggreFact samples and extract meta-features."""
     from benchmarks.aggrefact_eval import _BinaryNLIPredictor, _load_aggrefact
 
     predictor = _BinaryNLIPredictor(model_name=model_name)
     rows = _load_aggrefact(max_samples)
 
-    features_list: list[dict] = []
+    features_list: list[FeatureRow] = []
     for i, row in enumerate(rows):
         doc = row.get("doc", "")
         claim = row.get("claim", "")
@@ -169,9 +200,7 @@ def generate_features_aggrefact(
             nli_score=ent_prob,
             confidence=confidence,
         )
-        feat["label"] = int(label)
-        feat["dataset"] = ds_name
-        features_list.append(feat)
+        features_list.append({**feat, "label": int(label), "dataset": ds_name})
 
         if (i + 1) % 1000 == 0:
             logger.info("Processed %d/%d samples", i + 1, len(rows))
@@ -188,10 +217,8 @@ def train_meta_classifier(
     output_path: str = "models/meta_classifier.pkl",
     test_size: float = 0.2,
     seed: int = 42,
-) -> dict:
+) -> dict[str, float | str]:
     """Train logistic regression on extracted features (legacy path)."""
-    import pickle
-
     from sklearn.linear_model import LogisticRegression
     from sklearn.metrics import balanced_accuracy_score
     from sklearn.model_selection import train_test_split
@@ -230,21 +257,24 @@ def train_meta_classifier(
     test_ba = float(balanced_accuracy_score(y_test, clf.predict(x_test_s)))
     train_ba = float(balanced_accuracy_score(y_train, clf.predict(x_train_s)))
 
-    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, "wb") as f:
-        pickle.dump(
-            {"classifier": clf, "scaler": scaler, "feature_cols": feature_cols}, f
-        )
+    digest = save_bundle(
+        {"classifier": clf, "scaler": scaler, "feature_cols": feature_cols},
+        output_path,
+    )
 
     logger.info("Meta-classifier saved to %s", output_path)
     logger.info("Test BA: %.1f%%, Train BA: %.1f%%", test_ba * 100, train_ba * 100)
-    return {"train_balanced_acc": train_ba, "test_balanced_acc": test_ba}
+    return {
+        "train_balanced_acc": train_ba,
+        "test_balanced_acc": test_ba,
+        "model_sha256": digest,
+    }
 
 
 def generate_features_from_cache(
     cache_path: str,
     output_path: str = "features/aggrefact_meta_features.json",
-) -> list[dict]:
+) -> list[FeatureRow]:
     """Extract features using cached NLI scores (no GPU needed).
 
     Pairs cached scores with original HF dataset text to compute
@@ -267,7 +297,7 @@ def generate_features_from_cache(
             f"Cache/dataset mismatch: {len(cached)} scores vs {len(valid_rows)} valid rows"
         )
 
-    features_list: list[dict] = []
+    features_list: list[FeatureRow] = []
     for row, entry in zip(valid_rows, cached, strict=True):
         nli_score = entry["score"]
         feat = extract_features(
@@ -276,9 +306,9 @@ def generate_features_from_cache(
             nli_score=nli_score,
             confidence=abs(nli_score - 0.5) * 2.0,
         )
-        feat["label"] = entry["label"]
-        feat["dataset"] = entry["dataset"]
-        features_list.append(feat)
+        features_list.append(
+            {**feat, "label": entry["label"], "dataset": entry["dataset"]}
+        )
 
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     with open(output_path, "w") as f:
@@ -345,7 +375,7 @@ def _per_dataset_oracle_ba(
 def evaluate_classifiers(
     features_path: str,
     seed: int = 42,
-) -> dict:
+) -> dict[str, object]:
     """Compare global threshold, meta-classifiers, and per-dataset oracle.
 
     Evaluation modes:
@@ -379,7 +409,7 @@ def evaluate_classifiers(
     print(f"    Per-dataset oracle:              {oracle_ba:.2%}")
     print(f"    Gap to close:                    {oracle_ba - global_ba:+.2%}")
 
-    classifiers = {
+    classifiers: dict[str, Callable[[], _Estimator]] = {
         "LogReg": lambda: LogisticRegression(
             max_iter=1000,
             class_weight="balanced",
@@ -407,7 +437,7 @@ def evaluate_classifiers(
     print(f"  {'':20s} {'LOO BA':>10s}  {'per-dataset detail'}")
     print(f"  {'-' * 60}")
 
-    loo_results: dict[str, dict] = {}
+    loo_results: dict[str, _LeaveOneOut] = {}
     for clf_name, clf_factory in classifiers.items():
         per_ds_ba: dict[str, float] = {}
         for held_out in unique_ds:
@@ -533,10 +563,8 @@ def train_production_model(
     output_path: str = "models/meta_classifier.pkl",
     classifier: str = "rf",
     seed: int = 42,
-) -> dict:
+) -> dict[str, float | str]:
     """Train final production model on all data."""
-    import pickle
-
     from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
     from sklearn.linear_model import LogisticRegression
     from sklearn.preprocessing import StandardScaler
@@ -578,19 +606,42 @@ def train_production_model(
     y_pred = clf.predict(x_scaled)
     train_ba = _macro_ba_from_datasets(y, y_pred, datasets)
 
-    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     bundle = {
         "classifier": clf,
         "scaler": scaler,
         "feature_cols": FEATURE_COLS,
     }
-    with open(output_path, "wb") as f:
-        pickle.dump(bundle, f)
+    digest = save_bundle(bundle, output_path)
 
     logger.info(
         "Production model saved to %s (train BA: %.2f%%)", output_path, train_ba * 100
     )
-    return {"train_ba": train_ba, "classifier": classifier, "path": output_path}
+    return {
+        "train_ba": train_ba,
+        "classifier": classifier,
+        "path": output_path,
+        "model_sha256": digest,
+    }
+
+
+SHA256_HEX = re.compile(r"[0-9a-f]{64}")
+"""A SHA-256 digest as lowercase hexadecimal."""
+
+
+def save_bundle(bundle: Mapping[str, object], output_path: str) -> str:
+    """Pickle a trained bundle to ``output_path`` and return its SHA-256.
+
+    Unpickling runs code named by the file, so :class:`MetaClassifier` loads a
+    bundle only when the caller supplies this digest. It is logged and
+    returned so that it can be recorded with the model.
+    """
+    data = pickle.dumps(dict(bundle))
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    digest = hashlib.sha256(data).hexdigest()
+    logger.info("Bundle %s sha256 %s", output_path, digest)
+    return digest
 
 
 class MetaClassifier:
@@ -600,11 +651,28 @@ class MetaClassifier:
     a given NLI score + features should be classified as supported.
     """
 
-    def __init__(self, model_path: str):
-        import pickle
+    def __init__(self, model_path: str, sha256: str) -> None:
+        """Load the bundle at ``model_path`` if its bytes have digest ``sha256``.
 
-        with open(model_path, "rb") as f:
-            bundle = pickle.load(f)
+        The digest is checked on the bytes read before they are unpickled, so
+        a replaced or altered file is refused without running its code.
+
+        Raises
+        ------
+        ValueError
+            If ``sha256`` is not a lowercase hexadecimal SHA-256, or the file's
+            digest differs from it.
+        """
+        if not SHA256_HEX.fullmatch(sha256):
+            raise ValueError("sha256 must be 64 lowercase hexadecimal digits")
+        data = Path(model_path).read_bytes()
+        actual = hashlib.sha256(data).hexdigest()
+        if actual != sha256:
+            raise ValueError(
+                f"{model_path} has sha256 {actual}, not the recorded {sha256}; "
+                "refusing to unpickle it"
+            )
+        bundle = pickle.loads(data)
         self._clf = bundle["classifier"]
         self._scaler = bundle["scaler"]
         self._feature_cols = bundle["feature_cols"]
@@ -675,7 +743,7 @@ TEXT_FEATURE_COLS = [
 ]
 
 
-def extract_text_features(premise: str, hypothesis: str) -> dict:
+def extract_text_features(premise: str, hypothesis: str) -> dict[str, float]:
     """Extract text-only features (no NLI score needed)."""
     return extract_features(premise, hypothesis, nli_score=0.0, confidence=0.0)
 
@@ -703,14 +771,12 @@ def train_dataset_type_classifier(
     max_depth: int = 6,
     confidence_gate: float = 0.5,
     seed: int = 42,
-) -> dict:
+) -> dict[str, float | str]:
     """Train RF classifier that predicts dataset type from text features.
 
     The model predicts which AggreFact sub-dataset a (premise, hypothesis)
     pair belongs to, enabling per-dataset optimal NLI thresholds.
     """
-    import pickle
-
     from sklearn.ensemble import RandomForestClassifier
     from sklearn.model_selection import StratifiedKFold, cross_val_predict
     from sklearn.preprocessing import LabelEncoder, StandardScaler
@@ -788,9 +854,7 @@ def train_dataset_type_classifier(
         "confidence_gate": confidence_gate,
         "mode": "dataset_type",
     }
-    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, "wb") as f:
-        pickle.dump(bundle, f)
+    digest = save_bundle(bundle, output_path)
 
     size_kb = os.path.getsize(output_path) / 1024
     logger.info(
@@ -799,7 +863,12 @@ def train_dataset_type_classifier(
         size_kb,
         output_path,
     )
-    return {"gated_ba": gated_ba, "size_kb": size_kb, "path": output_path}
+    return {
+        "gated_ba": gated_ba,
+        "size_kb": size_kb,
+        "path": output_path,
+        "model_sha256": digest,
+    }
 
 
 if __name__ == "__main__":

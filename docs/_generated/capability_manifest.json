@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 951
+    "test_files": 952
   },
   "documentation": {
     "public_pages": [
@@ -6792,6 +6792,7 @@
       "tests/test_math_consistency.py",
       "tests/test_mechanistic_interpretability.py",
       "tests/test_meta_classifier.py",
+      "tests/test_meta_classifier_bundle_digest.py",
       "tests/test_meta_confidence.py",
       "tests/test_meta_guard.py",
       "tests/test_metrics.py",
