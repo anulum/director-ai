@@ -6,8 +6,9 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — LLM-AggreFact Benchmark (Factual Consistency)
 
-"""Evaluate NLI model on LLM-AggreFact — the standard factual consistency
-benchmark aggregating 11 datasets across summarization, RAG, and
+"""Evaluate an NLI model on LLM-AggreFact, the standard factual-consistency benchmark.
+
+LLM-AggreFact aggregates 11 datasets across summarization, RAG, and
 grounding tasks.
 
 This is the benchmark used by the official leaderboard at
@@ -51,7 +52,9 @@ import json
 import logging
 import os
 import time
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Literal, overload
 
 import numpy as np
 import pytest
@@ -300,6 +303,27 @@ def load_cached_scores(path: str | Path) -> dict[str, list[tuple[int, float]]]:
     return by_dataset
 
 
+@overload
+def sweep_on_cached(
+    by_dataset: dict[str, list[tuple[int, float]]],
+    per_dataset: Literal[True],
+) -> tuple[dict[str, float], AggreFactMetrics]: ...
+
+
+@overload
+def sweep_on_cached(
+    by_dataset: dict[str, list[tuple[int, float]]],
+    per_dataset: Literal[False] = ...,
+) -> tuple[float, AggreFactMetrics]: ...
+
+
+@overload
+def sweep_on_cached(
+    by_dataset: dict[str, list[tuple[int, float]]],
+    per_dataset: bool,
+) -> tuple[float | dict[str, float], AggreFactMetrics]: ...
+
+
 def sweep_on_cached(
     by_dataset: dict[str, list[tuple[int, float]]],
     per_dataset: bool = False,
@@ -379,6 +403,13 @@ def run_aggrefact_benchmark(
     overlap_ratio: float = 0.0,
     scorer_template: str | None = None,
 ) -> AggreFactMetrics:
+    """Score LLM-AggreFact at ``threshold`` and return its per-dataset metrics.
+
+    The binary predictor uses ``scorer_template``. The bidirectional path
+    scores with the production NLIScorer and its chunking, which take no
+    template.
+    """
+    predictor: _NLIScorerPredictor | _BinaryNLIPredictor
     if bidirectional:
         predictor = _NLIScorerPredictor(
             model_name=model_name,
@@ -724,7 +755,7 @@ def _print_aggrefact_results(m: AggreFactMetrics, model_label: str = "") -> None
 
 
 @pytest.mark.slow
-def test_aggrefact_sample():
+def test_aggrefact_sample() -> None:
     """Smoke test on a small sample (requires HF_TOKEN)."""
     if not os.environ.get("HF_TOKEN"):
         pytest.skip("HF_TOKEN required for gated LLM-AggreFact dataset")
@@ -735,7 +766,14 @@ def test_aggrefact_sample():
 
 # ── CLI ────────────────────────────────────────────────────────────
 
-if __name__ == "__main__":
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """Run the benchmark mode the command line asks for, and save its results.
+
+    ``--agg-sweep`` and the bidirectional half of ``--bidirectional`` score
+    with the production NLIScorer, which takes no input template, so
+    ``--scorer-template`` applies to the binary predictor only.
+    """
     import argparse
 
     logging.basicConfig(
@@ -807,7 +845,8 @@ if __name__ == "__main__":
             "after cloud storage resolution to a local cache path."
         ),
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    m: AggreFactMetrics | None = None
 
     if args.save_scores:
         out = score_and_save(
@@ -894,7 +933,6 @@ if __name__ == "__main__":
         results = sweep_aggregation(
             max_samples=args.max_samples,
             model_name=args.model,
-            scorer_template=args.scorer_template,
         )
         print(f"\n{'=' * 60}")
         print("  Aggregation Strategy Comparison")
@@ -959,8 +997,8 @@ if __name__ == "__main__":
 
     # Derive output filename from model name to avoid overwriting.
     # Skipped when ``--save-scores`` / ``--bidirectional`` ran — those modes
-    # have already written their own output and ``m`` is not defined here.
-    if "m" in locals():
+    # have already written their own output and leave ``m`` unset.
+    if m is not None:
         model_tag = (args.model or "default").replace("/", "_").replace("\\", "_")
         outfile = f"aggrefact_{model_tag}.json"
         save_results(
@@ -971,3 +1009,7 @@ if __name__ == "__main__":
             },
             outfile,
         )
+
+
+if __name__ == "__main__":
+    main()

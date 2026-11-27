@@ -405,6 +405,10 @@ the old behaviour can be had back.
 
 ### Fixed
 
+- `python -m benchmarks.aggrefact_eval --agg-sweep` runs again. It had passed
+  the scorer input template to the aggregation sweep, which takes none, so
+  every run stopped with a `TypeError` before scoring. `--scorer-template`
+  applies to the binary predictor only.
 - `serve --workers N` (N > 1) gives every worker the configuration `serve`
   resolved. The workers had received only the profile, host and port, and lost
   `--mode`, `--cors-origins` and the `--dev`/`--production` run mode. `serve`

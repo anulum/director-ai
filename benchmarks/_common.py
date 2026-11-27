@@ -298,7 +298,7 @@ def save_results(data: Mapping[str, object], filename: str) -> Path:
 
 
 def add_common_args(parser: argparse.ArgumentParser) -> None:
-    """Add --model and --max-samples to an argparse parser."""
+    """Add the optional positional ``max_samples`` and ``--model`` to ``parser``."""
     parser.add_argument(
         "max_samples",
         nargs="?",
