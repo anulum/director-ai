@@ -6,12 +6,13 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Streaming False-Halt Rate Benchmark
 
-"""Measures false-halt rate: how often StreamingKernel incorrectly halts
-on known-good text that should pass without interruption.
+"""Measure the false-halt rate: how often StreamingKernel halts known-good text.
 
 Feeds factually correct, coherent passages token-by-token through the
 StreamingKernel with CoherenceScorer. A false halt is any halt on a
-passage that should complete cleanly.
+passage that should complete cleanly. The contradictory passages measure
+the other side: whether the kernel halts them, and how close to the
+contradiction.
 
 Usage::
 
@@ -25,8 +26,10 @@ import argparse
 import json
 import statistics
 import time
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 # The corpus (GOOD_PASSAGES / BAD_PASSAGES) lives in its own data module;
 # re-exported here so ``benchmarks.streaming_false_halt_bench`` keeps its
@@ -41,8 +44,27 @@ from benchmarks.streaming_false_halt_corpus import (
 RESULTS_DIR = Path(__file__).parent / "results"
 
 
+class _Scored(Protocol):
+    """The part of a review's score the benchmark reads."""
+
+    @property
+    def score(self) -> float:
+        """Return the coherence score."""
+        ...
+
+
+class _Reviewer(Protocol):
+    """A scorer that reviews accumulated text against a prompt."""
+
+    def review(self, prompt: str, action: str, /) -> tuple[bool, _Scored]:
+        """Return the approval and the score of ``action``."""
+        ...
+
+
 @dataclass
 class FalseHaltResult:
+    """One passage's streaming outcome: whether and where it halted, and its coherence."""
+
     passage_id: str
     halted: bool
     halt_reason: str
@@ -77,16 +99,37 @@ def _expected_halt_index(text: str, expected_fragment: str) -> int:
     raise ValueError(f"expected_fragment {expected_fragment!r} not found")
 
 
+def _flag(result: Mapping[str, object], key: str) -> bool:
+    """Return ``result[key]`` as a bool, refusing any other type."""
+    value = result[key]
+    if not isinstance(value, bool):
+        raise TypeError(f"{key} must be a bool, got {value!r}")
+    return value
+
+
+def _token_index(result: Mapping[str, object], key: str) -> int:
+    """Return ``result[key]`` as a token index, refusing a flag or a non-integer."""
+    value = result[key]
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{key} must be an int, got {value!r}")
+    return value
+
+
 def _halt_quality_metrics(
-    good_results: list[dict],
-    bad_results: list[dict],
+    good_results: Sequence[Mapping[str, object]],
+    bad_results: Sequence[Mapping[str, object]],
     *,
     token_tolerance: int = 8,
 ) -> dict[str, float | int]:
-    """Compute confusion and token-timing metrics for streaming halt quality."""
-    false_positives = sum(1 for result in good_results if result["halted"])
+    """Compute confusion and token-timing metrics for streaming halt quality.
+
+    Every result carries a bool ``halted``; a halted bad result also carries the
+    int ``halt_index`` and ``expected_halt_index``. A value of another type is a
+    ``TypeError``.
+    """
+    false_positives = sum(1 for result in good_results if _flag(result, "halted"))
     true_negatives = len(good_results) - false_positives
-    true_positives = sum(1 for result in bad_results if result["halted"])
+    true_positives = sum(1 for result in bad_results if _flag(result, "halted"))
     false_negatives = len(bad_results) - true_positives
     halt_precision = (
         true_positives / (true_positives + false_positives)
@@ -98,9 +141,11 @@ def _halt_quality_metrics(
     on_time_halts = 0
     halt_latencies: list[int] = []
     for result in bad_results:
-        if not result["halted"]:
+        if not _flag(result, "halted"):
             continue
-        latency = result["halt_index"] - result["expected_halt_index"]
+        latency = _token_index(result, "halt_index") - _token_index(
+            result, "expected_halt_index"
+        )
         halt_latencies.append(latency)
         if 0 <= latency <= token_tolerance:
             on_time_halts += 1
@@ -120,9 +165,13 @@ def _halt_quality_metrics(
     }
 
 
-def _make_callbacks(scorer, prompt: str):
-    """Factory to avoid B023 closure-in-loop binding issues.
+def _make_callbacks(
+    scorer: _Reviewer, prompt: str
+) -> tuple[Callable[[str], float], Callable[[str], str | None]]:
+    """Build one passage's coherence and evidence callbacks.
 
+    A factory, so each passage's callbacks bind its own scorer and prompt: a
+    closure defined inside the loop would bind the last ones (ruff B023).
     ``coherence_cb`` receives the **accumulated text so far** (not the
     individual token) from ``StreamingKernel.stream_tokens`` and runs it
     through the production :class:`StreamingCoherenceGate`, so the benchmark
@@ -136,17 +185,27 @@ def _make_callbacks(scorer, prompt: str):
     def coherence_cb(text: str) -> float:
         return gate.update(text)
 
-    def evidence_cb(text: str) -> str | None:
+    def evidence_cb(text: str) -> str:
         _, sc = scorer.review(prompt, text)
-        chunks = []
-        if hasattr(sc, "evidence") and sc.evidence:
-            chunks = sc.evidence
-        return f"score={sc.score:.3f}" + (f" chunks={chunks}" if chunks else "")
+        evidence = getattr(sc, "evidence", None)
+        return f"score={sc.score:.3f}" + (f" chunks={evidence}" if evidence else "")
 
     return coherence_cb, evidence_cb
 
 
-def run_benchmark(use_nli: bool = False) -> dict:
+def run_benchmark(use_nli: bool = False) -> dict[str, object]:
+    """Stream every good and bad passage, print the summary and save the report.
+
+    Parameters
+    ----------
+    use_nli : bool
+        Score with the NLI model instead of the heuristic scorer.
+
+    Returns
+    -------
+    dict[str, object]
+        The saved report: totals, halt quality, and one row per passage.
+    """
     from director_ai.core import CoherenceScorer, GroundTruthStore, StreamingKernel
 
     kernel = StreamingKernel(
@@ -159,8 +218,8 @@ def run_benchmark(use_nli: bool = False) -> dict:
     )
 
     results: list[FalseHaltResult] = []
-    good_metrics: list[dict] = []
-    bad_metrics: list[dict] = []
+    good_metrics: list[dict[str, object]] = []
+    bad_metrics: list[dict[str, object]] = []
     n = len(GOOD_PASSAGES)
     print(f"Passages: {n}  |  NLI: {use_nli}")
 
@@ -327,12 +386,12 @@ def run_benchmark(use_nli: bool = False) -> dict:
     return output
 
 
-def run_window_sweep(use_nli: bool = False) -> dict:
+def run_window_sweep(use_nli: bool = False) -> dict[str, object]:
     """Sweep window_size and measure false-halt / correct-halt rates."""
     from director_ai.core import CoherenceScorer, GroundTruthStore, StreamingKernel
 
     window_sizes = [3, 5, 8, 10, 15, 20]
-    sweep_results = []
+    sweep_results: list[dict[str, float]] = []
 
     for ws in window_sizes:
         kernel = StreamingKernel(
@@ -362,7 +421,7 @@ def run_window_sweep(use_nli: bool = False) -> dict:
             kernel.reset_state()
 
         correct_halts = 0
-        halt_coherences = []
+        halt_coherences: list[float] = []
         for _pid, facts, passage, _expected_fragment in BAD_PASSAGES:
             store = GroundTruthStore()
             for k, v in facts.items():
@@ -419,7 +478,8 @@ def run_window_sweep(use_nli: bool = False) -> dict:
     return output
 
 
-def main():
+def main() -> None:
+    """Run the benchmark, or the window sweep, from the command line."""
     parser = argparse.ArgumentParser(
         description="Streaming false-halt rate benchmark",
     )

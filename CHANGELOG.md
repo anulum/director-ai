@@ -204,6 +204,10 @@ the old behaviour can be had back.
 
 #### Other changes
 
+- The streaming false-halt benchmark (`python -m benchmarks.streaming_false_halt_bench`)
+  is typed throughout. Its halt-quality metrics refuse a halted flag that is
+  not a bool, or a token index that is not an int, with a `TypeError`. Its
+  test no longer writes the benchmark report into the repository.
 - The NLI benchmarks' per-class precision, recall and F1 are counted
   directly instead of through scikit-learn, which the core test environment
   lacks. The semantics are scikit-learn's with `labels=[0, 1, 2]`: a
