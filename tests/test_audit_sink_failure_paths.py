@@ -22,6 +22,8 @@ the write's own error is the one a caller sees.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -93,9 +95,11 @@ class _SchemaErrorCursor:
         raise sqlite3.OperationalError("no such table: missing_table")
 
 
-def _sink(tmp_path: Path) -> PostgresAuditSink:
-    """Return a working SQLite-backed sink."""
-    return PostgresAuditSink(f"sqlite:///{tmp_path}/audit.db")
+@pytest.fixture
+def sink(tmp_path: Path) -> Iterator[PostgresAuditSink]:
+    """Open a SQLite-backed sink and release it after the test."""
+    with closing(PostgresAuditSink(f"sqlite:///{tmp_path}/audit.db")) as audit_sink:
+        yield audit_sink
 
 
 def test_a_required_sinks_plain_error_fails_the_review_as_write_failed() -> None:
@@ -128,57 +132,60 @@ def test_a_sinks_own_degraded_state_is_reported() -> None:
     assert not healthy.degraded
 
 
-def test_the_construction_connection_returns_to_its_pool(tmp_path: Path) -> None:
+def test_the_construction_connection_returns_to_its_pool(
+    sink: PostgresAuditSink, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A pooled sink hands its migration connection back, and keeps none."""
-    sink = _sink(tmp_path)
     pool, conn = _Pool(), object()
-    sink._pool, sink._conn = pool, conn
+    with monkeypatch.context() as patch:
+        patch.setattr(sink, "_pool", pool)
+        patch.setattr(sink, "_conn", conn)
+        sink._release_construction_connection()
+        assert pool.returned == [(conn, False)]
+        assert sink._conn is None
 
-    sink._release_construction_connection()
 
-    assert pool.returned == [(conn, False)]
-    assert sink._conn is None
-
-
-def test_a_schema_error_other_than_a_duplicate_column_is_raised(tmp_path: Path) -> None:
+def test_a_schema_error_other_than_a_duplicate_column_is_raised(
+    sink: PostgresAuditSink,
+) -> None:
     """Only "duplicate column name" means the column exists; anything else fails."""
-    sink = _sink(tmp_path)
-
     with pytest.raises(sqlite3.OperationalError, match="no such table"):
         sink._add_column(_SchemaErrorCursor(), "missing_table", "extra", "TEXT")
 
 
-def test_a_lost_pooled_connection_is_closed_in_the_pool(tmp_path: Path) -> None:
+def test_a_lost_pooled_connection_is_closed_in_the_pool(
+    sink: PostgresAuditSink, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The pool closes a lost connection rather than lending it again."""
-    sink = _sink(tmp_path)
     pool, conn = _Pool(), object()
-    sink._pool = pool
-
-    sink._drop_connection(conn, lost=True)
+    with monkeypatch.context() as patch:
+        patch.setattr(sink, "_pool", pool)
+        sink._drop_connection(conn, lost=True)
 
     assert pool.returned == [(conn, True)]
 
 
 def test_a_failed_pool_return_is_logged_not_raised(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    sink: PostgresAuditSink,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The write's own error stays the one the caller sees."""
-    sink = _sink(tmp_path)
-    sink._pool = _Pool(fail=True)
-
-    sink._drop_connection(object(), lost=True)
+    with monkeypatch.context() as patch:
+        patch.setattr(sink, "_pool", _Pool(fail=True))
+        sink._drop_connection(object(), lost=True)
 
     assert "could not close a lost connection" in caplog.text
     assert "pool already closed" in caplog.text
 
 
 def test_a_failed_close_is_logged_not_raised(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    sink: PostgresAuditSink, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Without a pool the lost connection is closed; a failed close is only logged."""
-    sink = _sink(tmp_path)
-
+    live_connection = sink._conn
     sink._drop_connection(_Unclosable(), lost=True)
 
+    assert sink._conn is live_connection
     assert "could not close a lost connection" in caplog.text
     assert "closed database" in caplog.text

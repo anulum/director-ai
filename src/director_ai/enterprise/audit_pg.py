@@ -173,13 +173,11 @@ class PostgresAuditSink:
                 )
                 self._conn = self._pool.getconn()
         except Exception as exc:
-            self._conn = None
             self._fail_construction("connect_failed", exc)
             return
         try:
             self._migrate()
         except Exception as exc:
-            self._release_construction_connection()
             self._fail_construction("migration_failed", exc)
             return
         self._release_construction_connection()
@@ -189,6 +187,19 @@ class PostgresAuditSink:
             self.table_name,
             SCHEMA_VERSION,
         )
+
+    def close(self) -> None:
+        """Release the database resources after all sink operations finish.
+
+        Repeated calls are safe. A closed sink refuses writes as disconnected.
+        """
+        with self._lock:
+            pool, self._pool = self._pool, None
+            conn, self._conn = self._conn, None
+        if pool is not None:
+            pool.closeall()
+        elif conn is not None:
+            conn.close()
 
     def _sqlite_connection(self) -> Any:
         """Open the SQLite database named by the URL."""
@@ -203,6 +214,10 @@ class PostgresAuditSink:
 
     def _fail_construction(self, reason: str, exc: BaseException) -> None:
         """Refuse in production; otherwise mark the sink degraded, never silent."""
+        try:
+            self.close()
+        except Exception:
+            logger.exception("Failed to close audit sink after construction failure")
         self._health = SinkHealth(self._name, status="degraded", reason=reason)
         logger.error("Audit sink %s %s: %s", self._name, reason, exc)
         if self.production_mode:
@@ -480,7 +495,9 @@ class PostgresAuditSink:
             logger.warning(
                 "Audit sink %s could not close a lost connection: %s", self._name, exc
             )
-        self._conn = self._sqlite_connection()
+        with self._lock:
+            if conn is self._conn:
+                self._conn = self._sqlite_connection()
 
     async def async_write(self, entry: AuditEntry) -> None:
         """Non-blocking write for async callers (FastAPI handlers)."""

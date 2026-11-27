@@ -25,7 +25,7 @@ import dataclasses
 import functools
 import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager
 from typing import TYPE_CHECKING, Any
 
 from .core.config import DirectorConfig
@@ -135,6 +135,14 @@ async def _activate_scorer(state: dict[str, Any], model_path: str) -> None:
 @asynccontextmanager
 async def server_lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Lifecycle events for the FastAPI server."""
+    with ExitStack() as audit_resources:
+        async with _serve(app, audit_resources):
+            yield
+
+
+@asynccontextmanager
+async def _serve(app: FastAPI, audit_resources: ExitStack) -> AsyncIterator[None]:
+    """Assemble server state and retain each configured audit sink."""
     cfg = app.state.config
 
     from .core.license import load_license
@@ -253,13 +261,13 @@ async def server_lifespan(app: FastAPI) -> AsyncIterator[None]:
         if cfg.audit_postgres_url:
             from .enterprise.audit_pg import PostgresAuditSink
 
-            audit_logger.add_sink(
-                PostgresAuditSink(
-                    db_url=cfg.audit_postgres_url,
-                    production_mode=cfg.production_mode,
-                    required=cfg.audit_postgres_required,
-                )
+            sink = PostgresAuditSink(
+                db_url=cfg.audit_postgres_url,
+                production_mode=cfg.production_mode,
+                required=cfg.audit_postgres_required,
             )
+            audit_resources.callback(sink.close)
+            audit_logger.add_sink(sink)
 
         app.state._state["audit"] = audit_logger
         logger.info(

@@ -16,7 +16,8 @@ import dataclasses
 import importlib
 import json
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import closing
 from typing import TYPE_CHECKING, NoReturn
 
 import pytest
@@ -47,12 +48,18 @@ def _make_entry(**overrides: object) -> AuditEntry:
     return rebuild(base, **overrides)
 
 
+@pytest.fixture
+def sink() -> Iterator[PostgresAuditSink]:
+    """Keep the SQLite audit sink open for the test and close it afterward."""
+    with closing(PostgresAuditSink("sqlite://")) as audit_sink:
+        yield audit_sink
+
+
 class TestPostgresAuditSinkSchema:
     """The audit sink's schema and its migrations."""
 
-    def test_sqlite_creates_table_and_indexes(self) -> None:
+    def test_sqlite_creates_table_and_indexes(self, sink: PostgresAuditSink) -> None:
         """The sink creates its table and indexes."""
-        sink = PostgresAuditSink("sqlite://")
         cur = sink._conn.cursor()
         cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
         tables = {row[0] for row in cur.fetchall()}
@@ -60,17 +67,15 @@ class TestPostgresAuditSinkSchema:
         assert "_schema_version" in tables
         cur.close()
 
-    def test_schema_version_reaches_current(self) -> None:
+    def test_schema_version_reaches_current(self, sink: PostgresAuditSink) -> None:
         """Migration reaches the current schema version."""
-        sink = PostgresAuditSink("sqlite://")
         cur = sink._conn.cursor()
         cur.execute("SELECT MAX(version) FROM _schema_version")
         assert cur.fetchone()[0] == SCHEMA_VERSION
         cur.close()
 
-    def test_idempotent_migration(self) -> None:
+    def test_idempotent_migration(self, sink: PostgresAuditSink) -> None:
         """Migrating twice changes nothing."""
-        sink = PostgresAuditSink("sqlite://")
         sink._migrate()
         sink._migrate()
         cur = sink._conn.cursor()
@@ -104,38 +109,35 @@ class TestPostgresAuditSinkSchema:
 
     def test_custom_safe_table_name_is_quoted_and_usable(self) -> None:
         """A safe custom table name is quoted and works."""
-        sink = PostgresAuditSink("sqlite://", table_name="tenant_audit_2026")
-        sink.write(_make_entry(tenant_id="t1"))
-
-        assert sink.count("t1") == 1
+        with closing(
+            PostgresAuditSink("sqlite://", table_name="tenant_audit_2026")
+        ) as audit_sink:
+            audit_sink.write(_make_entry(tenant_id="t1"))
+            assert audit_sink.count("t1") == 1
 
 
 class TestPostgresAuditSinkWrite:
     """Writing audit entries."""
 
-    def test_write_single_entry(self) -> None:
+    def test_write_single_entry(self, sink: PostgresAuditSink) -> None:
         """One entry is written."""
-        sink = PostgresAuditSink("sqlite://")
         entry = _make_entry()
         sink.write(entry)
         assert sink.count() == 1
 
-    def test_write_batch(self) -> None:
+    def test_write_batch(self, sink: PostgresAuditSink) -> None:
         """A batch of entries is written."""
-        sink = PostgresAuditSink("sqlite://")
         entries = [_make_entry(query_hash=f"h{i}") for i in range(5)]
         written = sink.write_batch(entries)
         assert written == 5
         assert sink.count() == 5
 
-    def test_write_batch_empty(self) -> None:
+    def test_write_batch_empty(self, sink: PostgresAuditSink) -> None:
         """An empty batch writes nothing."""
-        sink = PostgresAuditSink("sqlite://")
         assert sink.write_batch([]) == 0
 
-    def test_write_preserves_fields(self) -> None:
+    def test_write_preserves_fields(self, sink: PostgresAuditSink) -> None:
         """Written fields read back unchanged."""
-        sink = PostgresAuditSink("sqlite://")
         entry = _make_entry(
             tenant_id="t1",
             approved=False,
@@ -151,9 +153,8 @@ class TestPostgresAuditSinkWrite:
         assert json.loads(row["policy_violations"]) == ["v1", "v2"]
         assert row["halt_reason"] == "threshold"
 
-    def test_write_preserves_kb_snapshot_fields(self) -> None:
+    def test_write_preserves_kb_snapshot_fields(self, sink: PostgresAuditSink) -> None:
         """The knowledge-base snapshot fields read back unchanged."""
-        sink = PostgresAuditSink("sqlite://")
         entry = _make_entry(
             kb_snapshot_root="b" * 64,
             kb_snapshot_revision=7,
@@ -172,7 +173,7 @@ class TestPostgresAuditSinkWrite:
         assert row["kb_snapshot_replacement_count"] == 1
 
     def test_cursor_failure_does_not_mask_original_error_or_leak_connection(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch, sink: PostgresAuditSink
     ) -> None:
         """A cursor failure is raised with its cause, rolled back, and not retried."""
 
@@ -185,7 +186,6 @@ class TestPostgresAuditSinkWrite:
             def rollback(self) -> None:
                 self.rolled_back = True
 
-        sink = PostgresAuditSink("sqlite://")
         conn = BrokenConnection()
         returned: list[object] = []
         monkeypatch.setattr(sink, "_get_conn", lambda: conn)
@@ -202,34 +202,30 @@ class TestPostgresAuditSinkWrite:
 class TestPostgresAuditSinkQuery:
     """Querying and counting audit entries."""
 
-    def test_query_by_tenant(self) -> None:
+    def test_query_by_tenant(self, sink: PostgresAuditSink) -> None:
         """Entries can be queried by tenant."""
-        sink = PostgresAuditSink("sqlite://")
         sink.write(_make_entry(tenant_id="a"))
         sink.write(_make_entry(tenant_id="b"))
         sink.write(_make_entry(tenant_id="a"))
         assert len(sink.query(tenant_id="a")) == 2
         assert len(sink.query(tenant_id="b")) == 1
 
-    def test_query_by_approved(self) -> None:
+    def test_query_by_approved(self, sink: PostgresAuditSink) -> None:
         """Entries can be queried by verdict."""
-        sink = PostgresAuditSink("sqlite://")
         sink.write(_make_entry(approved=True))
         sink.write(_make_entry(approved=False))
         sink.write(_make_entry(approved=True))
         assert len(sink.query(approved=True)) == 2
         assert len(sink.query(approved=False)) == 1
 
-    def test_query_limit(self) -> None:
+    def test_query_limit(self, sink: PostgresAuditSink) -> None:
         """A query honours its limit."""
-        sink = PostgresAuditSink("sqlite://")
         for i in range(10):
             sink.write(_make_entry(query_hash=f"h{i}"))
         assert len(sink.query(limit=3)) == 3
 
-    def test_count_by_tenant(self) -> None:
+    def test_count_by_tenant(self, sink: PostgresAuditSink) -> None:
         """Entries can be counted by tenant."""
-        sink = PostgresAuditSink("sqlite://")
         sink.write(_make_entry(tenant_id="x"))
         sink.write(_make_entry(tenant_id="y"))
         sink.write(_make_entry(tenant_id="x"))
@@ -237,17 +233,16 @@ class TestPostgresAuditSinkQuery:
         assert sink.count(tenant_id="y") == 1
         assert sink.count() == 3
 
-    def test_no_connection_returns_empty(self) -> None:
+    def test_no_connection_returns_empty(self, sink: PostgresAuditSink) -> None:
         """Without a connection, queries return nothing and a write is refused."""
-        sink = PostgresAuditSink("sqlite://")
-        sink._conn = None
+        sink.close()
         assert sink.query() == []
         assert sink.count() == 0
         with pytest.raises(AuditSinkError, match="disconnected"):
             sink.write(_make_entry())
 
     def test_query_and_count_cursor_failures_return_connection(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch, sink: PostgresAuditSink
     ) -> None:
         """Failing queries and counts still return the connection."""
 
@@ -255,7 +250,6 @@ class TestPostgresAuditSinkQuery:
             def cursor(self) -> NoReturn:
                 raise RuntimeError("cursor unavailable")
 
-        sink = PostgresAuditSink("sqlite://")
         conn = BrokenConnection()
         returned: list[object] = []
         monkeypatch.setattr(sink, "_get_conn", lambda: conn)

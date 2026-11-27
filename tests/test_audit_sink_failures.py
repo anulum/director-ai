@@ -20,6 +20,7 @@ import hashlib
 import json
 import sqlite3
 from collections.abc import Iterator
+from contextlib import ExitStack, closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -110,6 +111,13 @@ def server() -> Iterator[_Server]:
         yield _Server(app, client)
 
 
+@pytest.fixture
+def sinks() -> Iterator[ExitStack]:
+    """Close audit sinks opened by the test before releasing its temp directory."""
+    with ExitStack() as stack:
+        yield stack
+
+
 # --- witness 1: production refuses a sink that cannot connect or migrate ----
 
 
@@ -140,9 +148,12 @@ def test_production_refuses_a_sink_that_cannot_migrate(
 
 def test_outside_production_a_broken_sink_is_degraded_not_silent(
     tmp_path: Path,
+    sinks: ExitStack,
 ) -> None:
     """The sink still builds, reports degraded, and refuses every write."""
-    sink = PostgresAuditSink(f"sqlite:///{tmp_path}/missing/audit.db")
+    sink = sinks.enter_context(
+        closing(PostgresAuditSink(f"sqlite:///{tmp_path}/missing/audit.db"))
+    )
 
     assert sink.health() == SinkHealth(
         "PostgresAuditSink", status="degraded", reason="connect_failed"
@@ -333,10 +344,11 @@ def test_outside_production_a_failed_write_is_counted_and_degraded(
 
 def test_a_lost_connection_is_retried_once_and_the_record_written(
     tmp_path: Path,
+    sinks: ExitStack,
 ) -> None:
     """A closed connection is replaced, the write lands, and the retry is counted."""
     db = tmp_path / "audit.db"
-    sink = PostgresAuditSink(f"sqlite:///{db}")
+    sink = sinks.enter_context(closing(PostgresAuditSink(f"sqlite:///{db}")))
     retries_before = _counter("audit_write_retries_total")
     sink._conn.close()
 
@@ -347,10 +359,10 @@ def test_a_lost_connection_is_retried_once_and_the_record_written(
     assert sink.health().status == "ok"
 
 
-def test_any_other_error_is_not_retried(tmp_path: Path) -> None:
+def test_any_other_error_is_not_retried(tmp_path: Path, sinks: ExitStack) -> None:
     """A missing table fails at once, uncounted as a retry."""
     db = tmp_path / "audit.db"
-    sink = PostgresAuditSink(f"sqlite:///{db}")
+    sink = sinks.enter_context(closing(PostgresAuditSink(f"sqlite:///{db}")))
     sink._conn.execute(f"DROP TABLE {DEFAULT_TABLE}")
     retries_before = _counter("audit_write_retries_total")
 
@@ -364,7 +376,7 @@ def test_any_other_error_is_not_retried(tmp_path: Path) -> None:
 
 
 def test_a_connection_lost_twice_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sinks: ExitStack
 ) -> None:
     """The retry is bounded: a second loss raises instead of looping."""
 
@@ -378,7 +390,10 @@ def test_a_connection_lost_twice_is_refused(
         def close(self) -> None:
             """Accept the close."""
 
-    sink = PostgresAuditSink(f"sqlite:///{tmp_path}/audit.db")
+    sink = sinks.enter_context(
+        closing(PostgresAuditSink(f"sqlite:///{tmp_path}/audit.db"))
+    )
+    sink.close()
     monkeypatch.setattr(sink, "_sqlite_connection", _AlwaysClosed)
     sink._conn = _AlwaysClosed()
 
@@ -387,7 +402,7 @@ def test_a_connection_lost_twice_is_refused(
 
 
 def test_a_connection_that_cannot_roll_back_is_replaced(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, sinks: ExitStack
 ) -> None:
     """A failed write whose rollback also fails leaves a fresh connection behind."""
 
@@ -421,7 +436,8 @@ def test_a_connection_that_cannot_roll_back_is_replaced(
             self.closed = True
 
     db = tmp_path / "audit.db"
-    sink = PostgresAuditSink(f"sqlite:///{db}")
+    sink = sinks.enter_context(closing(PostgresAuditSink(f"sqlite:///{db}")))
+    sink.close()
     broken = _Broken()
     sink._conn = broken
 
@@ -438,11 +454,15 @@ def test_a_connection_that_cannot_roll_back_is_replaced(
 # --- witness 6: a second table migrates on its own --------------------------
 
 
-def test_a_second_sink_on_another_table_is_migrated(tmp_path: Path) -> None:
+def test_a_second_sink_on_another_table_is_migrated(
+    tmp_path: Path, sinks: ExitStack
+) -> None:
     """Each table has its own version rows, so neither shadows the other."""
     url = f"sqlite:///{tmp_path}/audit.db"
-    PostgresAuditSink(url)
-    second = PostgresAuditSink(url, table_name="tenant_b_audit")
+    sinks.enter_context(closing(PostgresAuditSink(url)))
+    second = sinks.enter_context(
+        closing(PostgresAuditSink(url, table_name="tenant_b_audit"))
+    )
 
     second.write(_entry())
 
@@ -458,6 +478,7 @@ def test_a_second_sink_on_another_table_is_migrated(tmp_path: Path) -> None:
 
 def test_legacy_version_rows_are_adopted_by_the_default_table(
     tmp_path: Path,
+    sinks: ExitStack,
 ) -> None:
     """Rows written before table names existed belong to the default table."""
     db = tmp_path / "audit.db"
@@ -470,7 +491,7 @@ def test_legacy_version_rows_are_adopted_by_the_default_table(
     conn.commit()
     conn.close()
 
-    PostgresAuditSink(f"sqlite:///{db}")
+    sinks.enter_context(closing(PostgresAuditSink(f"sqlite:///{db}")))
 
     assert (
         _rows(db, "SELECT version FROM _schema_version WHERE table_name IS NULL") == []
@@ -521,12 +542,13 @@ class _Recorder:
 
 def _recorded_migration(table: str) -> list[str]:
     """Run the PostgreSQL migration of ``table`` against the recorder."""
-    sink = PostgresAuditSink("sqlite://", table_name=table)
-    recorder = _Recorder()
-    sink._is_sqlite = False
-    sink._conn = recorder
-    sink._migrate()
-    return recorder.log
+    with closing(PostgresAuditSink("sqlite://", table_name=table)) as sink:
+        sink.close()
+        recorder = _Recorder()
+        sink._is_sqlite = False
+        sink._conn = recorder
+        sink._migrate()
+        return recorder.log
 
 
 def _transactions(log: list[str]) -> list[list[str]]:
@@ -588,16 +610,20 @@ def test_two_tables_lock_different_keys() -> None:
 # --- witness 8: re-running a migration step succeeds ------------------------
 
 
-def test_rerunning_v3_on_a_migrated_table_succeeds(tmp_path: Path) -> None:
+def test_rerunning_v3_on_a_migrated_table_succeeds(
+    tmp_path: Path, sinks: ExitStack
+) -> None:
     """A v3 whose version row was lost re-runs over its existing columns."""
     db = tmp_path / "audit.db"
-    PostgresAuditSink(f"sqlite:///{db}")
+    sinks.enter_context(closing(PostgresAuditSink(f"sqlite:///{db}")))
     conn = sqlite3.connect(db)
     conn.execute("DELETE FROM _schema_version WHERE version = 3")
     conn.commit()
     conn.close()
 
-    sink = PostgresAuditSink(f"sqlite:///{db}", production_mode=True)
+    sink = sinks.enter_context(
+        closing(PostgresAuditSink(f"sqlite:///{db}", production_mode=True))
+    )
     sink.write(_entry())
 
     assert _rows(

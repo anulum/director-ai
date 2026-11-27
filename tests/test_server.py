@@ -655,12 +655,18 @@ class TestServerCoverageGaps:
         import director_ai.enterprise.audit_pg as audit_pg_mod
 
         sinks: list[tuple[str, bool, bool]] = []
+        closed: list[str] = []
 
         class FakePostgresAuditSink:
             def __init__(
                 self, db_url: str, *, production_mode: bool, required: bool
             ) -> None:
+                self.db_url = db_url
                 sinks.append((db_url, production_mode, required))
+
+            def close(self) -> None:
+                """Record shutdown of the configured sink."""
+                closed.append(self.db_url)
 
         monkeypatch.setattr(audit_pg_mod, "PostgresAuditSink", FakePostgresAuditSink)
         cfg = self._fast_config()
@@ -671,6 +677,7 @@ class TestServerCoverageGaps:
             audit_logger = app.state._state["audit"]
 
         assert sinks == [("postgresql://audit.example/db", False, True)]
+        assert closed == ["postgresql://audit.example/db"]
         assert audit_logger is not None
 
     def test_create_app_rejects_too_many_cors_origins(self) -> None:
