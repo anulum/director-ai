@@ -25,6 +25,8 @@ logger = logging.getLogger("DirectorAI.Benchmark")
 
 CACHE_DIR = Path(__file__).parent / ".cache"
 RESULTS_DIR = Path(__file__).parent / "results"
+RESULTS_ENV = "DIRECTOR_BENCHMARK_RESULTS_DIR"
+"""Environment variable naming another directory for saved benchmark results."""
 LABEL_NAMES = ["entailment", "neutral", "contradiction"]
 
 # Sentence splitting for passage-level grounding. The whole-document premise
@@ -285,10 +287,22 @@ def print_nli_metrics(metrics: NLIMetrics, benchmark_name: str) -> None:
     print(f"{'=' * 65}")
 
 
+def results_dir() -> Path:
+    """Return the directory results are saved in.
+
+    That is ``DIRECTOR_BENCHMARK_RESULTS_DIR`` when it is set and not empty, so
+    a test or a sandboxed run keeps its output out of the source tree, and
+    ``benchmarks/results`` otherwise.
+    """
+    override = os.environ.get(RESULTS_ENV)
+    return Path(override) if override else RESULTS_DIR
+
+
 def save_results(data: Mapping[str, object], filename: str) -> Path:
-    """Write ``data`` as JSON under ``benchmarks/results`` and return the path."""
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    path = RESULTS_DIR / filename
+    """Write ``data`` as JSON in :func:`results_dir` and return the path."""
+    directory = results_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / filename
     # Trailing newline so committed artefacts satisfy the end-of-file-fixer
     # pre-commit hook (json.dumps emits none, which failed CI on the RAGTruth
     # artefact 2026-07-18).

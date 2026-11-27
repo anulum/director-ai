@@ -22,21 +22,27 @@ from tools.test_surface_policy_manifest import KNOWN_TEST_SURFACE_CLASSIFICATION
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _subprocess_env() -> dict[str, str]:
-    """Return a deterministic environment for CLI score-cache replay."""
+def _subprocess_env(results: Path | None = None) -> dict[str, str]:
+    """Return a deterministic environment for CLI score-cache replay.
+
+    With ``results``, saved benchmark results go there instead of the
+    repository's ``benchmarks/results``.
+    """
     env = os.environ.copy()
+    if results is not None:
+        env["DIRECTOR_BENCHMARK_RESULTS_DIR"] = str(results)
     env.pop("HF_TOKEN", None)
     env["PYTHONPATH"] = str(ROOT)
     env["DIRECTOR_NLI_MODEL"] = "missing-local-model-that-must-not-load"
     return env
 
 
-def _run_aggrefact_cli(*args: str) -> subprocess.CompletedProcess[str]:
-    """Run the production AggreFact benchmark module in a subprocess."""
+def _run_aggrefact_cli(*args: str, results: Path) -> subprocess.CompletedProcess[str]:
+    """Run the production AggreFact benchmark module in a subprocess, saving to ``results``."""
     return subprocess.run(
         [sys.executable, "-m", "benchmarks.aggrefact_eval", *args],
         cwd=ROOT,
-        env=_subprocess_env(),
+        env=_subprocess_env(results),
         text=True,
         capture_output=True,
         check=False,
@@ -116,9 +122,14 @@ def test_cached_score_replay_uses_real_cli_without_gated_dependencies(
     score_cache = tmp_path / "aggrefact_scores.json"
     _write_score_cache(score_cache)
 
-    result = _run_aggrefact_cli("--load-scores", str(score_cache))
+    result = _run_aggrefact_cli(
+        "--load-scores", str(score_cache), results=tmp_path / "results"
+    )
 
     assert result.returncode == 0, result.stderr
+    saved = tmp_path / "results" / "aggrefact_default.json"
+    assert saved.is_file()
+    assert f"Results saved to {saved}" in result.stdout
     assert "Optimal threshold:" in result.stdout
     assert "LLM-AggreFact" in result.stdout
     assert "cached scores" in result.stdout
@@ -143,9 +154,12 @@ def test_cached_score_replay_rejects_misaligned_v2_arrays(tmp_path: Path) -> Non
         encoding="utf-8",
     )
 
-    result = _run_aggrefact_cli("--load-scores", str(score_cache))
+    result = _run_aggrefact_cli(
+        "--load-scores", str(score_cache), results=tmp_path / "results"
+    )
 
     assert result.returncode != 0
+    assert not (tmp_path / "results").exists()
     assert "inconsistent list lengths" in result.stderr
     assert "scores=2 labels=1 datasets=2" in result.stderr
 

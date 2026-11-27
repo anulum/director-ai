@@ -204,6 +204,9 @@ the old behaviour can be had back.
 
 #### Other changes
 
+- `DIRECTOR_BENCHMARK_RESULTS_DIR` redirects where the benchmarks save their
+  results (default `benchmarks/results`). The AggreFact real-surface test uses
+  it, so its runs no longer write into the repository.
 - The quality ratchet has a new succession reason, `typing_policy`, for a reviewed
   edit of `[tool.mypy]` that moves the Python profiles' identities. It admits only
   exact package patterns added to an existing `ignore_missing_imports` override,
