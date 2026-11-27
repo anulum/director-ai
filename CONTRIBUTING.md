@@ -55,14 +55,20 @@ make python-only-check PYTHON=.venv/bin/python PYTHON_ONLY_CHECK_ARGS="--print-p
 
 ## Reproduce document-ingest properties
 
-The required CI fuzz job uses seed 0, the locked development dependencies and
-the native wheel. Run the same document corpus from a development environment
-with those dependencies installed.
+The required CI fuzz job prints its Hypothesis seed before running the tests
+with the locked development dependencies and native wheel. The seed is the
+GitHub Actions workflow run ID. New workflow runs explore different examples,
+and rerunning the same workflow run reuses its seed.
+
+From a development environment with the same dependencies, substitute the
+seed printed in the CI log and run the same property suites.
 
 ```bash
-python -m pytest tests/test_cli_ingest_properties.py \
-  tests/test_doc_parser_properties.py tests/test_ingestion_pipeline_properties.py \
-  --hypothesis-seed=0
+seed=1658821493
+HYPOTHESIS_MAX_EXAMPLES=200 python -m pytest -p tools.property_test_profiles \
+  --hypothesis-profile=ci-seeded tests/test_fuzz.py \
+  tests/test_cli_ingest_properties.py tests/test_doc_parser_properties.py \
+  tests/test_ingestion_pipeline_properties.py --hypothesis-seed="$seed"
 ```
 
 The corpus has explicit example counts and input limits. It exercises real

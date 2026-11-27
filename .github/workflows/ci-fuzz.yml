@@ -40,8 +40,11 @@ jobs:
 
       - name: Run property-based fuzz tests
         run: |
-          pytest tests/test_fuzz.py tests/test_cli_ingest_properties.py \
+          seed="${GITHUB_RUN_ID:?Missing workflow run ID for the Hypothesis seed}"
+          printf 'Hypothesis seed %s\n' "$seed"
+          python -m pytest -p tools.property_test_profiles --hypothesis-profile=ci-seeded \
+            tests/test_fuzz.py tests/test_cli_ingest_properties.py \
             tests/test_doc_parser_properties.py tests/test_ingestion_pipeline_properties.py \
-            -v --hypothesis-seed=0
+            -v --hypothesis-seed="$seed"
         env:
           HYPOTHESIS_MAX_EXAMPLES: "200"
