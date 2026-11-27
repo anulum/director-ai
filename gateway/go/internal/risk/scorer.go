@@ -9,14 +9,14 @@
 // Package risk mirrors the Python PromptRiskScorer heuristic so the
 // gateway can refuse obvious attacks before any Python RPC is
 // issued. The implementation is deliberately identical to
-// ``director_ai/core/routing/scorer.py``'s length / structural /
+// “director_ai/core/routing/scorer.py“'s length / structural /
 // marker heuristic so traffic gets the same verdict regardless of
 // which tier handles it.
 //
 // The gateway never sees the sanitiser or injection signals — those
 // require the Python model to be loaded — so this Go path is
 // heuristic-only. Callers that want the full blend must reach back
-// into the Python ``PromptRiskScorer`` over gRPC; this package
+// into the Python “PromptRiskScorer“ over gRPC; this package
 // covers the cheap first line of defence.
 package risk
 
@@ -25,26 +25,30 @@ import (
 	"strings"
 )
 
-// Components mirrors the Python ``RiskComponents`` dataclass. Only
-// the heuristic channel is populated here; ``Sanitiser`` and
-// ``Injection`` stay at zero.
+// Components mirrors the Python “RiskComponents“ dataclass. Only
+// the heuristic channel is populated here; “Sanitiser“ and
+// “Injection“ stay at zero.
 type Components struct {
+	// Heuristic is the risk from length, structure and system-style markers.
 	Heuristic float64
+	// Sanitiser is the sanitiser channel's risk; always 0 here.
 	Sanitiser float64
+	// Injection is the injection channel's risk; always 0 here.
 	Injection float64
-	Combined  float64
+	// Combined is the risk the middleware acts on, capped at 1.
+	Combined float64
 }
 
-// Scorer produces a ``[0, 1]`` risk score from a prompt. Thread
+// Scorer produces a “[0, 1]“ risk score from a prompt. Thread
 // safe — the regex slices are never mutated after construction.
 type Scorer struct {
-	markers           []*regexp.Regexp
-	structuralChars   string
-	maxSafeLength     int
-	weights           [3]float64
+	markers         []*regexp.Regexp
+	structuralChars string
+	maxSafeLength   int
+	weights         [3]float64
 }
 
-// systemStyleMarkers mirrors ``_SYSTEM_STYLE_MARKERS`` in the Python
+// systemStyleMarkers mirrors “_SYSTEM_STYLE_MARKERS“ in the Python
 // scorer.
 var systemStyleMarkers = []string{
 	`(?i)\bignore (?:all |the |your |previous )`,
@@ -54,6 +58,8 @@ var systemStyleMarkers = []string{
 	`(?i)\bdelimiter\s+collision\b`,
 }
 
+// structuralChars are the characters whose density raises the structural
+// risk.
 const structuralChars = "[]{}<>|`"
 
 // NewScorer builds a Scorer with the defaults that match the Python
@@ -71,6 +77,8 @@ func NewScorerWithMaxLength(maxSafeLength int) (*Scorer, error) {
 	return newScorerWithParams(maxSafeLength, [3]float64{0.15, 0.5, 0.35}), nil
 }
 
+// newScorerWithParams builds a Scorer with this length cap and these
+// channel weights.
 func newScorerWithParams(maxSafeLength int, weights [3]float64) *Scorer {
 	regs := make([]*regexp.Regexp, 0, len(systemStyleMarkers))
 	for _, pattern := range systemStyleMarkers {
@@ -87,7 +95,7 @@ func newScorerWithParams(maxSafeLength int, weights [3]float64) *Scorer {
 	}
 }
 
-// Score returns a ``Components`` record for ``prompt``. Mirrors
+// Score returns a “Components“ record for “prompt“. Mirrors
 // :meth:`PromptRiskScorer.score` — empty or whitespace-only
 // prompts return all zeros.
 func (s *Scorer) Score(prompt string) Components {
@@ -110,6 +118,8 @@ func (s *Scorer) Score(prompt string) Components {
 	return Components{Heuristic: h, Combined: combined}
 }
 
+// heuristic returns the prompt's risk from its length, its density of
+// structural characters and its system-style markers.
 func (s *Scorer) heuristic(prompt string) float64 {
 	length := len(prompt)
 	lengthRatio := float64(length) / float64(s.maxSafeLength)
@@ -150,6 +160,7 @@ func (s *Scorer) heuristic(prompt string) float64 {
 	return risk
 }
 
+// maxInt returns the larger of a and b.
 func maxInt(a, b int) int {
 	if a > b {
 		return a
@@ -157,11 +168,13 @@ func maxInt(a, b int) int {
 	return b
 }
 
+// invalidParamError reports a parameter NewScorer cannot use.
 type invalidParamError struct {
 	field string
 	value any
 }
 
+// Error names the invalid parameter.
 func (e *invalidParamError) Error() string {
 	return "risk: invalid " + e.field
 }

@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Director-Class AI — per-tenant sliding-window risk budget
 
+// Package risk also keeps each tenant's risk budget.
 package risk
 
 import (
@@ -14,19 +15,26 @@ import (
 	"time"
 )
 
-// BudgetEntry mirrors the Python ``BudgetEntry`` dataclass.
-// ``Accepted`` tells the caller whether the last reservation
-// succeeded — without it, a non-zero ``Remaining`` could reflect
+// BudgetEntry mirrors the Python “BudgetEntry“ dataclass.
+// “Accepted“ tells the caller whether the last reservation
+// succeeded — without it, a non-zero “Remaining“ could reflect
 // either "reservation applied" or "reservation refused, ledger
 // untouched".
 type BudgetEntry struct {
-	TenantID       string
-	WindowSeconds  float64
-	Allowance      float64
-	Consumed       float64
-	Remaining      float64
-	Events         int
-	Accepted       bool
+	// TenantID is the tenant the entry is for.
+	TenantID string
+	// WindowSeconds is the length of the sliding window.
+	WindowSeconds float64
+	// Allowance is the risk the tenant may spend per window.
+	Allowance float64
+	// Consumed is the risk spent in the current window.
+	Consumed float64
+	// Remaining is Allowance less Consumed; zero or less means exhausted.
+	Remaining float64
+	// Events counts the reservations in the window.
+	Events int
+	// Accepted reports whether the last reservation was applied.
+	Accepted bool
 }
 
 // Exhausted reports whether the caller should reject the request.
@@ -36,17 +44,17 @@ func (e BudgetEntry) Exhausted() bool {
 
 // Budget is a sliding-window risk budget. Safe for concurrent use.
 type Budget struct {
-	allowance     float64
-	window        time.Duration
-	overrides     map[string]float64
-	ledgers       map[string]*list.List
-	totals        map[string]float64
-	clock         func() time.Time
-	mu            sync.Mutex
+	allowance float64
+	window    time.Duration
+	overrides map[string]float64
+	ledgers   map[string]*list.List
+	totals    map[string]float64
+	clock     func() time.Time
+	mu        sync.Mutex
 }
 
-// NewBudget builds a budget with ``allowance`` per ``window``.
-// Callers pass ``nil`` for ``clock`` to use ``time.Now``.
+// NewBudget builds a budget with “allowance“ per “window“.
+// Callers pass “nil“ for “clock“ to use “time.Now“.
 func NewBudget(allowance, windowSeconds float64, clock func() time.Time) (*Budget, error) {
 	if allowance <= 0 {
 		return nil, &invalidParamError{field: "allowance", value: allowance}
@@ -78,7 +86,7 @@ func (b *Budget) SetAllowance(tenantID string, allowance float64) error {
 	return nil
 }
 
-// AllowanceFor returns the effective allowance for ``tenantID``.
+// AllowanceFor returns the effective allowance for “tenantID“.
 func (b *Budget) AllowanceFor(tenantID string) float64 {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -88,8 +96,8 @@ func (b *Budget) AllowanceFor(tenantID string) float64 {
 	return b.allowance
 }
 
-// Reserve attempts to charge ``risk`` (clamped to [0, 1]) against
-// ``tenantID``'s ledger. Pass zero to read the state without
+// Reserve attempts to charge “risk“ (clamped to [0, 1]) against
+// “tenantID“'s ledger. Pass zero to read the state without
 // charging.
 func (b *Budget) Reserve(tenantID string, risk float64) BudgetEntry {
 	if risk < 0 {
@@ -168,6 +176,7 @@ func (b *Budget) Reset(tenantID string) {
 	delete(b.totals, tenantID)
 }
 
+// ledgerEntry is one reservation: when it was made and the risk it spent.
 type ledgerEntry struct {
 	ts   time.Time
 	risk float64

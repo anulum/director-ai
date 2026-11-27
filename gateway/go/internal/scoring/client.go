@@ -6,9 +6,9 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Director-Class AI — gRPC scoring client used by the gateway
 
-// Package scoring wraps the generated ``director.v1.CoherenceScoring``
+// Package scoring wraps the generated “director.v1.CoherenceScoring“
 // gRPC client so the rest of the gateway stays transport-agnostic.
-// A caller constructs one ``Client`` per process and passes it into
+// A caller constructs one “Client“ per process and passes it into
 // middleware; the implementation handles dial, retries, and channel
 // lifecycle.
 package scoring
@@ -32,7 +32,7 @@ type Client struct {
 	stub directorv1.CoherenceScoringClient
 }
 
-// Dial opens an insecure channel to ``addr`` (e.g. ``localhost:50052``)
+// Dial opens an insecure channel to “addr“ (e.g. “localhost:50052“)
 // and returns a Client. Production deployments supply a secure
 // channel by calling grpc.NewClient directly and passing the result
 // to WithConn.
@@ -76,9 +76,9 @@ func (c *Client) Close() error {
 	return c.conn.Close()
 }
 
-// ScoreClaim is a one-shot scoring call. ``claim`` is the candidate
-// answer, ``documents`` are the retrieved context snippets, and
-// ``threshold`` overrides the server default when positive.
+// ScoreClaim is a one-shot scoring call. “claim“ is the candidate
+// answer, “documents“ are the retrieved context snippets, and
+// “threshold“ overrides the server default when positive.
 func (c *Client) ScoreClaim(
 	ctx context.Context,
 	claim string,

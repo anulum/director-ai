@@ -39,8 +39,8 @@ type bucket struct {
 	last   time.Time
 }
 
-// New returns a Limiter that allows ``rpm`` requests per minute with
-// up to ``burst`` tokens on the gauge at any time. ``rpm <= 0``
+// New returns a Limiter that allows “rpm“ requests per minute with
+// up to “burst“ tokens on the gauge at any time. “rpm <= 0“
 // disables rate limiting entirely — the Handler becomes a passthrough.
 func New(rpm, burst int) *Limiter {
 	return &Limiter{
@@ -59,9 +59,9 @@ func NewWithClock(rpm, burst int, clock func() time.Time) *Limiter {
 	return l
 }
 
-// Allow decrements one token from the bucket keyed by ``id``. Returns
-// (allowed, retryAfter). ``retryAfter`` is only meaningful when
-// ``allowed`` is false.
+// Allow decrements one token from the bucket keyed by “id“. Returns
+// (allowed, retryAfter). “retryAfter“ is only meaningful when
+// “allowed“ is false.
 func (l *Limiter) Allow(id string) (bool, time.Duration) {
 	if l.rpm <= 0 {
 		return true, 0
@@ -120,6 +120,8 @@ func (l *Limiter) Handler(next http.Handler, fingerprintFn func(*http.Request) s
 	})
 }
 
+// clientAddr returns the address an unauthenticated request is limited
+// under: the first X-Forwarded-For hop, else the remote host.
 func clientAddr(r *http.Request) string {
 	if r == nil {
 		return "unknown"

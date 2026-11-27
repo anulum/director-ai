@@ -203,6 +203,12 @@ the old behaviour can be had back.
 
 #### Other changes
 
+- CI runs the Go gateway's own checks. A new job, Go gateway, runs gofmt,
+  go vet and go test over gateway/go. The required Complete tests check
+  requires it to succeed, as it requires the Go documentation command.
+  Before, no workflow ran the gateway's tests at all. The eight gateway
+  files that were not gofmt-clean are formatted, and every declaration in
+  them is documented.
 - No default names a workstation path any more.
   - `recall_ledger.DEFAULT_LEDGER_PATH` is `None`: the ledger is read only
     from `REMANENTIA_RECALL_LEDGER`. `ColdStartSummary.ledger` says

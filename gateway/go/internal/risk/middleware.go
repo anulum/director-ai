@@ -6,6 +6,8 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Director-Class AI — risk middleware for the gateway
 
+// Package risk also holds the middleware that scores each prompt's risk
+// and charges it to the tenant's budget.
 package risk
 
 import (
@@ -29,21 +31,28 @@ import (
 //   - X-Risk-Remaining — remaining budget for the tenant
 //
 // The middleware extracts the prompt from the request body when the
-// payload is a JSON object with a ``messages`` array (OpenAI chat)
-// or a ``prompt`` field (legacy completion). If the body is not
+// payload is a JSON object with a “messages“ array (OpenAI chat)
+// or a “prompt“ field (legacy completion). If the body is not
 // JSON or the prompt cannot be found, the middleware passes the
 // request through untouched — failing-open preserves compatibility
 // with clients that use an unexpected wire shape.
 type Middleware struct {
-	Scorer            *Scorer
-	Budget            *Budget
-	RulesThreshold    float64
-	EmbedThreshold    float64
-	RejectThreshold   float64
+	// Scorer scores each prompt's risk.
+	Scorer *Scorer
+	// Budget is charged each request's risk.
+	Budget *Budget
+	// RulesThreshold is the risk below which the rules backend is chosen.
+	RulesThreshold float64
+	// EmbedThreshold is the risk below which the embedding backend is chosen;
+	// from it up, NLI.
+	EmbedThreshold float64
+	// RejectThreshold is the risk from which a request is rejected.
+	RejectThreshold float64
+	// TenantFromRequest returns the budget key of a request.
 	TenantFromRequest func(*http.Request) string
 }
 
-// Defaults mirror ``director_ai.core.routing.RiskRouter``.
+// Defaults mirror “director_ai.core.routing.RiskRouter“.
 const (
 	DefaultRulesThreshold  = 0.2
 	DefaultEmbedThreshold  = 0.55
@@ -51,7 +60,7 @@ const (
 )
 
 // NewMiddleware returns a wired middleware with sane defaults. The
-// tenant resolver falls back to ``auth.FingerprintFromContext`` so a
+// tenant resolver falls back to “auth.FingerprintFromContext“ so a
 // gateway with API-key auth binds risk to the key's fingerprint;
 // unauthenticated deployments pass empty tenant IDs, which is
 // still acceptable because the budget is per-key.
@@ -66,9 +75,8 @@ func NewMiddleware(scorer *Scorer, budget *Budget) *Middleware {
 	}
 }
 
-// Handler wraps next with risk scoring. Enabled reports whether
-// the middleware will do anything; callers that did not configure
-// a scorer should skip the wrap entirely.
+// Enabled reports whether the middleware will do anything; callers
+// that did not configure a scorer should skip the wrap entirely.
 func (m *Middleware) Enabled() bool {
 	return m != nil && m.Scorer != nil && m.Budget != nil
 }
@@ -146,6 +154,8 @@ func (m *Middleware) Handler(next http.Handler) http.Handler {
 	})
 }
 
+// selectBackend names the backend a request of this risk goes to: rules,
+// embed or nli.
 func (m *Middleware) selectBackend(risk float64) string {
 	if risk < m.RulesThreshold {
 		return "rules"
@@ -156,8 +166,12 @@ func (m *Middleware) selectBackend(risk float64) string {
 	return "nli"
 }
 
+// chatCompletionEnvelope is the part of a completion request the prompt is
+// read from.
 type chatCompletionEnvelope struct {
-	Prompt   string `json:"prompt,omitempty"`
+	// Prompt is a legacy completion's prompt.
+	Prompt string `json:"prompt,omitempty"`
+	// Messages are a chat completion's messages.
 	Messages []struct {
 		Role    string `json:"role"`
 		Content string `json:"content"`

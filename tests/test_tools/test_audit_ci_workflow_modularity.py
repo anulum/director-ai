@@ -58,10 +58,10 @@ def test_independent_validation_does_not_wait_for_model_tests(category: str) -> 
 
 @pytest.mark.parametrize(
     "outcomes",
-    list(itertools.product(("success", "failure", "skipped", "cancelled"), repeat=3)),
+    list(itertools.product(("success", "failure", "skipped", "cancelled"), repeat=4)),
 )
 def test_actual_native_aggregate_guard_requires_every_success(
-    outcomes: tuple[str, str, str],
+    outcomes: tuple[str, str, str, str],
 ) -> None:
     """Execute the shipping shell guard for every mandatory prerequisite outcome."""
     source = read_workflow(ROOT / ".github/workflows/ci-python.yml")
@@ -71,13 +71,19 @@ def test_actual_native_aggregate_guard_requires_every_success(
         "test-timing-baseline",
         "test-partitions",
         "go-quality-parser",
+        "gateway-go",
     ]
     steps = job["steps"]
     assert isinstance(steps, list)
     step = object_mapping(steps[0])
     script = step["run"]
     assert isinstance(script, str)
-    keys = ("TIMING_BASELINE_RESULT", "PARTITION_RESULT", "NATIVE_GO_RESULT")
+    keys = (
+        "TIMING_BASELINE_RESULT",
+        "PARTITION_RESULT",
+        "NATIVE_GO_RESULT",
+        "GATEWAY_GO_RESULT",
+    )
     assert set(object_mapping(step["env"])) == set(keys)
     result = subprocess.run(
         ["bash", "-e", "-c", script],

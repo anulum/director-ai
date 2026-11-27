@@ -179,10 +179,30 @@ jobs:
             tools/quality_ratchet_go/go-command-reference.txt
           if-no-files-found: error
 
+  gateway-go:
+    name: Go gateway
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.27.1"
+          cache-dependency-path: gateway/go/go.sum
+
+      - name: Format, vet and test the gateway
+        working-directory: gateway/go
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -count=1 -timeout=300s ./...
+
   test:
     name: Complete tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    needs: [test-timing-baseline, test-partitions, go-quality-parser]
+    needs: [test-timing-baseline, test-partitions, go-quality-parser, gateway-go]
     if: always()
     strategy:
       fail-fast: false
@@ -194,10 +214,12 @@ jobs:
           TIMING_BASELINE_RESULT: ${{ needs.test-timing-baseline.result }}
           PARTITION_RESULT: ${{ needs.test-partitions.result }}
           NATIVE_GO_RESULT: ${{ needs.go-quality-parser.result }}
+          GATEWAY_GO_RESULT: ${{ needs.gateway-go.result }}
         run: |
           test "$TIMING_BASELINE_RESULT" = success
           test "$PARTITION_RESULT" = success
           test "$NATIVE_GO_RESULT" = success
+          test "$GATEWAY_GO_RESULT" = success
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

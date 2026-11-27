@@ -19,19 +19,20 @@ import (
 	"time"
 )
 
+// TestLog_WritesJSONL checks that each record is written as one JSON line.
 func TestLog_WritesJSONL(t *testing.T) {
 	var buf bytes.Buffer
 	l := New(&buf)
 	rec := &Record{
-		Timestamp:  "2026-04-17T04:00:00Z",
-		RequestID:  "req-1",
-		Method:     "POST",
-		Path:       "/v1/chat/completions",
-		Status:     200,
-		LatencyMS:  42,
-		BytesIn:    100,
-		BytesOut:   500,
-		Upstream:   "https://api.openai.com",
+		Timestamp: "2026-04-17T04:00:00Z",
+		RequestID: "req-1",
+		Method:    "POST",
+		Path:      "/v1/chat/completions",
+		Status:    200,
+		LatencyMS: 42,
+		BytesIn:   100,
+		BytesOut:  500,
+		Upstream:  "https://api.openai.com",
 	}
 	if err := l.Log(rec); err != nil {
 		t.Fatalf("Log: %v", err)
@@ -49,6 +50,7 @@ func TestLog_WritesJSONL(t *testing.T) {
 	}
 }
 
+// TestLog_AutoTimestamp checks that Log fills in a missing timestamp.
 func TestLog_AutoTimestamp(t *testing.T) {
 	var buf bytes.Buffer
 	l := New(&buf)
@@ -67,6 +69,8 @@ func TestLog_AutoTimestamp(t *testing.T) {
 	}
 }
 
+// TestLog_ConcurrentSafe checks that concurrent records are written whole,
+// one per line.
 func TestLog_ConcurrentSafe(t *testing.T) {
 	var buf bytes.Buffer
 	l := New(&buf)
@@ -86,6 +90,8 @@ func TestLog_ConcurrentSafe(t *testing.T) {
 	}
 }
 
+// TestNewFile_CreatesFileWithPerms checks that NewFile creates the log
+// readable and writable by its owner only (0o600).
 func TestNewFile_CreatesFileWithPerms(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "audit.jsonl")
@@ -106,6 +112,8 @@ func TestNewFile_CreatesFileWithPerms(t *testing.T) {
 	}
 }
 
+// TestNewFile_AppendsAcrossReopen checks that reopening the log appends
+// rather than truncates.
 func TestNewFile_AppendsAcrossReopen(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "audit.jsonl")
@@ -131,12 +139,14 @@ func TestNewFile_AppendsAcrossReopen(t *testing.T) {
 	}
 }
 
+// TestNewFile_ErrorOnUnwritable checks that an unwritable path is an error.
 func TestNewFile_ErrorOnUnwritable(t *testing.T) {
 	if _, err := NewFile("/does/not/exist/audit.jsonl"); err == nil {
 		t.Error("expected error on unwritable path")
 	}
 }
 
+// TestNew_NilWriterFallsBackToStdout checks that a nil writer logs to stdout.
 func TestNew_NilWriterFallsBackToStdout(t *testing.T) {
 	l := New(nil)
 	if l.w == nil {

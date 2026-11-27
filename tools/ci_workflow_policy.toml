@@ -7,7 +7,7 @@
 # Director-AI — continuous integration
 schema_version = 1
 coordinator_sha256 = "73fbb00ceacc89e3e78ef37e777198adbbebcd180f74eb86194c8ee4d164f4f5"
-job_order = ["lint", "director-lite", "paid-tiers", "typecheck", "test-timing-baseline", "test-partitions", "go-quality-parser", "test", "test-timings", "floor", "test-extras", "guardrails-contract", "security", "sbom", "fuzz", "sast", "benchmark", "docker-smoke", "rust", "lean", "native-quality", "reuse", "discord-notify", "static-results", "security-results"]
+job_order = ["lint", "director-lite", "paid-tiers", "typecheck", "test-timing-baseline", "test-partitions", "go-quality-parser", "gateway-go", "test", "test-timings", "floor", "test-extras", "guardrails-contract", "security", "sbom", "fuzz", "sast", "benchmark", "docker-smoke", "rust", "lean", "native-quality", "reuse", "discord-notify", "static-results", "security-results"]
 required_checks = ["Test (Python 3.11)", "Lint & Format"]
 
 [limits]
@@ -35,7 +35,8 @@ dialogue = "dcade191fe15536a0e833d642f3566fe1352b0cf8df3b984d62ad5f312725ced"
 "test-timing-baseline" = []
 "test-partitions" = ["test-timing-baseline"]
 "go-quality-parser" = []
-"test" = ["test-timing-baseline", "test-partitions", "go-quality-parser"]
+"gateway-go" = []
+"test" = ["test-timing-baseline", "test-partitions", "go-quality-parser", "gateway-go"]
 "test-timings" = ["test"]
 "floor" = []
 "test-extras" = []
@@ -58,12 +59,13 @@ dialogue = "dcade191fe15536a0e833d642f3566fe1352b0cf8df3b984d62ad5f312725ced"
 "test-timings" = "b823662ee0e5a2a4766acfa6f49ec1d390f621b49d9a2329938981724b974dbf"
 "test-timing-baseline" = "93ef024dfb9422e8b555845e701b44799d6242f5b63b18b404eb3b6e7f37621b"
 "go-quality-parser" = "875c382a78d6d8b58962ba1031112350796ae0db8abd53c042519874d4963cc7"
+"gateway-go" = "0dc10e116c8f296e3a8500695864df03d277f1f788d0b0d42ac2ade4f133f9e9"
 "lint" = "5c42741960a6dc0cf9a65054172572819650d948b693293a60626b93df524521"
 "director-lite" = "93bb9159bff763fc7520a5d5af4cbaf6d165a8807e83dfe884baf1e257d46684"
 "paid-tiers" = "96c6638e2aa4af15934902bb1151ffad7cfdcce45a4b2f8bd32ccd53fab7dbda"
 "typecheck" = "35aae22a215966499bd973ed2a70fd54be0bed52eeb58d9c7da01aa8e49c2dc9"
 "test-partitions" = "7b302ecb3c8cbd4d2709c96596b159280ca7976c576a2da2d05a14c5df1764f4"
-"test" = "09b42c62920985b9e2bd57cee6db0db49b18ec71847d0ba3dde3eb774b948016"
+"test" = "0f56745f33713c7acbb84d0024a14224f94121f788873e216dda43786c7d7575"
 "floor" = "a4a6df7e2cd87974102eb7604f23e8746c9639b298d60e8e816bc32af0830f61"
 "test-extras" = "d21e93c5f8acf42febf8b6b2459f31f168103807bed283a02789adba7bade062"
 "guardrails-contract" = "0e5c3a5af8e3eef33f89a732727946e8536ab82043868626cafb64f6cc7f4b61"
@@ -111,7 +113,7 @@ condition = ""
 [[categories]]
 id = "python"
 workflow = ".github/workflows/ci-python.yml"
-jobs = ["test-timing-baseline", "test-partitions", "go-quality-parser", "test", "test-timings"]
+jobs = ["test-timing-baseline", "test-partitions", "go-quality-parser", "gateway-go", "test", "test-timings"]
 caller_needs = []
 secrets = ["CODECOV_TOKEN"]
 skip_events = []

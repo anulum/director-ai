@@ -8,7 +8,7 @@
 
 // Package audit serialises one AuditRecord per HTTP response to a
 // JSONL file or stdout. Matches the shape of
-// ``director_ai.core.safety.audit.AuditLogger`` on the Python side so
+// “director_ai.core.safety.audit.AuditLogger“ on the Python side so
 // downstream consumers see one unified log regardless of which
 // front door handled the request.
 package audit
@@ -25,17 +25,30 @@ import (
 // Record is the wire shape. Field order kept stable so line-by-line
 // diffs stay readable.
 type Record struct {
-	Timestamp         string   `json:"timestamp"`
-	RequestID         string   `json:"request_id"`
-	APIKeyFingerprint string   `json:"api_key_fingerprint"`
-	Method            string   `json:"method"`
-	Path              string   `json:"path"`
-	Status            int      `json:"status"`
-	LatencyMS         int64    `json:"latency_ms"`
-	BytesIn           int64    `json:"bytes_in"`
-	BytesOut          int64    `json:"bytes_out"`
-	Upstream          string   `json:"upstream,omitempty"`
-	PolicyViolations  []string `json:"policy_violations,omitempty"`
+	// Timestamp is when the request was handled; Log fills it in when empty.
+	Timestamp string `json:"timestamp"`
+	// RequestID is the request's X-Request-ID.
+	RequestID string `json:"request_id"`
+	// APIKeyFingerprint is the salted fingerprint of the key the request
+	// presented; empty when it presented none.
+	APIKeyFingerprint string `json:"api_key_fingerprint"`
+	// Method is the HTTP method.
+	Method string `json:"method"`
+	// Path is the request's URL path.
+	Path string `json:"path"`
+	// Status is the HTTP status the gateway answered with.
+	Status int `json:"status"`
+	// LatencyMS is the time from receipt to response, in milliseconds.
+	LatencyMS int64 `json:"latency_ms"`
+	// BytesIn is the request's declared Content-Length; -1 when unknown.
+	BytesIn int64 `json:"bytes_in"`
+	// BytesOut counts the response body's bytes.
+	BytesOut int64 `json:"bytes_out"`
+	// Upstream is the URL the request was forwarded to; omitted when empty.
+	Upstream string `json:"upstream,omitempty"`
+	// PolicyViolations names the policies the request violated; omitted when
+	// none.
+	PolicyViolations []string `json:"policy_violations,omitempty"`
 }
 
 // Logger writes AuditRecords to one io.Writer under a mutex.
@@ -44,7 +57,7 @@ type Logger struct {
 	mu sync.Mutex
 }
 
-// New returns a Logger writing to ``w``. If ``w`` is nil the logger
+// New returns a Logger writing to “w“. If “w“ is nil the logger
 // writes to os.Stdout.
 func New(w io.Writer) *Logger {
 	if w == nil {
@@ -53,7 +66,7 @@ func New(w io.Writer) *Logger {
 	return &Logger{w: w}
 }
 
-// NewFile opens ``path`` in append mode and returns a Logger backed
+// NewFile opens “path“ in append mode and returns a Logger backed
 // by it. The file is created with 0o600 — audit logs may contain
 // tenant fingerprints and must not be world-readable.
 func NewFile(path string) (*Logger, error) {
