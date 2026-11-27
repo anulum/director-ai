@@ -14,21 +14,25 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
 
-from _gemma_aggrefact_hiss_core import (
+from benchmarks._gemma_aggrefact_hiss_core import (
     VERIFY_PROMPT,
     HiSSSampleTrace,
     build_llama,
     evaluate_dataset,
     load_aggrefact,
 )
-from _gemma_aggrefact_hiss_report import (
+from benchmarks._gemma_aggrefact_hiss_report import (
     HISS_METHOD,
     HiSSReport,
     build_report,
     log_summary,
     write_report,
 )
-from _judge_common import DECOMPOSE_PROMPT, compute_balanced_accuracy, parse_subclaims
+from benchmarks._judge_common import (
+    DECOMPOSE_PROMPT,
+    compute_balanced_accuracy,
+    parse_subclaims,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)

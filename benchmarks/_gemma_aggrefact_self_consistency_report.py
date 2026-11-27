@@ -12,8 +12,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TypedDict
 
-from _gemma_aggrefact_eval_schema import DatasetMetric
-from _judge_common import DATASET_TO_FAMILY, compute_balanced_accuracy
+from benchmarks._gemma_aggrefact_eval_schema import DatasetMetric
+from benchmarks._judge_common import DATASET_TO_FAMILY, compute_balanced_accuracy
 
 logger = logging.getLogger(__name__)
 

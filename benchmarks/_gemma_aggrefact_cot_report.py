@@ -12,8 +12,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TypedDict
 
-from _gemma_aggrefact_cot_core import compute_ba
-from _gemma_aggrefact_eval_schema import DatasetMetric
+from benchmarks._gemma_aggrefact_cot_core import compute_ba
+from benchmarks._gemma_aggrefact_eval_schema import DatasetMetric
 
 logger = logging.getLogger(__name__)
 

@@ -13,13 +13,13 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import TypedDict, cast
 
-from _gemma_aggrefact_eval_schema import (
+from benchmarks._gemma_aggrefact_eval_schema import (
     AggreFactDataset,
     DatasetLoader,
     LlamaFactory,
     LlamaModel,
 )
-from _judge_common import (
+from benchmarks._judge_common import (
     DATASET_TO_FAMILY,
     DECOMPOSE_PROMPT,
     PROMPTS,

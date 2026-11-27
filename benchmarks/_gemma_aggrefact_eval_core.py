@@ -16,7 +16,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import cast
 
-from _gemma_aggrefact_eval_schema import (
+from benchmarks._gemma_aggrefact_eval_schema import (
     JUDGE_PROMPT,
     AggreFactDataset,
     BitsAndBytesFactory,
@@ -29,7 +29,7 @@ from _gemma_aggrefact_eval_schema import (
     TokenizerFactory,
     TorchModule,
 )
-from _judge_common import (
+from benchmarks._judge_common import (
     compute_balanced_accuracy,
     parse_response,
 )

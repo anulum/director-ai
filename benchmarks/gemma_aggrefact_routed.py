@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — per-dataset prompt routing
-"""Per-dataset prompt routing for Gemma LLM-as-judge.
+r"""Per-dataset prompt routing for Gemma LLM-as-judge.
 
 The 11 AggreFact subsets fall into three task families with distinct
 linguistic conventions:
@@ -24,9 +24,9 @@ mostly recovering loss on summarisation tasks.
 
 Usage::
 
-    GGML_VK_VISIBLE_DEVICES=6 python benchmarks/gemma_aggrefact_routed.py \\
-        --model /tmp/gemma-models/google_gemma-4-E4B-it-Q6_K.gguf \\
-        --max-samples 29320 \\
+    GGML_VK_VISIBLE_DEVICES=6 python -m benchmarks.gemma_aggrefact_routed \
+        --model /tmp/gemma-models/google_gemma-4-E4B-it-Q6_K.gguf \
+        --max-samples 29320 \
         --output benchmarks/results/gemma_e4b_q6_routed.json
 """
 
@@ -40,7 +40,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
 
-from _gemma_aggrefact_routed_core import (
+from benchmarks._gemma_aggrefact_routed_core import (
     build_llama,
     build_report,
     evaluate_dataset,

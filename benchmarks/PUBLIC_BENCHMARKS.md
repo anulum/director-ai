@@ -107,7 +107,7 @@ python -m benchmarks.aggrefact_eval \
 Routed local judge:
 
 ```bash
-python benchmarks/gemma_aggrefact_routed.py \
+python -m benchmarks.gemma_aggrefact_routed \
   --model /path/to/local-judge.gguf \
   --max-samples 29320 \
   --output benchmarks/results/gemma_e4b_q6_routed.json

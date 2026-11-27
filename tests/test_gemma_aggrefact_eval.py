@@ -17,7 +17,6 @@ Covers:
 from __future__ import annotations
 
 import json
-import sys
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, cast
@@ -26,9 +25,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 pytestmark = pytest.mark.usefixtures("_ensure_datasets_stub")
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT / "benchmarks"))
 
 
 # ── MockDataset ─────────────────────────────────────────────────────────
@@ -121,7 +117,7 @@ class TestLlamaCppBackend:
         """Judge calls should delegate to the underlying Llama object."""
         mock = _mock_llm("SUPPORTED")
         with patch("llama_cpp.Llama", return_value=mock):
-            from gemma_aggrefact_eval import LlamaCppBackend
+            from benchmarks.gemma_aggrefact_eval import LlamaCppBackend
 
             backend = LlamaCppBackend("/fake.gguf")
             result = backend.judge("context", "claim")
@@ -132,7 +128,7 @@ class TestLlamaCppBackend:
         """Llama judge calls should remain deterministic."""
         mock = _mock_llm()
         with patch("llama_cpp.Llama", return_value=mock):
-            from gemma_aggrefact_eval import LlamaCppBackend
+            from benchmarks.gemma_aggrefact_eval import LlamaCppBackend
 
             backend = LlamaCppBackend("/fake.gguf")
             backend.judge("ctx", "hyp")
@@ -153,7 +149,7 @@ class TestLoadAggrefact:
         """The max-samples option should select a prefix."""
         ds = _toy_dataset()
         with patch("datasets.load_dataset", return_value=ds):
-            from gemma_aggrefact_eval import load_aggrefact
+            from benchmarks.gemma_aggrefact_eval import load_aggrefact
 
             result = load_aggrefact(max_samples=2)
         assert len(result) == 2
@@ -162,7 +158,7 @@ class TestLoadAggrefact:
         """Omitting max-samples should preserve the full dataset."""
         ds = _toy_dataset()
         with patch("datasets.load_dataset", return_value=ds):
-            from gemma_aggrefact_eval import load_aggrefact
+            from benchmarks.gemma_aggrefact_eval import load_aggrefact
 
             result = load_aggrefact()
         assert len(result) == 4
@@ -200,7 +196,7 @@ class TestMainCli:
             patch("llama_cpp.Llama", return_value=mock),
             patch("datasets.load_dataset", return_value=ds),
         ):
-            from gemma_aggrefact_eval import main
+            from benchmarks.gemma_aggrefact_eval import main
 
             assert main() == 0
 
@@ -286,7 +282,7 @@ class TestMainCli:
             patch("llama_cpp.Llama", return_value=mock),
             patch("datasets.load_dataset", return_value=ds),
         ):
-            from gemma_aggrefact_eval import main
+            from benchmarks.gemma_aggrefact_eval import main
 
             assert main() == 0
 

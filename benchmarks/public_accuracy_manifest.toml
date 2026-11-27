@@ -349,7 +349,7 @@ title = "README routed local judge AggreFact alternative"
 public_file = "README.md"
 runner_files = ["benchmarks/gemma_aggrefact_routed.py"]
 commands = [
-  "python benchmarks/gemma_aggrefact_routed.py --model /path/to/local-judge.gguf --max-samples 29320 --output benchmarks/results/gemma_e4b_q6_routed.json",
+  "python -m benchmarks.gemma_aggrefact_routed --model /path/to/local-judge.gguf --max-samples 29320 --output benchmarks/results/gemma_e4b_q6_routed.json",
 ]
 datasets = ["llm_aggrefact"]
 cache_files = []

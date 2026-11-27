@@ -34,7 +34,7 @@ and audited replay of already-recorded competitor scores. It does not create a
 fresh measured benchmark claim.
 
 ```bash
-python benchmarks/competitor_aggrefact.py \
+python -m benchmarks.competitor_aggrefact \
   --model vectara/hallucination_evaluation_model \
   --input-jsonl /path/to/aggrefact_sample.jsonl \
   --precomputed-scores /path/to/support_scores.json \

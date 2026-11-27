@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Paladin-mini (Qualifire) AggreFact baseline
-"""Run Qualifire/context-grounding-paladin-mini as zero-shot judge on AggreFact 29 K.
+r"""Run Qualifire/context-grounding-paladin-mini as zero-shot judge on AggreFact 29 K.
 
 Paladin-mini is a Phi-3 3.8 B grounding-tuned classifier that the Qualifire team
 claims hits 79.31 % BA on AggreFact (per the 2026-04-11 deep-research
@@ -21,9 +21,9 @@ sentinel_judge_analyser.py can load it as a third judge.
 
 Usage::
 
-    HIP_VISIBLE_DEVICES=4 OMP_NUM_THREADS=2 \\
-        python benchmarks/paladin_mini_aggrefact.py \\
-        --max-samples 29320 \\
+    HIP_VISIBLE_DEVICES=4 OMP_NUM_THREADS=2 \
+        python -m benchmarks.paladin_mini_aggrefact \
+        --max-samples 29320 \
         --output benchmarks/results/paladin_mini.json
 """
 
@@ -38,8 +38,8 @@ from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, cast
 
-from _judge_common import compute_balanced_accuracy as balanced_accuracy
-from _judge_common import parse_response
+from benchmarks._judge_common import compute_balanced_accuracy as balanced_accuracy
+from benchmarks._judge_common import parse_response
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)

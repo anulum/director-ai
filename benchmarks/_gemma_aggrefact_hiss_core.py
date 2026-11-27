@@ -12,13 +12,13 @@ import time
 from collections.abc import Mapping, Sequence
 from typing import TypedDict, cast
 
-from _gemma_aggrefact_eval_schema import (
+from benchmarks._gemma_aggrefact_eval_schema import (
     AggreFactDataset,
     DatasetLoader,
     LlamaFactory,
     LlamaModel,
 )
-from _judge_common import (
+from benchmarks._judge_common import (
     DECOMPOSE_PROMPT,
     compute_balanced_accuracy,
     parse_response,

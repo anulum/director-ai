@@ -16,7 +16,6 @@ Covers:
 from __future__ import annotations
 
 import json
-import sys
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
@@ -24,12 +23,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from benchmarks._judge_common import DATASET_TO_FAMILY
+
 pytestmark = pytest.mark.usefixtures("_ensure_datasets_stub")
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT / "benchmarks"))
-
-from _judge_common import DATASET_TO_FAMILY  # noqa: E402
 
 
 class MockDataset:
@@ -105,7 +101,7 @@ class TestMainCli:
             patch("llama_cpp.Llama", return_value=mock),
             patch("datasets.load_dataset", return_value=_toy_dataset()),
         ):
-            from gemma_aggrefact_routed import main
+            from benchmarks.gemma_aggrefact_routed import main
 
             assert main() == 0
 
@@ -201,7 +197,7 @@ class TestMainCli:
             patch("llama_cpp.Llama", return_value=mock),
             patch("datasets.load_dataset", return_value=_toy_dataset()),
         ):
-            from gemma_aggrefact_routed import main
+            from benchmarks.gemma_aggrefact_routed import main
 
             assert main() == 0
 

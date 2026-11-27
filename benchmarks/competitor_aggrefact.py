@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Public hallucination detection competitor benchmarks
-"""Run public hallucination detection classifiers on AggreFact 29 K.
+r"""Run public hallucination detection classifiers on AggreFact 29 K.
 
 Currently supports:
 
@@ -21,8 +21,8 @@ sentinel_judge_analyser.py can ensemble them with the LLM judges.
 
 Usage::
 
-    HIP_VISIBLE_DEVICES=4 python benchmarks/competitor_aggrefact.py \\
-        --model vectara/hallucination_evaluation_model \\
+    HIP_VISIBLE_DEVICES=4 python -m benchmarks.competitor_aggrefact \
+        --model vectara/hallucination_evaluation_model \
         --output benchmarks/results/competitor_hhem_21.json
 """
 
@@ -33,11 +33,11 @@ import json
 import logging
 import time
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, TypedDict, cast
 
-from _judge_common import compute_balanced_accuracy as balanced_accuracy
+from benchmarks._judge_common import compute_balanced_accuracy as balanced_accuracy
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -157,7 +157,7 @@ class MiniCheckBackend:
             return float(probs[0, 0].item())
 
 
-BACKENDS = {
+BACKENDS: dict[str, Callable[[str, int], ScoringBackend]] = {
     "vectara/hallucination_evaluation_model": HHEMBackend,
     "lytang/MiniCheck-Roberta-Large": MiniCheckBackend,
 }
@@ -172,7 +172,10 @@ def _as_aggrefact_row(row: Mapping[str, object], *, row_number: int) -> AggreFac
             f"{', '.join(missing)}"
         )
 
-    label = int(row["label"])
+    raw_label = row["label"]
+    if not isinstance(raw_label, (int, float, str)):
+        raise ValueError(f"row {row_number} label must be 0 or 1, got {raw_label!r}")
+    label = int(raw_label)
     if label not in (0, 1):
         raise ValueError(f"row {row_number} label must be 0 or 1, got {label}")
 

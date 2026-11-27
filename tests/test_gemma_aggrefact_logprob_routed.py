@@ -8,7 +8,6 @@ from __future__ import annotations
 import importlib
 import json
 import math
-import sys
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Protocol, cast
@@ -18,10 +17,10 @@ import pytest
 
 pytestmark = pytest.mark.usefixtures("_ensure_datasets_stub")
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT / "benchmarks"))
 
-_routed_logprob_module = importlib.import_module("gemma_aggrefact_logprob_routed")
+_routed_logprob_module = importlib.import_module(
+    "benchmarks.gemma_aggrefact_logprob_routed"
+)
 
 
 class BalancedAccuracy(Protocol):

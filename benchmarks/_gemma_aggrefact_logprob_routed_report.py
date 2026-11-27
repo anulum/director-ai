@@ -11,13 +11,13 @@ import logging
 from pathlib import Path
 from typing import TypedDict
 
-from _gemma_aggrefact_logprob_routed_core import (
+from benchmarks._gemma_aggrefact_logprob_routed_core import (
     balanced_accuracy,
     per_dataset_sweep,
     per_family_sweep,
     sweep_threshold,
 )
-from _judge_common import DATASET_TO_FAMILY
+from benchmarks._judge_common import DATASET_TO_FAMILY
 
 logger = logging.getLogger(__name__)
 

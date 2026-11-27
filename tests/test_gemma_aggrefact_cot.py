@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import json
-import sys
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any, cast
@@ -14,12 +13,10 @@ from unittest.mock import patch
 
 import pytest
 
+from benchmarks.gemma_aggrefact_cot import compute_ba, main, parse_cot
+
 pytestmark = pytest.mark.usefixtures("_ensure_datasets_stub")
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT / "benchmarks"))
-
-from gemma_aggrefact_cot import compute_ba, main, parse_cot  # noqa: E402
 
 AggreFactRow = dict[str, object]
 

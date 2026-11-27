@@ -13,7 +13,7 @@ import time
 from collections.abc import Mapping, Sequence
 from typing import Protocol, cast
 
-from _gemma_aggrefact_eval_schema import AggreFactDataset, DatasetLoader
+from benchmarks._gemma_aggrefact_eval_schema import AggreFactDataset, DatasetLoader
 
 logger = logging.getLogger(__name__)
 

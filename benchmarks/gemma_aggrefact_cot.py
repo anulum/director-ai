@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
 
-from _gemma_aggrefact_cot_core import (
+from benchmarks._gemma_aggrefact_cot_core import (
     COT_PROMPT,
     build_llama,
     compute_ba,
@@ -22,7 +22,7 @@ from _gemma_aggrefact_cot_core import (
     load_aggrefact,
     parse_cot,
 )
-from _gemma_aggrefact_cot_report import (
+from benchmarks._gemma_aggrefact_cot_report import (
     PROMPT_STYLE,
     CoTReport,
     build_report,

@@ -12,9 +12,13 @@ import time
 from collections.abc import Mapping
 from typing import Protocol, cast
 
-from _gemma_aggrefact_eval_schema import AggreFactDataset, DatasetLoader
-from _judge_common import DATASET_TO_FAMILY, PROMPTS, compute_balanced_accuracy
-from _judge_common import parse_response as parse_verdict
+from benchmarks._gemma_aggrefact_eval_schema import AggreFactDataset, DatasetLoader
+from benchmarks._judge_common import (
+    DATASET_TO_FAMILY,
+    PROMPTS,
+    compute_balanced_accuracy,
+)
+from benchmarks._judge_common import parse_response as parse_verdict
 
 logger = logging.getLogger(__name__)
 

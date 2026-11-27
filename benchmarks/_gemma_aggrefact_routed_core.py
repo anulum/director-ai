@@ -18,14 +18,14 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TypedDict, cast
 
-from _gemma_aggrefact_eval_schema import (
+from benchmarks._gemma_aggrefact_eval_schema import (
     AggreFactDataset,
     DatasetLoader,
     DatasetMetric,
     LlamaFactory,
     LlamaModel,
 )
-from _judge_common import (
+from benchmarks._judge_common import (
     DATASET_TO_FAMILY,
     PROMPTS,
     aggregate_per_dataset,

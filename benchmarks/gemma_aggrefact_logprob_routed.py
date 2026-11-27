@@ -11,7 +11,7 @@ import logging
 import time
 from pathlib import Path
 
-from _gemma_aggrefact_logprob_routed_core import (
+from benchmarks._gemma_aggrefact_logprob_routed_core import (
     GemmaRoutedLogprobBackend,
     balanced_accuracy,
     evaluate_dataset,
@@ -20,7 +20,7 @@ from _gemma_aggrefact_logprob_routed_core import (
     per_dataset_sweep,
     sweep_threshold,
 )
-from _gemma_aggrefact_logprob_routed_report import (
+from benchmarks._gemma_aggrefact_logprob_routed_report import (
     build_report,
     log_summary,
     write_report,

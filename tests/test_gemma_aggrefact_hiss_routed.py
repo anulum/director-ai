@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import importlib
 import json
-import sys
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from types import ModuleType
@@ -18,8 +17,6 @@ import pytest
 
 pytestmark = pytest.mark.usefixtures("_ensure_datasets_stub")
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT / "benchmarks"))
 
 AggreFactRow = dict[str, object]
 
@@ -132,7 +129,7 @@ class _BuildReport(Protocol):
 
 def _hiss_routed_module() -> ModuleType:
     """Import the benchmark module after making benchmarks importable."""
-    return importlib.import_module("gemma_aggrefact_hiss_routed")
+    return importlib.import_module("benchmarks.gemma_aggrefact_hiss_routed")
 
 
 def _parse_subclaims() -> _ParseSubclaims:

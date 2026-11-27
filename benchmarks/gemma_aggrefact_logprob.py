@@ -11,7 +11,7 @@ import logging
 import time
 from pathlib import Path
 
-from _gemma_aggrefact_logprob_core import (
+from benchmarks._gemma_aggrefact_logprob_core import (
     LlamaCppLogprobBackend,
     compute_balanced_accuracy,
     evaluate_dataset,
@@ -19,7 +19,11 @@ from _gemma_aggrefact_logprob_core import (
     per_dataset_sweep,
     sweep_threshold,
 )
-from _gemma_aggrefact_logprob_report import build_report, log_summary, write_report
+from benchmarks._gemma_aggrefact_logprob_report import (
+    build_report,
+    log_summary,
+    write_report,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)

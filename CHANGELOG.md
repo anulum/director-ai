@@ -204,6 +204,21 @@ the old behaviour can be had back.
 
 #### Other changes
 
+- **The AggreFact judge benchmarks now run as package modules, and the old
+  script path breaks.** Run them as `python -m benchmarks.<module>` from the
+  repository root, for example `python -m benchmarks.gemma_aggrefact_routed`.
+  `python benchmarks/<module>.py` now fails with `ModuleNotFoundError: No
+  module named 'benchmarks'`, so a script that runs the old path must change.
+  The family (`gemma_aggrefact_*`, their `_gemma_aggrefact_*` cores and
+  reports, `competitor_aggrefact` and `paladin_mini_aggrefact`) imported its
+  siblings by bare name, which worked only with `benchmarks/` itself on
+  `sys.path`; it now imports `benchmarks.<module>`, and its tests no longer
+  edit `sys.path`. The documented commands in `benchmarks/PUBLIC_BENCHMARKS.md`,
+  `docs/BENCHMARKS.md`, `benchmarks/public_accuracy_manifest.toml` and the
+  module docstrings use the new form, and a test fails on any old one.
+  `competitor_aggrefact` also refuses a row label that is neither a number
+  nor a string with a `ValueError` naming the row, where it raised a
+  `TypeError`.
 - The HalluHard benchmark no longer rewards silence. An answer without
   claims scored a vacuous 1.0 grounded and 1.0 covered, and a pool
   without claims reported a `grounded_rate` of 1.0. Such an answer now

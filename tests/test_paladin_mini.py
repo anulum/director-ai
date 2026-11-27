@@ -15,7 +15,6 @@ Covers:
 from __future__ import annotations
 
 import json
-import sys
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, TypedDict, cast
@@ -31,9 +30,6 @@ torch = pytest.importorskip("torch", reason="torch required for paladin_mini moc
 pytest.importorskip("transformers", reason="transformers required to patch backends")
 
 pytestmark = pytest.mark.usefixtures("_ensure_datasets_stub")
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT / "benchmarks"))
 
 
 class SampleRow(TypedDict):
@@ -129,7 +125,7 @@ class TestMainCli:
         ):
             tok_cls.from_pretrained.return_value = mock_tok
             model_cls.from_pretrained.return_value = mock_model
-            from paladin_mini_aggrefact import main
+            from benchmarks.paladin_mini_aggrefact import main
 
             main()
 

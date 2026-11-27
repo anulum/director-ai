@@ -11,8 +11,8 @@ import logging
 from pathlib import Path
 from typing import TypedDict, cast
 
-from _gemma_aggrefact_eval_schema import DatasetMetric
-from _judge_common import (
+from benchmarks._gemma_aggrefact_eval_schema import DatasetMetric
+from benchmarks._judge_common import (
     DATASET_TO_FAMILY,
     aggregate_per_dataset,
     aggregate_per_family,

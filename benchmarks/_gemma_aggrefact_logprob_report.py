@@ -11,7 +11,7 @@ import logging
 from pathlib import Path
 from typing import TypedDict
 
-from _gemma_aggrefact_logprob_core import (
+from benchmarks._gemma_aggrefact_logprob_core import (
     compute_balanced_accuracy,
     per_dataset_sweep,
     sweep_threshold,

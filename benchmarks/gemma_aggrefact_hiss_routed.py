@@ -14,20 +14,20 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
 
-from _gemma_aggrefact_hiss_routed_core import (
+from benchmarks._gemma_aggrefact_hiss_routed_core import (
     HiSSRoutedEvaluation,
     build_llama,
     evaluate_dataset,
     family_distribution,
     load_aggrefact,
 )
-from _gemma_aggrefact_hiss_routed_report import (
+from benchmarks._gemma_aggrefact_hiss_routed_report import (
     HiSSRoutedReport,
     build_report,
     log_summary,
     write_report,
 )
-from _judge_common import (
+from benchmarks._judge_common import (
     DATASET_TO_FAMILY,
     DECOMPOSE_PROMPT,
     PROMPTS,

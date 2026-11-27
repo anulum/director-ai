@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
 
-from _gemma_aggrefact_self_consistency_core import (
+from benchmarks._gemma_aggrefact_self_consistency_core import (
     SelfConsistencyLlamaModel,
     build_llama,
     evaluate_dataset,
@@ -22,7 +22,7 @@ from _gemma_aggrefact_self_consistency_core import (
     load_aggrefact,
     vote_support_fraction,
 )
-from _gemma_aggrefact_self_consistency_report import (
+from benchmarks._gemma_aggrefact_self_consistency_report import (
     SelfConsistencyReport,
     build_report,
     log_summary,
