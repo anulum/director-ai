@@ -20,7 +20,7 @@ import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import NamedTuple
+from typing import NamedTuple, NoReturn
 
 import pytest
 
@@ -297,7 +297,7 @@ class _AbortError(Exception):
 class _ServicerContext:
     """Minimal ``grpc.ServicerContext`` stand-in for what the service touches."""
 
-    def abort(self, code: object, message: str) -> None:
+    def abort(self, code: object, message: str) -> NoReturn:
         """Abort the call the way gRPC does, by raising."""
         raise _AbortError(code, message)
 

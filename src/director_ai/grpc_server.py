@@ -361,9 +361,7 @@ def create_grpc_server(
         StreamTokens = stream_tokens
 
     # Auth interceptor
-    class _AuthInterceptor(
-        grpc.ServerInterceptor  # type: ignore[misc] # grpc ServerInterceptor is Any without grpc stubs.
-    ):
+    class _AuthInterceptor(grpc.ServerInterceptor):
         """Validate gRPC API keys before dispatching service handlers."""
 
         def intercept_service(
@@ -400,7 +398,7 @@ def create_grpc_server(
         ("grpc.keepalive_timeout_ms", 10_000),
     ]
 
-    interceptors = [_AuthInterceptor()]
+    interceptors: list[grpc.ServerInterceptor] = [_AuthInterceptor()]
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=max_workers),
         interceptors=interceptors,

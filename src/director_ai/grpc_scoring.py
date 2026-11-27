@@ -32,7 +32,7 @@ import logging
 import threading
 import time
 from concurrent import futures
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, NoReturn, Protocol
 
 import grpc
 
@@ -46,7 +46,13 @@ from director_ai.proto.director.v1 import director_pb2_grpc as rpc
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
 
-__all__ = ["ClaimReviewer", "CoherenceScoringService", "ReviewScore", "serve"]
+__all__ = [
+    "ClaimReviewer",
+    "CoherenceScoringService",
+    "ReviewScore",
+    "ServicerCallContext",
+    "serve",
+]
 
 logger = logging.getLogger("DirectorAI.gRPC.Scoring")
 
@@ -71,6 +77,22 @@ class ClaimReviewer(Protocol):
         self, prompt: str, action: str, *, tenant_id: str = ""
     ) -> tuple[bool, ReviewScore]:
         """Review ``action`` against ``prompt``; return approval and the score."""
+        ...
+
+
+class ServicerCallContext(Protocol):
+    """The part of ``grpc.ServicerContext`` the service calls.
+
+    gRPC passes its own context, which satisfies it; tests pass a stand-in with
+    the same two calls.
+    """
+
+    def abort(self, code: grpc.StatusCode, details: str, /) -> NoReturn:
+        """End the call with ``code`` and ``details``; never return."""
+        ...
+
+    def is_active(self) -> bool:
+        """Return whether the client is still connected."""
         ...
 
 
@@ -109,7 +131,7 @@ class CoherenceScoringService(rpc.CoherenceScoringServicer):
     def ScoreClaim(
         self,
         request: pb.ScoreClaimRequest,
-        context: grpc.ServicerContext,
+        context: ServicerCallContext,
     ) -> pb.ScoreClaimResponse:
         """Score a single claim/source pair and return the coherence response."""
         if not request.claim:
@@ -138,7 +160,7 @@ class CoherenceScoringService(rpc.CoherenceScoringServicer):
     def ScoreStream(
         self,
         request_iterator: Iterable[pb.ScoreTokenRequest],
-        context: grpc.ServicerContext,
+        context: ServicerCallContext,
     ) -> Iterator[pb.ScoreTokenResponse]:
         """Score a stream of token requests, yielding a response per token."""
         documents_seen: set[str] = set()

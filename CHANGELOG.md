@@ -226,6 +226,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   equal findings under both identities and a seeded canary that fires every
   MyPy code of the trusted baseline. The `notebook-types` identity follows,
   because it binds the same adapter module.
+- The typing profiles now check gRPC code against the `types-grpcio`
+  stubs (1.84.0.20261021, hash-pinned in `requirements/ci-types.txt`,
+  matching the pinned `grpcio` 1.84.0). The gRPC server's interceptor
+  subclasses `grpc.ServerInterceptor` without a type ignore, and its
+  interceptor list is typed. The scoring service now takes a
+  `ServicerCallContext`, a Protocol of the two calls it makes (`abort` and
+  `is_active`), so gRPC's own context and the tests' stand-in both
+  satisfy it. Both identity changes are declared in the transitions file
+  as `engine_hardening`; the stubs revealed eight findings, all in the
+  scoring tests, and this change fixes them, so no finding is dropped.
 - Document the `SelfEvolver` calibration in the online calibration guide,
   including that its coverage guarantee is cluster-weighted, and note that
   loading a manifest-bound ONNX model can briefly need about twice the

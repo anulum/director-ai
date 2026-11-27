@@ -7,6 +7,7 @@
 # Director-AI — CI type-checking requirements source
 
 lxml-stubs>=0.5.1
+types-grpcio>=1.84,<1.85
 types-PyYAML>=6.0
 types-requests>=2.31
 types-setuptools>=84.2.0.20261104
