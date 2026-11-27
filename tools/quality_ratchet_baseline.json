@@ -3347,7 +3347,7 @@
           "rule": "no-untyped-def"
         }
       ],
-      "identity": "6ec65a25331e665da40c258be7cfb02d837a543ae164b4c084a33e324e22f63b",
+      "identity": "a7e89428d46a5b3aa7f0c5e4ca6d0326be42d33084efa866fdfd9ca4e8a8316b",
       "profile": "notebook-types",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
@@ -104376,7 +104376,7 @@
           "rule": "D103"
         }
       ],
-      "identity": "0a26e0fef817642a31bd00c53eea9b3a1bda2bfbbe8bbc06dd4b4a5a23a59c42",
+      "identity": "3db2645401ef4f6d0315dfb7463b0107cf242f7cf04cf514676acd9ab1be285b",
       "profile": "python-docs",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
@@ -218686,7 +218686,7 @@
           "rule": "attr-defined"
         }
       ],
-      "identity": "7ae3fde8307083d508fc12059b75a2e20494b9ebb77257ac2ba0469832731667",
+      "identity": "bb0fe6b3ac5f6bf4facbf128375fa064c4924dd4a569ad459341efdac80e1672",
       "profile": "python-types",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
