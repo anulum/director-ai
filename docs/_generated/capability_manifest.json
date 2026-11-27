@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 958
+    "test_files": 960
   },
   "documentation": {
     "public_pages": [
@@ -6313,6 +6313,7 @@
       ".github/workflows/wheels.yml"
     ],
     "test_files": [
+      "tests/classifier_converter_support.py",
       "tests/conftest.py",
       "tests/helm_chart_contract.py",
       "tests/model_lifecycle_support.py",
@@ -6466,6 +6467,7 @@
       "tests/test_contradiction_real_surface.py",
       "tests/test_contradiction_recall.py",
       "tests/test_contradiction_tracker.py",
+      "tests/test_convert_classifier_pins_its_input.py",
       "tests/test_cookbook_multi_agent_handoff.py",
       "tests/test_core_moved_imports.py",
       "tests/test_core_release_supply_chain.py",

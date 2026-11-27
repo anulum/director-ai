@@ -525,7 +525,7 @@ class CoherenceScorer(ReviewPipelineMixin):
     _BUNDLED_CLASSIFIER = "models/dataset_type_classifier.json"
 
     def _get_meta_classifier(self) -> Any | None:
-        """Lazy-load trained meta-classifier from pickle."""
+        """Lazy-load the dataset-type classifier from its pickle-free JSON artefact."""
         if self._meta_classifier is not None:
             return self._meta_classifier
 

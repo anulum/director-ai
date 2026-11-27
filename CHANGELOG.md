@@ -753,6 +753,9 @@ the old behaviour can be had back.
 
 ### Security
 
+- `scripts/convert_classifier_to_json.py` takes the SHA-256 of the pickle
+  bundle it converts and refuses a malformed or different digest before
+  deserialising, since unpickling runs code that the file names.
 - No benchmark or tool passes `trust_remote_code=True` to
   `datasets.load_dataset` any more (eleven loads in `tools/`, two in
   `benchmarks/`). The pinned `datasets` ignored the flag, but an older release
