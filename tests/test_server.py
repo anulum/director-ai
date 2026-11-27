@@ -230,8 +230,14 @@ class TestDashboard:
         """Serve the statistics dashboard with an HTML response."""
         resp = client.get("/v1/dashboard")
         assert resp.status_code == 200
-        assert "Director-AI Dashboard" in resp.text
-        assert "Total Reviews" in resp.text
+        assert resp.headers["content-type"] == "text/html; charset=utf-8"
+        assert '<html lang="en">' in resp.text
+        assert '<meta charset="utf-8">' in resp.text
+        assert (
+            'name="viewport" content="width=device-width, initial-scale=1"' in resp.text
+        )
+        assert "<main><h1>Director-AI Dashboard</h1>" in resp.text
+        assert '<th scope="row">Total Reviews</th>' in resp.text
 
     def test_dashboard_after_review(self, client: TestClient) -> None:
         """Render dashboard statistics after a review is recorded."""

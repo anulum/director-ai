@@ -65,7 +65,7 @@ Production-ready FastAPI server exposing Director-AI scoring over HTTP.
 | `GET/DELETE` | `/v1/sessions/{id}` | Get or delete a scoring session |
 | `GET` | `/v1/stats` | Aggregate scoring statistics |
 | `GET` | `/v1/stats/hourly` | Hourly scoring breakdown |
-| `GET` | `/v1/dashboard` | Dashboard summary (stats + top tenants) |
+| `GET` | `/v1/dashboard` | HTML dashboard for aggregate review statistics |
 | `POST` | `/v1/finetune/start` | Start domain fine-tuning job |
 | `GET` | `/v1/finetune/{job_id}` | Check local fine-tuning job status |
 | `POST` | `/v1/finetune/managed/submit` | Submit or dry-run managed training |

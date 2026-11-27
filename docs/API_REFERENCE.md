@@ -475,7 +475,7 @@ below is the public route index exposed by `server.py`.
 | GET | `/v1/scorer/models` | Runtime scorer model choices |
 | GET | `/v1/stats` | Aggregate service stats |
 | GET | `/v1/stats/hourly` | Hourly service stats |
-| GET | `/v1/dashboard` | HTML service dashboard |
+| GET | `/v1/dashboard` | HTML dashboard for aggregate review statistics |
 | GET | `/v1/compliance/report` | Compliance report |
 | GET | `/v1/compliance/drift` | Compliance drift status |
 | GET | `/v1/compliance/dashboard` | HTML compliance dashboard |

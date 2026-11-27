@@ -15,13 +15,14 @@ Split out of the ``create_app`` factory. Each handler reads the stats store from
 
 from __future__ import annotations
 
+from html import escape
 from typing import Any
 
 from ..core.metrics import metrics
 
 try:
     from fastapi import APIRouter, Request
-    from fastapi.responses import PlainTextResponse
+    from fastapi.responses import HTMLResponse
 
     from .._server_models import StatsResponse
 
@@ -53,6 +54,36 @@ def _prometheus_summary() -> dict[str, Any]:
         "avg_score": avg_score,
         "avg_latency_ms": avg_latency,
     }
+
+
+def _render_dashboard(stats: StatsResponse) -> str:
+    """Render escaped text cells from the validated review aggregates."""
+    approval_rate = (
+        f"{stats.approved / stats.total * 100:.1f}%" if stats.total else "N/A"
+    )
+    rows = [
+        ("Total Reviews", stats.total),
+        ("Approved", stats.approved),
+        ("Rejected", stats.rejected),
+        ("Halted", stats.halted),
+        ("Approval Rate", approval_rate),
+        ("Avg Score", stats.avg_score or "N/A"),
+        ("Avg Latency", f"{stats.avg_latency_ms or 'N/A'} ms"),
+    ]
+    table_rows = "".join(
+        f'<tr><th scope="row">{escape(label)}</th><td>{escape(str(value))}</td></tr>'
+        for label, value in rows
+    )
+    return (
+        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>Director-AI Dashboard</title>"
+        "<style>body{font-family:monospace;max-width:600px;margin:40px auto;"
+        "padding:0 16px;}table{border-collapse:collapse;width:100%;}"
+        "td,th{border:1px solid #ccc;padding:8px;text-align:left;}</style>"
+        "</head><body><main><h1>Director-AI Dashboard</h1>"
+        f"<table>{table_rows}</table></main></body></html>"
+    )
 
 
 def create_stats_router() -> APIRouter:
@@ -89,38 +120,11 @@ def create_stats_router() -> APIRouter:
             "note": "hourly breakdown requires stats_backend=sqlite",
         }
 
-    @router.get("/v1/dashboard", response_class=PlainTextResponse)
+    @router.get("/v1/dashboard", response_class=HTMLResponse)
     async def dashboard(request: Request) -> str:
         """Render the built-in operational statistics dashboard."""
         stats_store = request.app.state._state.get("stats")
-        s = stats_store.summary() if stats_store else _prometheus_summary()
-        approval_rate = (
-            f"{s['approved'] / s['total'] * 100:.1f}%" if s["total"] else "N/A"
-        )
-        rows = [
-            ("Total Reviews", s["total"]),
-            ("Approved", s["approved"]),
-            ("Rejected", s["rejected"]),
-            ("Halted", s["halted"]),
-            ("Approval Rate", approval_rate),
-            ("Avg Score", s["avg_score"] or "N/A"),
-            ("Avg Latency", f"{s['avg_latency_ms'] or 'N/A'} ms"),
-        ]
-        # Internal aggregate metrics only (integers/floats from the stats store,
-        # never request input), and the endpoint serves PlainTextResponse — there
-        # is no user-controlled data and no HTML-rendering context to inject into.
-        table_rows = "".join(
-            # nosemgrep: python.django.security.injection.raw-html-format.raw-html-format
-            f"<tr><th>{label}</th><td>{value}</td></tr>"
-            for label, value in rows
-        )
-        return (
-            "<!DOCTYPE html><html><head><title>Director-AI Dashboard</title>"
-            "<style>body{font-family:monospace;max-width:600px;margin:40px auto;}"
-            "table{border-collapse:collapse;width:100%;}td,th{border:1px solid #ccc;"
-            "padding:8px;text-align:left;}</style></head><body>"
-            "<h1>Director-AI Dashboard</h1>"
-            f"<table>{table_rows}</table></body></html>"
-        )
+        summary = stats_store.summary() if stats_store else _prometheus_summary()
+        return _render_dashboard(StatsResponse.model_validate(summary))
 
     return router
