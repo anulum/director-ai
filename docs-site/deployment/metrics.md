@@ -114,7 +114,15 @@ curl -s http://localhost:8080/v1/metrics/prometheus | head -20
 GET /v1/metrics
 ```
 
-Returns all counters, histograms (count/total/mean/p50/p90/p99), and gauges as JSON.
+Returns all counters, histograms (count/total/mean/retained/nonfinite/p50/p90/p99), and gauges as JSON.
+
+A histogram's `count` and its Prometheus `_count` and `_bucket` series cover every observation since the
+process started (or since `reset()`), and `total`, `mean` and `_sum` every finite one, so none of them falls
+between scrapes. A NaN or infinite observation is counted and bucketed, and counted again in `nonfinite` and
+in the `<name>_nonfinite_total` counter, but it never enters the sum or the quantile window, so the totals
+stay finite and `/v1/metrics` keeps rendering. The quantiles `p50`, `p90` and `p99` describe only the
+retained window of recent finite samples, at most 100 000; when it fills, the older half is dropped.
+`retained` is the window's current size.
 
 ## Python API
 

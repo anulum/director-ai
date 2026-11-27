@@ -278,6 +278,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Histogram totals no longer fall. Past 100 000 observations a histogram
+  dropped the older half of its samples, and its Prometheus `_count`,
+  `_sum` and `_bucket` series were computed from what remained, so they
+  fell, which Prometheus reads as a restart. `count` and the buckets now
+  cover every observation, and `total` and `mean` every finite one; only
+  the quantiles use the retained window, whose size `/v1/metrics` reports
+  as `retained`. A NaN or infinite observation is counted and placed in
+  its bucket (NaN in `+Inf`, so `+Inf` always equals the count), and is
+  counted again in `nonfinite` and the Prometheus
+  `<name>_nonfinite_total` counter, but it never enters the sum or the
+  window: one such value would otherwise keep the sum non-finite for the
+  life of the process, and `/v1/metrics`, which renders JSON without NaN,
+  would answer 500 until a restart. Bucket bounds must strictly increase,
+  and the window must hold at least two samples (a window of one never
+  trimmed).
 - `LoopMonitor` refuses limits that would disable its own checks: a NaN or
   infinite `max_wall_seconds` or `goal_drift_threshold`, a drift threshold
   outside [0, 1], and a `max_steps`, `max_tokens` or `circular_threshold`

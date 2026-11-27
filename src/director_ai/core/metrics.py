@@ -20,9 +20,11 @@ Usage::
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Any
 
 from .mandatory import mandatory_execution
@@ -81,33 +83,91 @@ HISTOGRAM_MAX_SAMPLES = 100_000
 
 @dataclass
 class _Histogram:
-    """Histogram with configurable bucket boundaries."""
+    """Prometheus histogram: lifetime totals and a bounded window of recent samples.
+
+    ``count`` and :meth:`bucket_counts` cover every observation since creation
+    or :meth:`reset`, so a scraper never sees them fall. ``total`` and the
+    quantile window take finite observations only: a NaN or an infinity is
+    counted, placed in its bucket and counted again in ``nonfinite``, but it
+    never enters the sum, which it would otherwise poison for good. The
+    quantiles come from the retained window of at most ``max_samples`` recent
+    finite observations; when the window overflows it keeps its newer half.
+    """
 
     buckets: tuple[float, ...] = (0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99, 1.0)
     _values: list[float] = field(default_factory=list)
     max_samples: int = HISTOGRAM_MAX_SAMPLES
+    _count: int = field(default=0, init=False)
+    _sum: float = field(default=0.0, init=False)
+    _nonfinite: int = field(default=0, init=False)
+    # Observations per bucket, not cumulative; the last slot is ``+Inf``.
+    _hits: list[int] = field(default_factory=list, init=False)
+
+    def __post_init__(self) -> None:
+        """Refuse bounds or a window that would make the totals wrong."""
+        if any(not low < high for low, high in pairwise(self.buckets)) or any(
+            math.isnan(bound) for bound in self.buckets
+        ):
+            raise ValueError(
+                f"histogram buckets must be strictly increasing: {self.buckets!r}"
+            )
+        if self.max_samples < 2:
+            raise ValueError(
+                f"histogram max_samples must be at least 2, got {self.max_samples}"
+            )
+        self._hits = [0] * (len(self.buckets) + 1)
 
     def observe(self, value: float) -> None:
-        """Append an observation while bounding retained sample history."""
+        """Count an observation; add a finite one to the sum and the window."""
+        self._count += 1
+        for index, bound in enumerate(self.buckets):
+            if value <= bound:
+                self._hits[index] += 1
+                break
+        else:
+            self._hits[-1] += 1
+        if not math.isfinite(value):
+            self._nonfinite += 1
+            return
+        self._sum += value
         self._values.append(value)
         if len(self._values) > self.max_samples:
-            # Keep the last half to preserve recent distribution
+            # Keep the newer half: the quantiles describe recent traffic.
             self._values = self._values[-(self.max_samples // 2) :]
+
+    def reset(self) -> None:
+        """Forget every observation, as if the histogram were new."""
+        self._values.clear()
+        self._count = 0
+        self._sum = 0.0
+        self._nonfinite = 0
+        self._hits = [0] * (len(self.buckets) + 1)
 
     @property
     def count(self) -> int:
-        """Return the number of retained observations."""
+        """Return the number of observations since creation or reset."""
+        return self._count
+
+    @property
+    def retained(self) -> int:
+        """Return how many recent observations the quantile window holds."""
         return len(self._values)
 
     @property
+    def nonfinite(self) -> int:
+        """Return how many observations were NaN or infinite."""
+        return self._nonfinite
+
+    @property
     def total(self) -> float:
-        """Return the sum of retained observations."""
-        return _sum_float(self._values) if self._values else 0.0
+        """Return the sum of every finite observation since creation or reset."""
+        return self._sum
 
     @property
     def mean(self) -> float:
-        """Return the arithmetic mean of retained observations."""
-        return self.total / self.count if self.count else 0.0
+        """Return the arithmetic mean of the finite observations."""
+        finite = self._count - self._nonfinite
+        return self._sum / finite if finite else 0.0
 
     def _sorted_snapshot(self) -> list[float]:
         """Sort once, reuse for quantile/bucket calls."""
@@ -130,14 +190,13 @@ class _Histogram:
         return [s[int(q * n)] for q in qs]
 
     def bucket_counts(self) -> dict[str, int]:
-        """Return cumulative bucket counts. O(n log n + b log n)."""
-        import bisect
-
-        s = self._sorted_snapshot()
-        result = {}
-        for b in self.buckets:
-            result[f"le_{b}"] = bisect.bisect_right(s, b)
-        result["le_+Inf"] = len(s)
+        """Return the cumulative ``le`` bucket counts over every observation."""
+        result: dict[str, int] = {}
+        running = 0
+        for bound, hits in zip(self.buckets, self._hits[:-1], strict=True):
+            running += hits
+            result[f"le_{bound}"] = running
+        result["le_+Inf"] = running + self._hits[-1]
         return result
 
 
@@ -306,6 +365,8 @@ class MetricsCollector:
                     "count": h.count,
                     "total": h.total,
                     "mean": h.mean,
+                    "retained": h.retained,
+                    "nonfinite": h.nonfinite,
                 }
                 p50, p90, p99 = h.quantiles((0.5, 0.9, 0.99))
                 result["histograms"][name].update(
@@ -346,6 +407,12 @@ class MetricsCollector:
                     lines.append(f'{fqn}_bucket{{le="{le}"}} {count}')
                 lines.append(f"{fqn}_count {h.count}")
                 lines.append(f"{fqn}_sum {h.total}")
+                lines.append(
+                    f"# HELP {fqn}_nonfinite_total "
+                    f"Observations of {name} that were NaN or infinite"
+                )
+                lines.append(f"# TYPE {fqn}_nonfinite_total counter")
+                lines.append(f"{fqn}_nonfinite_total {h.nonfinite}")
             for name, g in self._gauges.items():
                 fqn = f"director_ai_{name}"
                 desc = self._METRIC_HELP.get(name, name)
@@ -362,7 +429,7 @@ class MetricsCollector:
                 c.labels.clear()
                 c.multi_labels.clear()
             for h in self._histograms.values():
-                h._values.clear()
+                h.reset()
             for g in self._gauges.values():
                 g.value = 0.0
 
