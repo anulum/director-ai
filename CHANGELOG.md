@@ -278,6 +278,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `LoopMonitor` refuses limits that would disable its own checks: a NaN or
+  infinite `max_wall_seconds` or `goal_drift_threshold`, a drift threshold
+  outside [0, 1], and a `max_steps`, `max_tokens` or `circular_threshold`
+  that is not an integer of at least 1 (a bool included). NaN never
+  compares as exceeded, so the wall-clock halt and the drift warning could
+  never fire; `circular_threshold` was not checked at all.
 - `benchmarks/run_vertex_model_package_campaign.sh` no longer needs a
   `python` command. It uses `$PYTHON` when set, otherwise `python3`,
   otherwise `python`, and fails with a clear message when there is

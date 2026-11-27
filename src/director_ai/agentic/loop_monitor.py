@@ -28,6 +28,7 @@ Usage::
 from __future__ import annotations
 
 import hashlib
+import math
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -63,6 +64,17 @@ class LoopStatus:
     step_verdicts: list[StepVerdict] = field(default_factory=list)
 
 
+def _is_real(value: object) -> bool:
+    """Return whether ``value`` is an int or float, refusing ``bool``."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _require_count(name: str, value: object) -> None:
+    """Refuse a limit that is not an integer of at least 1."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be an integer >= 1; got {value!r}")
+
+
 class LoopMonitor:
     """Monitor an AI agent loop for safety issues.
 
@@ -83,6 +95,13 @@ class LoopMonitor:
     goal_drift_scorer : callable | None
         Function(goal: str, action_description: str) -> float (0-1).
         If None, a simple Jaccard overlap heuristic is used.
+
+    Raises
+    ------
+    ValueError
+        When ``max_steps``, ``max_tokens`` or ``circular_threshold`` is not an
+        integer of at least 1, ``max_wall_seconds`` is not a finite number above
+        zero, or ``goal_drift_threshold`` is not a number in [0, 1].
     """
 
     def __init__(
@@ -95,15 +114,26 @@ class LoopMonitor:
         goal_drift_threshold: float = 0.6,
         goal_drift_scorer: Callable[[str, str], float] | None = None,
     ) -> None:
-        # Positive budgets are required: max_tokens == 0 divides by zero in the
-        # budget-percentage check, and a non-positive step/time limit makes the
-        # monitor degenerate.
-        if max_steps < 1:
-            raise ValueError(f"max_steps must be >= 1; got {max_steps!r}")
-        if max_tokens < 1:
-            raise ValueError(f"max_tokens must be >= 1; got {max_tokens!r}")
-        if max_wall_seconds <= 0:
-            raise ValueError(f"max_wall_seconds must be > 0; got {max_wall_seconds!r}")
+        # Every limit is checked here, because a bad one disables a check
+        # silently: max_tokens == 0 divides by zero in the budget check, and a
+        # NaN or infinite wall time or drift threshold never compares as
+        # exceeded, so that halt or warning never fires.
+        _require_count("max_steps", max_steps)
+        _require_count("max_tokens", max_tokens)
+        _require_count("circular_threshold", circular_threshold)
+        if not _is_real(max_wall_seconds) or not (
+            math.isfinite(max_wall_seconds) and max_wall_seconds > 0
+        ):
+            raise ValueError(
+                f"max_wall_seconds must be a finite number > 0; got {max_wall_seconds!r}"
+            )
+        if not _is_real(goal_drift_threshold) or not (
+            0.0 <= goal_drift_threshold <= 1.0
+        ):
+            raise ValueError(
+                "goal_drift_threshold must be a number in [0, 1]; "
+                f"got {goal_drift_threshold!r}"
+            )
         self._goal = goal
         self._max_steps = max_steps
         self._max_tokens = max_tokens
