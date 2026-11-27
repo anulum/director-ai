@@ -92,8 +92,8 @@ def _normalise_chroma_embedding_function(
 class _EmbeddingModel(Protocol):
     """Sentence-embedding contract used by ``SentenceTransformerBackend``."""
 
-    def encode(self, text: str, normalize_embeddings: bool = ...) -> Any:
-        """Return the embedding vector for ``text``."""
+    def encode(self, text: str, /, *, normalize_embeddings: bool) -> Any:
+        """Encode one text using the requested normalisation."""
         ...
 
 
