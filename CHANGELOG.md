@@ -332,6 +332,13 @@ the old behaviour can be had back.
 
 ### Fixed
 
+- The multi-agent handoff cookbook documented an API that does not exist
+  (`guardian.register`, `HandoffScorer(scorer=…)`, `verdict.halted`,
+  `report_halt`, `SwarmMetrics.record`, `DirectorLangGraphGuard`,
+  `on_halt`). It now uses `register_agent`, `score_handoff`,
+  `quarantine_agent`, `SwarmMetrics.record_handoff` and `report`, and
+  `guardian_edge`. A new test runs every code block on the page and checks
+  each output the page states.
 - `CostAnalyser` reports its default prices in their own currency. The
   default table holds the vendors' USD list prices per 1K tokens, but the
   analyser labelled every report CHF by default. The default is now USD,
