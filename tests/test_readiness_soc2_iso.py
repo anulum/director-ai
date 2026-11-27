@@ -5,10 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — SOC 2 / ISO 27001 readiness tests
+"""SOC 2 / ISO 27001 readiness: scoring, Markdown, tenant safety and validation."""
 
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 
 import pytest
 
@@ -22,6 +24,7 @@ pytestmark = pytest.mark.enterprise
 
 
 def test_readiness_report_scores_controls_and_exports_trust_controls() -> None:
+    """Operator controls are scored, and each becomes a Trust Console row."""
     report = build_soc2_iso_readiness_report(
         controls=[
             Soc2IsoControl(
@@ -71,6 +74,7 @@ def test_readiness_report_scores_controls_and_exports_trust_controls() -> None:
 
 
 def test_default_catalogue_covers_product_readiness_surfaces() -> None:
+    """The built-in catalogue maps the product's surfaces to the frameworks."""
     report = build_soc2_iso_readiness_report(generated_at="2026-05-17T13:00:00Z")
     payload = report.to_dict()
     control_ids = {control["control_id"] for control in payload["controls"]}
@@ -99,6 +103,7 @@ def test_default_catalogue_covers_product_readiness_surfaces() -> None:
 
 
 def test_readiness_markdown_renders_summary_and_control_rows() -> None:
+    """The Markdown kit renders the summary and one row per control, with its source."""
     report = build_soc2_iso_readiness_report(
         controls=[
             Soc2IsoControl(
@@ -130,12 +135,17 @@ def test_readiness_markdown_renders_summary_and_control_rows() -> None:
     assert "## SOC 2 Type I Path" in markdown
     assert "- Failures: 1" in markdown
     assert (
-        "| SEC-02 | Credential rotation | failing | security | A.5.17 |  |" in markdown
+        "| SEC-02 | Credential rotation | failing | operator | security | A.5.17 |  |"
+        in markdown
     )
-    assert "| NA-01 | Legacy data centre controls | not_applicable |" in markdown
+    assert (
+        "| NA-01 | Legacy data centre controls | not_applicable | operator |"
+        in markdown
+    )
 
 
 def test_report_is_tenant_safe_and_does_not_serialize_raw_evidence() -> None:
+    """Raw evidence never reaches the serialised report."""
     report = build_soc2_iso_readiness_report(
         controls=[
             Soc2IsoControl(
@@ -157,31 +167,46 @@ def test_report_is_tenant_safe_and_does_not_serialize_raw_evidence() -> None:
     assert "docs/BENCHMARKS.md#pii-redaction" in encoded
 
 
+def _operator_control(
+    *,
+    control_id: str = "SEC-01",
+    title: str = "Tenant access control",
+    soc2_criteria: tuple[str, ...] = ("security",),
+    iso27001_refs: tuple[str, ...] = ("A.5.15",),
+    hipaa_security_refs: tuple[str, ...] = (),
+    evidence_refs: tuple[str, ...] = ("SECURITY.md",),
+    status: str = "passed",
+) -> Soc2IsoControl:
+    """Build an operator control; each argument replaces one valid field."""
+    return Soc2IsoControl(
+        control_id=control_id,
+        title=title,
+        soc2_criteria=soc2_criteria,
+        iso27001_refs=iso27001_refs,
+        hipaa_security_refs=hipaa_security_refs,
+        status=status,
+        evidence_refs=evidence_refs,
+    )
+
+
 @pytest.mark.parametrize(
-    ("kwargs", "message"),
+    ("build", "message"),
     [
-        ({"control_id": "bad id"}, "control_id"),
-        ({"title": "  "}, "title"),
-        ({"soc2_criteria": ("unknown",)}, "soc2"),
-        ({"iso27001_refs": ("5.15",)}, "iso27001"),
-        ({"hipaa_security_refs": ("164.312(a)(1)",)}, "hipaa"),
-        ({"evidence_refs": ()}, "evidence_refs"),
-        ({"status": "maybe"}, "status"),
+        (lambda: _operator_control(control_id="bad id"), "control_id"),
+        (lambda: _operator_control(title="  "), "title"),
+        (lambda: _operator_control(soc2_criteria=("unknown",)), "soc2"),
+        (lambda: _operator_control(iso27001_refs=("5.15",)), "iso27001"),
+        (lambda: _operator_control(hipaa_security_refs=("164.312(a)(1)",)), "hipaa"),
+        (lambda: _operator_control(evidence_refs=()), "evidence_refs"),
+        (lambda: _operator_control(status="maybe"), "status"),
     ],
 )
 def test_control_validation_rejects_invalid_operator_input(
-    kwargs: dict[str, object],
+    build: Callable[[], Soc2IsoControl],
     message: str,
 ) -> None:
-    base = {
-        "control_id": "SEC-01",
-        "title": "Tenant access control",
-        "soc2_criteria": ("security",),
-        "iso27001_refs": ("A.5.15",),
-        "status": "passed",
-        "evidence_refs": ("SECURITY.md",),
-    }
-    base.update(kwargs)
+    """Each malformed field of an operator control is refused when it is built."""
+    assert _operator_control().source == "operator"
 
     with pytest.raises(ValueError, match=message):
-        Soc2IsoControl(**base)
+        build()

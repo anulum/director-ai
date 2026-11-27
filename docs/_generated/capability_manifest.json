@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 926
+    "test_files": 927
   },
   "documentation": {
     "public_pages": [
@@ -6991,6 +6991,7 @@
       "tests/test_rails_config.py",
       "tests/test_rasp.py",
       "tests/test_rdp_accountant.py",
+      "tests/test_readiness_default_controls.py",
       "tests/test_readiness_hipaa.py",
       "tests/test_readiness_soc2_iso.py",
       "tests/test_reasoning_scorer.py",

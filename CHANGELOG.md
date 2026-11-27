@@ -185,6 +185,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Default readiness controls now report WARNING, not PASS. A library cannot
+  observe a deployment's control, so the built-in SOC 2 / ISO controls
+  (SEC-01, PRIV-01, MON-01) and the HIPAA audit obligation (HIPAA-AUD-01)
+  report "product capability present; deployment evidence required". Every
+  control and obligation now records its `source`, `default` or `operator`,
+  in the report, the Markdown kit and the Trust Console rows. A `default`
+  row cannot report PASS; an operator-supplied row keeps its own status. Two
+  default evidence references that did not exist now name tracked files.
 - `commit_root` and `prove_inclusion` accept `bytearray` leaves in their
   types too, as they always did at run time. Each leaf is copied to
   `bytes`, and a leaf that is not bytes still raises `TypeError`.

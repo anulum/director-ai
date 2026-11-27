@@ -49,8 +49,28 @@ _SOC2_TYPE_I_PATH = (
 )
 
 
+_SOURCES = frozenset(("default", "operator"))
+_DEFAULT_NOTE = "Product capability present; deployment evidence required."
+
+
 def _status(control: Soc2IsoControl) -> ReadinessStatus:
     return cast(ReadinessStatus, control.status)
+
+
+def _checked_source(source: str, status: ReadinessStatus) -> str:
+    """Return the normalised row source; a ``default`` row may not report PASS.
+
+    A library cannot observe a deployment's control, so only a row the operator
+    supplies, with the operator's own status, may report PASS.
+    """
+    normalised = source.strip().lower()
+    if normalised not in _SOURCES:
+        raise ValueError(f"source must be one of {sorted(_SOURCES)}, got {source!r}")
+    if normalised == "default" and status is ReadinessStatus.PASS:
+        raise ValueError(
+            "a default row cannot report passed; only an operator-supplied row may"
+        )
+    return normalised
 
 
 @dataclass(frozen=True)
@@ -76,6 +96,10 @@ class Soc2IsoControl:
         stores. Raw evidence is intentionally excluded from serialisation.
     hipaa_security_refs:
         Optional HIPAA Security Rule references from 45 CFR Part 164 Subpart C.
+    source:
+        ``operator`` (the default) for a row the operator supplies, or
+        ``default`` for one of Director-AI's built-in rows. A ``default`` row
+        never reports PASS.
 
     Notes
     -----
@@ -94,6 +118,7 @@ class Soc2IsoControl:
     notes: str = ""
     raw_evidence: str = ""
     hipaa_security_refs: tuple[str, ...] = ()
+    source: str = "operator"
 
     def __post_init__(self) -> None:
         """Normalise and validate the control id, status, and framework references."""
@@ -138,6 +163,7 @@ class Soc2IsoControl:
         object.__setattr__(self, "updated_at", self.updated_at.strip())
         object.__setattr__(self, "notes", self.notes.strip())
         object.__setattr__(self, "hipaa_security_refs", hipaa_refs)
+        object.__setattr__(self, "source", _checked_source(self.source, status))
 
     def to_dict(self) -> dict[str, Any]:
         """Return tenant-safe JSON-compatible control metadata.
@@ -155,6 +181,7 @@ class Soc2IsoControl:
             "iso27001_refs": list(self.iso27001_refs),
             "hipaa_security_refs": list(self.hipaa_security_refs),
             "status": _status(self).value,
+            "source": self.source,
             "evidence_refs": list(self.evidence_refs),
             "owner": self.owner,
             "updated_at": self.updated_at,
@@ -251,8 +278,9 @@ class Soc2IsoReadinessReport:
         lines.extend(["", f"> {_DISCLAIMER}", "", "## Controls", ""])
         lines.extend(
             [
-                "| ID | Control | Status | SOC 2 | ISO 27001 | HIPAA Security Rule | Evidence |",
-                "|---|---|---:|---|---|---|---|",
+                "| ID | Control | Status | Source | SOC 2 | ISO 27001 "
+                "| HIPAA Security Rule | Evidence |",
+                "|---|---|---:|---|---|---|---|---|",
             ]
         )
         for control in self.controls:
@@ -263,6 +291,7 @@ class Soc2IsoReadinessReport:
                         control.control_id,
                         control.title,
                         _status(control).value,
+                        control.source,
                         ", ".join(control.soc2_criteria),
                         ", ".join(control.iso27001_refs),
                         ", ".join(control.hipaa_security_refs),
@@ -285,7 +314,8 @@ class Soc2IsoReadinessReport:
 
         return [
             TrustControl(
-                control=f"SOC2/ISO {control.control_id}: {control.title}",
+                control=f"SOC2/ISO {control.control_id}: {control.title}"
+                + (" (default)" if control.source == "default" else ""),
                 status=_status(control).value,
                 evidence_ref=", ".join(control.evidence_refs),
                 owner=control.owner,
@@ -331,36 +361,45 @@ def default_readiness_controls() -> tuple[Soc2IsoControl, ...]:
     tuple[Soc2IsoControl, ...]
         Controls mapped to SOC 2, ISO/IEC 27001, and HIPAA Security Rule
         references where the product evidence directly supports the mapping.
+        Each is a ``default`` row at most WARNING: the product has the
+        capability, and the deployment's evidence is the operator's to supply.
     """
     return (
         Soc2IsoControl(
+            source="default",
             control_id="SEC-01",
             title="Tenant authentication and access isolation",
             soc2_criteria=("security", "confidentiality"),
             iso27001_refs=("A.5.15", "A.8.3"),
             hipaa_security_refs=("45 CFR 164.308(a)(4)", "45 CFR 164.312(a)(1)"),
-            status=ReadinessStatus.PASS,
+            status=ReadinessStatus.WARNING,
+            notes=_DEFAULT_NOTE,
             evidence_refs=("tests/test_server_auth.py", "tests/test_enterprise.py"),
         ),
         Soc2IsoControl(
+            source="default",
             control_id="PRIV-01",
             title="PII redaction and tenant-safe audit metadata",
             soc2_criteria=("privacy", "confidentiality"),
             iso27001_refs=("A.8.11", "A.8.12"),
             hipaa_security_refs=("45 CFR 164.312(a)(1)", "45 CFR 164.312(e)(1)"),
-            status=ReadinessStatus.PASS,
+            status=ReadinessStatus.WARNING,
+            notes=_DEFAULT_NOTE,
             evidence_refs=("tests/test_pii_redactor.py", "docs/BENCHMARKS.md"),
         ),
         Soc2IsoControl(
+            source="default",
             control_id="MON-01",
             title="Safety monitoring dashboard and alert evidence",
             soc2_criteria=("security", "availability"),
             iso27001_refs=("A.8.16",),
             hipaa_security_refs=("45 CFR 164.308(a)(1)(ii)(D)",),
-            status=ReadinessStatus.PASS,
+            status=ReadinessStatus.WARNING,
+            notes=_DEFAULT_NOTE,
             evidence_refs=("tests/test_safety_dashboard.py", "deploy/observability"),
         ),
         Soc2IsoControl(
+            source="default",
             control_id="INC-01",
             title="Incident and human review audit trail",
             soc2_criteria=("security", "processing_integrity"),
@@ -368,22 +407,24 @@ def default_readiness_controls() -> tuple[Soc2IsoControl, ...]:
             hipaa_security_refs=("45 CFR 164.308(a)(6)",),
             status=ReadinessStatus.WARNING,
             evidence_refs=(
-                "tests/test_human_review.py",
+                "tests/test_human_review_queue.py",
                 "docs-site/api/human-review.md",
             ),
             notes="Operator incident-response ownership must be supplied per deployment.",
         ),
         Soc2IsoControl(
+            source="default",
             control_id="VULN-01",
             title="Dependency and security scanning evidence",
             soc2_criteria=("security",),
             iso27001_refs=("A.8.8",),
             hipaa_security_refs=("45 CFR 164.308(a)(1)(ii)(B)",),
             status=ReadinessStatus.WARNING,
-            evidence_refs=("docs/internal/AUDIT_INDEX.md", ".github/workflows"),
+            evidence_refs=(".github/workflows/ci-security.yml", ".github/workflows"),
             notes="External auditor evidence pack remains deployment-specific.",
         ),
         Soc2IsoControl(
+            source="default",
             control_id="CHANGE-01",
             title="Change management and release verification",
             soc2_criteria=("security", "processing_integrity"),

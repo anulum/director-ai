@@ -25,7 +25,9 @@ from typing import Any, cast
 
 from ._readiness_base import _HIPAA_REF_PREFIX, ReadinessStatus, _risk_level
 from ._readiness_soc2_iso import (
+    _DEFAULT_NOTE,
     Soc2IsoReadinessReport,
+    _checked_source,
     build_soc2_iso_readiness_report,
 )
 
@@ -67,6 +69,10 @@ class HipaaDeploymentObligation:
         stay in the operator-controlled evidence store.
     operator_action:
         Concrete action the deployment operator must complete or attest to.
+    source:
+        ``operator`` (the default) for a row the operator supplies, or
+        ``default`` for one of Director-AI's built-in rows. A ``default`` row
+        never reports PASS.
     """
 
     obligation_id: str
@@ -79,6 +85,7 @@ class HipaaDeploymentObligation:
     updated_at: str = ""
     notes: str = ""
     raw_evidence: str = ""
+    source: str = "operator"
 
     def __post_init__(self) -> None:
         """Normalise and validate the obligation id and HIPAA references."""
@@ -116,6 +123,7 @@ class HipaaDeploymentObligation:
         object.__setattr__(self, "owner", self.owner.strip())
         object.__setattr__(self, "updated_at", self.updated_at.strip())
         object.__setattr__(self, "notes", self.notes.strip())
+        object.__setattr__(self, "source", _checked_source(self.source, status))
 
     def to_dict(self) -> dict[str, Any]:
         """Return tenant-safe obligation metadata.
@@ -131,6 +139,7 @@ class HipaaDeploymentObligation:
             "title": self.title,
             "hipaa_security_refs": list(self.hipaa_security_refs),
             "status": _obligation_status(self).value,
+            "source": self.source,
             "evidence_refs": list(self.evidence_refs),
             "operator_action": self.operator_action,
             "owner": self.owner,
@@ -251,8 +260,9 @@ class HipaaDocumentationPacket:
                 "",
                 "## Operator Obligations",
                 "",
-                "| ID | Obligation | Status | HIPAA Security Rule | Evidence | Operator Action |",
-                "|---|---|---:|---|---|---|",
+                "| ID | Obligation | Status | Source | HIPAA Security Rule "
+                "| Evidence | Operator Action |",
+                "|---|---|---:|---|---|---|---|",
             ]
         )
         for obligation in self.obligations:
@@ -263,6 +273,7 @@ class HipaaDocumentationPacket:
                         obligation.obligation_id,
                         obligation.title,
                         _obligation_status(obligation).value,
+                        obligation.source,
                         ", ".join(obligation.hipaa_security_refs),
                         ", ".join(obligation.evidence_refs),
                         obligation.operator_action,
@@ -331,6 +342,7 @@ def default_hipaa_obligations() -> tuple[HipaaDeploymentObligation, ...]:
     """
     return (
         HipaaDeploymentObligation(
+            source="default",
             obligation_id="HIPAA-RA-01",
             title="Risk analysis and risk management record",
             hipaa_security_refs=(
@@ -349,6 +361,7 @@ def default_hipaa_obligations() -> tuple[HipaaDeploymentObligation, ...]:
             notes="Director-AI can supply evidence references; the risk analysis is deployment-owned.",
         ),
         HipaaDeploymentObligation(
+            source="default",
             obligation_id="HIPAA-BAA-01",
             title="Business associate agreement and sub-processor review",
             hipaa_security_refs=("45 CFR 164.308(b)(1)",),
@@ -360,13 +373,15 @@ def default_hipaa_obligations() -> tuple[HipaaDeploymentObligation, ...]:
             ),
         ),
         HipaaDeploymentObligation(
+            source="default",
             obligation_id="HIPAA-AUD-01",
             title="Audit controls and activity-review procedure",
             hipaa_security_refs=(
                 "45 CFR 164.308(a)(1)(ii)(D)",
                 "45 CFR 164.312(b)",
             ),
-            status=ReadinessStatus.PASS,
+            status=ReadinessStatus.WARNING,
+            notes=_DEFAULT_NOTE,
             evidence_refs=(
                 "tests/test_audit_log.py",
                 "tests/test_audit_chain.py",
@@ -378,6 +393,7 @@ def default_hipaa_obligations() -> tuple[HipaaDeploymentObligation, ...]:
             ),
         ),
         HipaaDeploymentObligation(
+            source="default",
             obligation_id="HIPAA-ACCESS-01",
             title="Unique user access and minimum-necessary configuration",
             hipaa_security_refs=(
@@ -396,6 +412,7 @@ def default_hipaa_obligations() -> tuple[HipaaDeploymentObligation, ...]:
             ),
         ),
         HipaaDeploymentObligation(
+            source="default",
             obligation_id="HIPAA-INC-01",
             title="Security incident and breach-response procedure",
             hipaa_security_refs=("45 CFR 164.308(a)(6)",),
@@ -410,6 +427,7 @@ def default_hipaa_obligations() -> tuple[HipaaDeploymentObligation, ...]:
             ),
         ),
         HipaaDeploymentObligation(
+            source="default",
             obligation_id="HIPAA-BACKUP-01",
             title="Contingency plan, backup, and recovery evidence",
             hipaa_security_refs=("45 CFR 164.308(a)(7)",),
