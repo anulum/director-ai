@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 928
+    "test_files": 929
   },
   "documentation": {
     "public_pages": [
@@ -6641,6 +6641,7 @@
       "tests/test_grpc_scoring.py",
       "tests/test_grpc_server.py",
       "tests/test_grpc_server_real_surface.py",
+      "tests/test_grpc_threshold_contract.py",
       "tests/test_guard_canary.py",
       "tests/test_guard_control.py",
       "tests/test_guard_defence.py",

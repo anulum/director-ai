@@ -29,6 +29,7 @@ A deliberately separate module from the legacy
 from __future__ import annotations
 
 import logging
+import math
 import threading
 import time
 from concurrent import futures
@@ -137,8 +138,15 @@ class CoherenceScoringService(rpc.CoherenceScoringServicer):
         if not request.claim:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "claim is required")
 
+        requested = float(request.threshold)
+        if requested != 0 and not (math.isfinite(requested) and 0 < requested <= 1):
+            context.abort(
+                grpc.StatusCode.INVALID_ARGUMENT,
+                f"bad_threshold: {requested!r} is not a coherence threshold in (0, 1]",
+            )
+
         self._push_documents(list(request.documents))
-        threshold = request.threshold if request.threshold > 0 else self._threshold
+        threshold = _stricter_threshold(self._threshold, requested)
 
         start = time.perf_counter()
         approved, score = self._scorer.review(
@@ -148,6 +156,11 @@ class CoherenceScoringService(rpc.CoherenceScoringServicer):
         )
         latency_ms = int((time.perf_counter() - start) * 1000)
 
+        if threshold > self._threshold:
+            # The caller asked for more than the service enforces: hold the
+            # claim to it. A laxer request never reaches here, so it cannot
+            # approve what the service's own threshold would halt.
+            approved = approved and score.score >= threshold
         verdict = _score_to_verdict(
             score=score,
             approved=approved,
@@ -199,6 +212,16 @@ class CoherenceScoringService(rpc.CoherenceScoringServicer):
         for i, doc in enumerate(documents):
             if doc:
                 self._store.add(f"grpc-doc-{i}", doc)
+
+
+def _stricter_threshold(configured: float, requested: float) -> float:
+    """Return the stricter of the service's threshold and a caller's.
+
+    A claim halts when its coherence is below the threshold, so a higher
+    threshold is stricter. ``requested`` of 0 means the caller set none. A
+    caller may tighten the service's threshold, never loosen it.
+    """
+    return max(configured, requested)
 
 
 def _score_to_verdict(

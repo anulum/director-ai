@@ -577,6 +577,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- The gRPC `ScoreClaim` holds a claim to the stricter of the service's
+  threshold and the caller's. A caller's threshold used to replace the
+  service's in the reported `hard_limit` while the decision ignored it. Now
+  a laxer request is held to the service's threshold, a stricter one
+  decides the claim, and a NaN, infinite or out-of-range one is refused
+  with `INVALID_ARGUMENT` `bad_threshold`.
 - The Helm chart's key secret now reaches the server. The chart passed it as
   `DIRECTOR_API_KEY`, a name the configuration never reads, so a chart
   deployment ran with no key authentication although a key secret was set.
