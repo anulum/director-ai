@@ -8,7 +8,7 @@
 
 """Pick a PyTorch device compatible with the installed PyTorch binary.
 
-Return only devices that can actually run kernels.
+Use the installed binary's generic CUDA architecture floor to filter devices.
 
 ``torch.cuda.is_available()`` returns ``True`` for any CUDA GPU the
 driver can see, including devices whose compute capability is below
@@ -21,8 +21,8 @@ caller triggered the load. Mining rigs typically expose a GTX
 PyTorch wheels drop sm_6x support and the scorer crashes.
 
 :func:`select_torch_device` walks every visible CUDA device and
-returns the first one whose ``(major, minor)`` capability matches
-PyTorch's supported list. If no CUDA device qualifies, it falls
+returns the first one whose ``(major, minor)`` capability meets
+the lowest generic architecture reported by PyTorch. If no CUDA device qualifies, it falls
 back to ``"cpu"`` with a one-shot warning so operators know their
 GPU is sitting idle.
 """
@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import threading
 import warnings
 from typing import Any
@@ -44,11 +45,10 @@ _warned_unsupported: set[int] = set()
 def _minimum_capability() -> tuple[int, int]:
     """Query PyTorch for its lowest supported compute capability.
 
-    Older PyTorch wheels expose ``torch.cuda.get_arch_list`` which
-    returns e.g. ``["sm_70", "sm_75", "sm_80", "sm_86", "sm_90"]``.
-    Parse the lowest entry to get the minimum capability. On
-    fallback paths (custom builds that omit the list) return
-    ``(7, 0)`` as the conservative PyTorch 2.x default.
+    Only generic ``sm_`` entries describe the floor used for selection.
+    Architecture-specific and family-specific targets do not define that
+    floor. Builds without generic architecture metadata retain the
+    ``(7, 0)`` fallback.
     """
     try:
         import torch
@@ -56,19 +56,12 @@ def _minimum_capability() -> tuple[int, int]:
         arches = torch.cuda.get_arch_list()
     except (ImportError, AttributeError):
         return (7, 0)
-    mins = (10, 0)
+    capabilities: list[tuple[int, int]] = []
     for arch in arches:
-        if not arch.startswith("sm_"):
-            continue
-        try:
-            num = arch[3:]
-            major = int(num[:-1])
-            minor = int(num[-1])
-        except (TypeError, ValueError):
-            continue
-        if (major, minor) < mins:
-            mins = (major, minor)
-    return mins if mins != (10, 0) else (7, 0)
+        match = re.fullmatch(r"sm_([1-9][0-9]*)([0-9])", arch)
+        if match is not None:
+            capabilities.append((int(match[1]), int(match[2])))
+    return min(capabilities, default=(7, 0))
 
 
 def _capability(device_index: int) -> tuple[int, int] | None:

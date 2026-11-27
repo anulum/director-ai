@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Commercial license available
-# (c) Concepts 1996-2026 Miroslav Sotek. All rights reserved.
-# (c) Code 2020-2026 Miroslav Sotek. All rights reserved.
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
+# Director-AI — subprocess tests for Torch device selection
 """Real subprocess coverage for torch device selection."""
 
 from __future__ import annotations
@@ -14,6 +15,8 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -74,6 +77,49 @@ def test_subprocess_selector_force_cpu_and_cache_release(
     assert completed.returncode == 0, completed.stderr
     assert json.loads(completed.stdout) == {"device": "cpu"}
     assert cache_marker.read_text(encoding="utf-8") == "called"
+
+
+@pytest.mark.parametrize(
+    ("arches", "capabilities"),
+    [
+        (["sm_100a", "sm_90a", "sm_100", "sm_120f", "sm_120"], [(8, 6), (10, 0)]),
+        (["sm_120", "sm_100a", "sm_90a"], [(10, 0), (12, 0)]),
+        (["sm_", "sm_8", "compute_70", "gfx90a", "sm_80"], [(7, 0), (8, 0)]),
+        ([], [(6, 1), (7, 0)]),
+    ],
+    ids=["sm100-floor", "sm120-floor", "non-generic-entries", "no-arch-list"],
+)
+def test_subprocess_selector_respects_wheel_architecture_floor(
+    tmp_path: Path,
+    arches: list[str],
+    capabilities: list[tuple[int, int]],
+) -> None:
+    """Respect the binary's generic floor during auto and explicit selection."""
+    fake_torch_root = tmp_path / "fake_torch"
+    _write_fake_torch(
+        fake_torch_root,
+        available=True,
+        capabilities=capabilities,
+        arches=arches,
+    )
+    completed = _run_device_script(
+        fake_torch_root,
+        """
+        import json
+        from director_ai.core._device import select_torch_device
+
+        print(json.dumps({
+            "auto": select_torch_device(),
+            "preferred_below_floor": select_torch_device("cuda:0"),
+        }))
+        """,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert json.loads(completed.stdout) == {
+        "auto": "cuda:1",
+        "preferred_below_floor": "cuda:1",
+    }
 
 
 def _run_device_script(
