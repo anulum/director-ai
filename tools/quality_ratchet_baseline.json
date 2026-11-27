@@ -2296,7 +2296,21 @@
         "notebook-projection-sha256:notebooks/15_custom_fine_tuning.ipynb:867555e41900a6a014b3dc2a68d4dde27902c854ad9711a225cc0ce5e2f94b88",
         "notebook-projection-sha256:notebooks/16_verification_gems.ipynb:373fda7e2c69928669cc9d2da28be9c5401888e61a99c739d47452dfd77e10d0",
         "notebook-projection-sha256:notebooks/colab_streaming_halt_demo.ipynb:738ddeed5e871b5344b55b1c7a676cdea098d2a88e250204711602d4f931b473",
-        "notebook-projection-sha256:notebooks/quickstart.ipynb:df24e85e330bb7a02378367f97032b6f0f1fb50dc0cd30e04bd888f09a4bbb32"
+        "notebook-projection-sha256:notebooks/quickstart.ipynb:df24e85e330bb7a02378367f97032b6f0f1fb50dc0cd30e04bd888f09a4bbb32",
+        "notebook-shell-escape:notebooks/06_medical_rag_chatbot.ipynb:2:1",
+        "notebook-shell-escape:notebooks/07_langchain_integration.ipynb:2:1",
+        "notebook-shell-escape:notebooks/08_provider_adapters.ipynb:2:1",
+        "notebook-shell-escape:notebooks/09_production_guardrails.ipynb:2:1",
+        "notebook-shell-escape:notebooks/10_vector_rag_pipeline.ipynb:2:1",
+        "notebook-shell-escape:notebooks/11_streaming_halt_deep_dive.ipynb:2:1",
+        "notebook-shell-escape:notebooks/12_domain_presets_and_config.ipynb:2:1",
+        "notebook-shell-escape:notebooks/13_batch_processing_and_evaluation.ipynb:2:1",
+        "notebook-shell-escape:notebooks/14_enterprise_multi_tenant.ipynb:2:1",
+        "notebook-shell-escape:notebooks/15_custom_fine_tuning.ipynb:2:1",
+        "notebook-shell-escape:notebooks/16_verification_gems.ipynb:2:1",
+        "notebook-shell-escape:notebooks/colab_streaming_halt_demo.ipynb:2:13",
+        "notebook-shell-escape:notebooks/quickstart.ipynb:12:1",
+        "notebook-shell-escape:notebooks/quickstart.ipynb:2:1"
       ],
       "complete": true,
       "findings": [

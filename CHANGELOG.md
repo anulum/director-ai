@@ -437,6 +437,10 @@ the old behaviour can be had back.
 
 ### Fixed
 
+- The quality ratchet's notebook-types baseline records the 14 shell-escape
+  advisories its adapter reports, which an earlier engine change left out. A
+  test keeps the baseline's projection advisories equal to what the engine
+  derives for every notebook unchanged since the record.
 - The server answers a browser's CORS preflight before authentication, and
   its 401 and 403 refusals carry the CORS headers. With API keys configured,
   the authentication layer used to wrap CORS, so a preflight got a bare 401.

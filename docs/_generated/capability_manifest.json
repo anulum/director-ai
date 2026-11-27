@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 956
+    "test_files": 957
   },
   "documentation": {
     "public_pages": [
@@ -6979,6 +6979,7 @@
       "tests/test_quality_ratchet_inventory.py",
       "tests/test_quality_ratchet_native.py",
       "tests/test_quality_ratchet_notebook.py",
+      "tests/test_quality_ratchet_notebook_baseline_advisories.py",
       "tests/test_quality_ratchet_notebook_canary.py",
       "tests/test_quality_ratchet_notebook_cli.py",
       "tests/test_quality_ratchet_notebook_source.py",
