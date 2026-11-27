@@ -53,6 +53,7 @@ process supervisor without a config file.
 | `DIRECTOR_AUDIT_SALT_FILE` | — | read salt from file |
 | `DIRECTOR_AUDIT_LOG` | *(stdout)* | path to JSONL audit sink |
 | `DIRECTOR_ALLOW_HTTP_UPSTREAM` | `0` | accept plain-HTTP upstream |
+| `DIRECTOR_TRUSTED_PROXIES` | *(empty)* | proxies whose `X-Forwarded-For` is trusted |
 
 If neither `DIRECTOR_AUDIT_SALT` nor `DIRECTOR_AUDIT_SALT_FILE` is
 set, the legacy constant `director-ai-audit-v1` is used so
@@ -72,6 +73,18 @@ a letter or number. Its keys are API keys too, so a gateway configured with
 only a map still requires a key. A request may send `X-Tenant-ID`, but it
 must name the key's own tenant: another tenant, or a key the map does not
 bind, gets 403. Without a map, any non-empty `X-Tenant-ID` gets 403.
+
+A request without a key is rate-limited by its client address. That address
+is the connection's peer: the gateway ignores a client's own
+`X-Forwarded-For`, since anyone can write it. Behind a load balancer or
+another proxy, list it in `DIRECTOR_TRUSTED_PROXIES` as comma-separated CIDR
+ranges or addresses, for example `10.0.0.0/8, 192.0.2.7`. The gateway then
+walks a trusted peer's `X-Forwarded-For` from the right, skipping trusted
+hops, and the first hop that is not trusted is the client; a hop that is not
+an address ends the walk at the peer. Upstream, the gateway sends that
+client address as `X-Forwarded-For`, replacing the header the client sent,
+so a server behind it that trusts the gateway's header limits the same
+client.
 
 ## Endpoints
 

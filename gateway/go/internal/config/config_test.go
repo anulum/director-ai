@@ -35,6 +35,7 @@ func isolateEnv(t *testing.T) {
 		"DIRECTOR_API_KEY_TENANT_MAP",
 		"DIRECTOR_STREAM_POLICY",
 		"DIRECTOR_SCORING_FAILURE",
+		"DIRECTOR_TRUSTED_PROXIES",
 	} {
 		t.Setenv(k, "")
 		os.Unsetenv(k)

@@ -16,8 +16,11 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/anulum/director-ai/gateway/internal/clientip"
 )
 
+// TestAllow_ZeroRPMMeansUnlimited checks that a zero rate never blocks.
 func TestAllow_ZeroRPMMeansUnlimited(t *testing.T) {
 	l := New(0, 0)
 	for i := 0; i < 10000; i++ {
@@ -27,6 +30,8 @@ func TestAllow_ZeroRPMMeansUnlimited(t *testing.T) {
 	}
 }
 
+// TestAllow_BurstThenBlock checks that the burst passes and the next request
+// is blocked.
 func TestAllow_BurstThenBlock(t *testing.T) {
 	t0 := time.Unix(1_700_000_000, 0)
 	clock := func() time.Time { return t0 }
@@ -43,6 +48,7 @@ func TestAllow_BurstThenBlock(t *testing.T) {
 	}
 }
 
+// TestAllow_RefillsOverTime checks that tokens come back at the rate.
 func TestAllow_RefillsOverTime(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	clock := func() time.Time { return now }
@@ -60,6 +66,8 @@ func TestAllow_RefillsOverTime(t *testing.T) {
 	}
 }
 
+// TestAllow_CapsAtBurst checks that an idle bucket fills no further than its
+// burst.
 func TestAllow_CapsAtBurst(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	clock := func() time.Time { return now }
@@ -76,6 +84,7 @@ func TestAllow_CapsAtBurst(t *testing.T) {
 	}
 }
 
+// TestAllow_SeparateBucketsPerKey checks that each key has its own bucket.
 func TestAllow_SeparateBucketsPerKey(t *testing.T) {
 	l := New(60, 1)
 	if allowed, _ := l.Allow("alice"); !allowed {
@@ -89,6 +98,8 @@ func TestAllow_SeparateBucketsPerKey(t *testing.T) {
 	}
 }
 
+// TestHandler_RateLimited429 checks that a limited request gets 429 with
+// Retry-After.
 func TestHandler_RateLimited429(t *testing.T) {
 	l := New(60, 2)
 	handler := l.Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -117,6 +128,8 @@ func TestHandler_RateLimited429(t *testing.T) {
 	}
 }
 
+// TestHandler_FallsBackToRemoteAddr checks that a request without a key is
+// bucketed by its remote host.
 func TestHandler_FallsBackToRemoteAddr(t *testing.T) {
 	l := New(60, 1)
 	handler := l.Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -146,22 +159,55 @@ func TestHandler_FallsBackToRemoteAddr(t *testing.T) {
 	}
 }
 
-func TestClientAddr_HandlesXForwardedFor(t *testing.T) {
+// limitedTwice sends two requests through a one-token limiter and returns the
+// second one's status.
+func limitedTwice(l *Limiter, first, second *http.Request) int {
+	handler := l.Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}), func(*http.Request) string { return "" })
+	handler.ServeHTTP(httptest.NewRecorder(), first)
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, second)
+	return w.Code
+}
+
+// fromWith returns a request from remote with an X-Forwarded-For value.
+func fromWith(remote, forwarded string) *http.Request {
 	r := httptest.NewRequest("POST", "/", nil)
-	r.Header.Set("X-Forwarded-For", "203.0.113.5, 10.0.0.1")
-	if got := clientAddr(r); got != "203.0.113.5" {
-		t.Errorf("got %q", got)
+	r.RemoteAddr = remote
+	if forwarded != "" {
+		r.Header.Set("X-Forwarded-For", forwarded)
+	}
+	return r
+}
+
+// TestHandler_ASpoofedForwardedForCannotPickABucket checks that a client
+// changing its own X-Forwarded-For stays in its peer address's bucket.
+func TestHandler_ASpoofedForwardedForCannotPickABucket(t *testing.T) {
+	l := New(60, 1)
+	code := limitedTwice(l, fromWith("198.51.100.7:1111", "203.0.113.1"), fromWith("198.51.100.7:2222", "203.0.113.2"))
+	if code != http.StatusTooManyRequests {
+		t.Fatalf("second request got %d; a spoofed header must not open a new bucket", code)
 	}
 }
 
-func TestClientAddr_StripsPort(t *testing.T) {
-	r := httptest.NewRequest("POST", "/", nil)
-	r.RemoteAddr = "10.0.0.1:54321"
-	if got := clientAddr(r); got != "10.0.0.1" {
-		t.Errorf("got %q", got)
+// TestHandler_TrustedProxyClientsGetTheirOwnBuckets checks that behind a
+// trusted proxy each forwarded client has its own bucket.
+func TestHandler_TrustedProxyClientsGetTheirOwnBuckets(t *testing.T) {
+	trusted, err := clientip.Parse("10.0.0.0/8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := New(60, 1)
+	l.SetClientIP(clientip.New(trusted).ClientIP)
+	code := limitedTwice(l, fromWith("10.0.0.9:443", "203.0.113.1"), fromWith("10.0.0.9:443", "203.0.113.2"))
+	if code != http.StatusOK {
+		t.Fatalf("second client got %d; it must have its own bucket", code)
 	}
 }
 
+// TestAllow_ConcurrentAccess checks that concurrent callers share one bucket
+// without a race.
 func TestAllow_ConcurrentAccess(t *testing.T) {
 	l := New(60, 100)
 	var wg sync.WaitGroup
@@ -186,6 +232,7 @@ func TestAllow_ConcurrentAccess(t *testing.T) {
 	}
 }
 
+// TestReset_ClearsBuckets checks that Reset empties every bucket.
 func TestReset_ClearsBuckets(t *testing.T) {
 	l := New(60, 1)
 	l.Allow("k")

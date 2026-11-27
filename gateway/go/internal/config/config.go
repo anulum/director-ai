@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/netip"
 	"os"
 	"sort"
 	"strconv"
@@ -53,6 +54,11 @@ type Config struct {
 	// AllowHTTPUpstream accepts a plain-HTTP upstream
 	// (DIRECTOR_ALLOW_HTTP_UPSTREAM).
 	AllowHTTPUpstream bool
+	// TrustedProxies are the proxies whose X-Forwarded-For the gateway
+	// trusts (DIRECTOR_TRUSTED_PROXIES, comma-separated CIDR ranges or
+	// addresses). Empty, the default, trusts none: the connection's peer
+	// is the client.
+	TrustedProxies []netip.Prefix
 	// ScoringAddr is the gRPC scoring server's host:port; empty turns scoring
 	// off (DIRECTOR_SCORING_ADDR).
 	ScoringAddr string
@@ -200,6 +206,13 @@ func Load() (*Config, error) {
 
 	if raw := os.Getenv("DIRECTOR_API_KEYS"); raw != "" {
 		cfg.APIKeys = splitKeys(raw)
+	}
+	if raw := os.Getenv("DIRECTOR_TRUSTED_PROXIES"); raw != "" {
+		proxies, err := parseTrustedProxies(raw)
+		if err != nil {
+			return nil, fmt.Errorf("DIRECTOR_TRUSTED_PROXIES: %w", err)
+		}
+		cfg.TrustedProxies = proxies
 	}
 	if raw := os.Getenv("DIRECTOR_API_KEY_TENANT_MAP"); raw != "" {
 		tenants, err := ParseTenantMap(raw)

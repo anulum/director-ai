@@ -285,6 +285,14 @@ DIRECTOR_RATE_LIMIT_RPM=60 director-ai serve
 The server applies the quota per client IP and HTTP request path. Requests that
 exceed the quota receive HTTP 429 with `{"detail": "Rate limit exceeded"}`.
 
+The client IP is the connection's peer, except from an address in uvicorn's
+`FORWARDED_ALLOW_IPS` (by default `127.0.0.1,::1`), whose `X-Forwarded-For`
+uvicorn trusts: it takes the rightmost hop that is not trusted. A proxy on the
+same host must therefore replace `X-Forwarded-For` rather than relay the
+client's own; the Go gateway does. Behind a proxy on another host, set
+`FORWARDED_ALLOW_IPS` to that proxy's address, or every client shares the
+proxy's quota.
+
 The default in-memory quota is local to each worker process. For a quota shared
 across workers or replicas, install `director-ai[server,enterprise]` and set
 `DIRECTOR_REDIS_URL` to the shared Redis instance.

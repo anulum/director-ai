@@ -21,6 +21,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/anulum/director-ai/gateway/internal/clientip"
 )
 
 // Client is a thin HTTP client that forwards one request to the
@@ -29,6 +31,9 @@ type Client struct {
 	upstream    *url.URL
 	httpClient  *http.Client
 	forwardAuth bool
+	// clientIP resolves the client address sent upstream as
+	// X-Forwarded-For.
+	clientIP func(*http.Request) string
 }
 
 // New builds a Client pointing at “upstreamURL“. “timeout“ is the
@@ -47,7 +52,14 @@ func New(upstreamURL string, timeout time.Duration) (*Client, error) {
 			Timeout: timeout,
 		},
 		forwardAuth: true,
+		clientIP:    clientip.Resolver{}.ClientIP,
 	}, nil
+}
+
+// SetClientIP sets how the client address sent upstream is resolved, for
+// example a clientip.Resolver that trusts the gateway's own proxies.
+func (c *Client) SetClientIP(fn func(*http.Request) string) {
+	c.clientIP = fn
 }
 
 // ForwardAuthHeader toggles whether the client forwards the incoming
@@ -80,7 +92,7 @@ func (c *Client) Forward(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "upstream request build failed")
 		return
 	}
-	copyRequestHeaders(outReq, r, c.forwardAuth)
+	copyRequestHeaders(outReq, r, c.forwardAuth, c.clientIP(r))
 
 	resp, err := c.httpClient.Do(outReq)
 	if err != nil {
@@ -131,7 +143,13 @@ var hopByHopHeaders = map[string]struct{}{
 	"Upgrade":             {},
 }
 
-func copyRequestHeaders(dst, src *http.Request, forwardAuth bool) {
+// copyRequestHeaders copies src's end-to-end headers to dst, without
+// Authorization unless forwardAuth. X-Forwarded-For is then set, replacing
+// every value the client sent, to client, the address the gateway resolved:
+// the upstream trusts the gateway's header and takes its rightmost hop, so a
+// relayed header would let a client choose the address the upstream
+// rate-limits and logs.
+func copyRequestHeaders(dst, src *http.Request, forwardAuth bool, client string) {
 	for k, values := range src.Header {
 		if _, hop := hopByHopHeaders[k]; hop {
 			continue
@@ -143,12 +161,13 @@ func copyRequestHeaders(dst, src *http.Request, forwardAuth bool) {
 			dst.Header.Add(k, v)
 		}
 	}
-	if dst.Header.Get("X-Forwarded-For") == "" && src.RemoteAddr != "" {
-		dst.Header.Set("X-Forwarded-For", src.RemoteAddr)
+	if client != "" {
+		dst.Header.Set("X-Forwarded-For", client)
 	}
 	dst.Header.Set("X-Forwarded-Proto", schemeFromScheme(src))
 }
 
+// copyResponseHeaders copies the upstream response's end-to-end headers to w.
 func copyResponseHeaders(w http.ResponseWriter, src *http.Response) {
 	for k, values := range src.Header {
 		if _, hop := hopByHopHeaders[k]; hop {
@@ -160,6 +179,8 @@ func copyResponseHeaders(w http.ResponseWriter, src *http.Response) {
 	}
 }
 
+// schemeFromScheme returns the scheme the client used: https over TLS, else
+// http.
 func schemeFromScheme(r *http.Request) string {
 	if r.TLS != nil {
 		return "https"
@@ -167,6 +188,7 @@ func schemeFromScheme(r *http.Request) string {
 	return "http"
 }
 
+// writeError answers status with msg as an OpenAI-style gateway_error.
 func writeError(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

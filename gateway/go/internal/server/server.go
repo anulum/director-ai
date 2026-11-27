@@ -17,6 +17,7 @@ import (
 
 	"github.com/anulum/director-ai/gateway/internal/audit"
 	"github.com/anulum/director-ai/gateway/internal/auth"
+	"github.com/anulum/director-ai/gateway/internal/clientip"
 	"github.com/anulum/director-ai/gateway/internal/config"
 	"github.com/anulum/director-ai/gateway/internal/proxy"
 	"github.com/anulum/director-ai/gateway/internal/ratelimit"
@@ -59,6 +60,11 @@ func Build(cfg *config.Config, auditLogger *audit.Logger) (*Components, error) {
 	authMW := auth.New(cfg.EffectiveAPIKeys(), cfg.AuditSalt)
 	authMW.SetTenantMap(cfg.TenantMap)
 	rate := ratelimit.New(cfg.RateLimitRPM, cfg.RateLimitBurst)
+	// One resolver for the rate limiter and the upstream's X-Forwarded-For,
+	// trusting the forwarded header only from the configured proxies.
+	clients := clientip.New(cfg.TrustedProxies)
+	rate.SetClientIP(clients.ClientIP)
+	prx.SetClientIP(clients.ClientIP)
 
 	outcomes := scoring.NewOutcomes()
 	var scoringClient *scoring.Client

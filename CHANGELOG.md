@@ -865,6 +865,18 @@ the old behaviour can be had back.
   with_environment=True)` now applies every variable `from_env` reads, through
   the same parsing step, and both `serve` and the multi-worker app factory
   use it. The profile's own name stays its `profile`.
+- The Go gateway no longer lets a client choose its own address. It rate-
+  limited a request without a key by the first `X-Forwarded-For` hop, which
+  the client writes, so each new header opened a new bucket. It also relayed
+  the client's header upstream, adding its peer only when there was none, and
+  `serve` runs under uvicorn, which trusts `X-Forwarded-For` from 127.0.0.1:
+  behind a gateway on the same host, the server's own rate limiter keyed the
+  client by the address it claimed. The gateway now resolves the client
+  itself, the connection's peer unless that peer is listed in the new
+  `DIRECTOR_TRUSTED_PROXIES` (CIDR ranges or addresses, none by default); a
+  trusted peer's `X-Forwarded-For` is walked from the right, skipping trusted
+  hops, never taking the leftmost hop for being first. It rate-limits by that
+  address and sends it upstream as `X-Forwarded-For`, replacing the client's.
 
 ## [3.21.0] - 2026-07-29
 
