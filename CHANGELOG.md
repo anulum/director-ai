@@ -513,6 +513,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- The commitment backend refuses a random source that would weaken its
+  blinds. Each 16-byte blind must come back as exactly 16 bytes of `bytes`,
+  and `CommitmentBackend` refuses a source without a callable `token_bytes`
+  when it is built, as the Schnorr backend refuses one without
+  `randbelow`. Before, an empty or short draw became the leaf's HMAC blind.
 - The API-key tenant map refuses two more silent failures.
   - **A repeated key.** In `{"key-1": "tenant-a", "key-1": "tenant-b"}`,
     JSON kept only the last tenant. The shared loader now refuses the

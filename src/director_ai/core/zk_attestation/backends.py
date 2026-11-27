@@ -50,6 +50,7 @@ except ImportError:  # pragma: no cover — mandatory accelerator
 from ..mandatory import mandatory_execution
 from .commitment import (
     CommitmentProof,
+    _resolve_rng,
     commit_samples,
     open_indices,
     verify_opening,
@@ -105,7 +106,10 @@ class CommitmentBackend:
         undetected cheating is ≤ (1 - cheat_fraction)^32).
     rng : object, optional
         Object exposing ``token_bytes(n)``. Defaults to
-        :mod:`secrets`; tests inject a deterministic source.
+        :mod:`secrets`; tests inject a deterministic source. Construction
+        refuses an object without a callable ``token_bytes``, and each draw
+        must be ``bytes`` of exactly the requested length, or the proof is
+        refused rather than built on a weak blind.
     """
 
     key: bytes
@@ -115,11 +119,13 @@ class CommitmentBackend:
     kind: str = field(default="commitment", init=False)
 
     def __post_init__(self) -> None:
-        """Require a ≥32-byte HMAC key and a positive challenge size."""
+        """Require a ≥32-byte HMAC key, a positive challenge size and a usable rng."""
         if len(self.key) < 32:
             raise ValueError("HMAC key must be at least 32 bytes")
         if self.challenge_size <= 0:
             raise ValueError("challenge_size must be positive")
+        if self.rng is not None:
+            _resolve_rng(self.rng)
 
     def prove(
         self,

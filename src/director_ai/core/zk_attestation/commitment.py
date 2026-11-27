@@ -51,6 +51,7 @@ import json
 import secrets
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Protocol, runtime_checkable
 
 from ..mandatory import mandatory_execution
 
@@ -345,20 +346,52 @@ def _walk_path(leaf: bytes, index: int, siblings: Sequence[bytes]) -> bytes:
     return node
 
 
-def _resolve_rng(rng: object) -> Callable[[int], bytes]:
-    """Return a ``token_bytes(n) -> bytes`` callable.
+@runtime_checkable
+class _TokenSource(Protocol):
+    """A source of unpredictable bytes, as :mod:`secrets` is."""
 
-    Tests pass a deterministic RNG exposing ``token_bytes``; in
-    production we fall back to :func:`secrets.token_bytes`.
+    def token_bytes(self, n: int, /) -> bytes:
+        """Return ``n`` random bytes."""
+        ...
+
+
+def _resolve_rng(rng: object) -> Callable[[int], bytes]:
+    """Return a ``token_bytes(n)`` draw that refuses any result but ``n`` bytes.
+
+    Tests pass a deterministic source exposing ``token_bytes``; in production
+    the draw comes from :func:`secrets.token_bytes`. Each blind hides one
+    sample, so a draw of another type or length (an empty or short value would
+    leave the leaf's HMAC blind weak or empty) is refused, never used.
+
+    Parameters
+    ----------
+    rng : object
+        ``None`` for :mod:`secrets`, or an object with a callable
+        ``token_bytes(n)``.
+
+    Returns
+    -------
+    Callable[[int], bytes]
+        The checked draw.
+
+    Raises
+    ------
+    ValueError
+        If ``rng`` has no callable ``token_bytes``; the draw raises it when a
+        result is not ``bytes`` of exactly the requested length.
     """
     if rng is None:
-        return secrets.token_bytes
-    fn = getattr(rng, "token_bytes", None)
-    if fn is None or not callable(fn):
+        source: Callable[[int], bytes] = secrets.token_bytes
+    elif isinstance(rng, _TokenSource) and callable(rng.token_bytes):
+        source = rng.token_bytes
+    else:
         raise ValueError("rng must expose a callable `token_bytes(n)`")
-    # Mypy cannot refine ``getattr`` to a specific Callable type,
-    # so we narrow via an explicit cast — the runtime ``callable``
-    # check above is the actual guarantee.
-    from typing import cast as _cast
 
-    return _cast(Callable[[int], bytes], fn)
+    def draw(n: int) -> bytes:
+        """Return ``n`` bytes from the source, refusing any other result."""
+        value: object = source(n)
+        if not isinstance(value, bytes) or len(value) != n:
+            raise ValueError(f"rng.token_bytes({n}) must return exactly {n} bytes")
+        return value
+
+    return draw
