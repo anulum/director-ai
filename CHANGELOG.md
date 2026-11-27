@@ -203,6 +203,14 @@ the old behaviour can be had back.
 
 #### Other changes
 
+- The record-keeping control GOV-LOG-01 now requires a durable chain key.
+  An audit log opened without `hmac_secret` or `DIRECTOR_AUDIT_HMAC_SECRET`
+  keys its chain with a per-process random key, which only the process that
+  wrote it can verify, yet the control passed on it. A new signal,
+  `durable_seal_key`, leaves such a log at a warning, and
+  `AuditLog.seal_is_durable` says which kind of key a log has. The
+  compliance guide no longer says a log without the secret seals content
+  hashes only.
 - CI runs the Go gateway's own checks. A new job, Go gateway, runs gofmt,
   go vet and go test over gateway/go. The required Complete tests check
   requires it to succeed, as it requires the Go documentation command.

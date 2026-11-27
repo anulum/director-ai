@@ -111,7 +111,7 @@ evidence artefacts on disk. No control is a stored checkbox.
 | GOV-RISK-01 risk management | Art. 9(1), 9(2) | guard thresholds, adaptive governor, drift wiring |
 | GOV-DATA-01 data governance | Art. 10(2), 10(5) | grounding store, PII redaction, tenant isolation |
 | GOV-DOC-01 technical documentation | Art. 11(1) | capability inventory, public benchmark evidence, Article 15 wiring |
-| GOV-LOG-01 record-keeping | Art. 12(1), 12(2) | live tamper-evident chain verification, sealed entry count |
+| GOV-LOG-01 record-keeping | Art. 12(1), 12(2) | live tamper-evident chain verification, durable seal key, sealed entry count |
 | GOV-TRA-01 transparency | Art. 13(1), 13(3) | operator documentation, declared profile, interpretability metadata |
 | GOV-ACC-01 accuracy monitoring | Art. 15(1), 15(4) | recorded-traffic accuracy reporting availability |
 | GOV-OVR-01 human oversight | Art. 14(1), 14(4) | review band configuration, override tracking |
@@ -126,8 +126,10 @@ The compliance audit log (`compliance_db_path`, SQLite) seals every scored
 interaction into a tamper-evident chain: a SHA-256 content hash, a link to the
 previous entry's hash, and an HMAC chain tag. `verify_chain()` re-derives the
 chain on demand — the GOV-LOG-01 control runs it live on every governance
-report. Set `DIRECTOR_AUDIT_HMAC_SECRET` in production so chain tags are
-keyed; without it the log warns and seals content hashes only.
+report. Set `DIRECTOR_AUDIT_HMAC_SECRET` in production so the chain key is
+durable. Without it the log warns and keys its chain tags with a per-process
+random key, which only the process that wrote them can verify; GOV-LOG-01 then
+reports a warning, not a pass, because no restart can verify the seal.
 
 **PII never reaches the sealed trail** when redaction is enabled: with
 `redact_pii: true` the pipeline redactor masks prompts and responses *before*

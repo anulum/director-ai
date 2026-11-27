@@ -438,11 +438,22 @@ def _technical_documentation_control(
 
 
 def _record_keeping_control(audit_log: AuditLog | None) -> GovernanceControl:
-    """Article 12 record-keeping control with a live chain verification."""
+    """Article 12 record-keeping control with a live chain verification.
+
+    The chain must verify now, its key must be durable so that it verifies
+    after a restart too, and it must hold entries. A chain keyed with a
+    per-process random key verifies only in the process that wrote it, so the
+    control is not satisfied with one.
+    """
     if audit_log is None:
         chain_signal = ControlSignal(
             name="tamper_evident_chain_verified",
             observed="no audit log attached; chain verification not possible",
+            satisfied=False,
+        )
+        durable_signal = ControlSignal(
+            name="durable_seal_key",
+            observed="no audit log attached",
             satisfied=False,
         )
         entries_signal = ControlSignal(
@@ -461,6 +472,17 @@ def _record_keeping_control(audit_log: AuditLog | None) -> GovernanceControl:
             ),
             satisfied=chain_ok,
         )
+        durable = audit_log.seal_is_durable
+        durable_signal = ControlSignal(
+            name="durable_seal_key",
+            observed=(
+                "chain keyed with a configured secret; it verifies after a restart"
+                if durable
+                else "chain keyed with a per-process random key; no restart can "
+                "verify it (set DIRECTOR_AUDIT_HMAC_SECRET)"
+            ),
+            satisfied=durable,
+        )
         entry_count = audit_log.count()
         entries_signal = ControlSignal(
             name="audit_entries_recorded",
@@ -478,6 +500,7 @@ def _record_keeping_control(audit_log: AuditLog | None) -> GovernanceControl:
             satisfied=audit_log is not None,
         ),
         chain_signal,
+        durable_signal,
         entries_signal,
     ]
     return GovernanceControl(

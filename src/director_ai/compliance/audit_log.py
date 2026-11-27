@@ -127,6 +127,7 @@ class AuditLog:
                 "DIRECTOR_AUDIT_HMAC_SECRET not set — audit chain tags will not "
                 "be reproducible across restarts; set it to make the seal durable"
             )
+        self._seal_is_durable = bool(explicit)
         self._conn: sqlite3.Connection | None = sqlite3.connect(
             self._db_path, check_same_thread=False
         )
@@ -171,6 +172,22 @@ class AuditLog:
         """)
         self._conn.commit()
         self._prev_hash = self._load_chain_head()
+
+    @property
+    def seal_is_durable(self) -> bool:
+        """Return whether the chain is keyed with a durable secret.
+
+        A key from ``hmac_secret`` or ``DIRECTOR_AUDIT_HMAC_SECRET`` is durable:
+        a later process with the same secret verifies the chain. Without one the
+        log keys its chain with a per-process random key, which only this
+        process can verify.
+
+        Returns
+        -------
+        bool
+            True when the chain key came from a configured secret.
+        """
+        return self._seal_is_durable
 
     def log(self, entry: AuditEntry) -> None:
         """Record a scored LLM interaction, sealed into the tamper-evident chain.
