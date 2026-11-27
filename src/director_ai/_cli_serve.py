@@ -154,7 +154,7 @@ def _cmd_serve(args: list[str]) -> None:
     from director_ai.core.config import DirectorConfig
 
     if profile != "default":
-        config = DirectorConfig.from_profile(profile)
+        config = DirectorConfig.from_profile(profile, with_environment=True)
     else:
         config = DirectorConfig.from_env()
     if mode:

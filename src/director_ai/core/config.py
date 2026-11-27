@@ -534,6 +534,31 @@ class DirectorConfig:
         Reads ``DIRECTOR_<FIELD>`` env vars (case-insensitive field matching).
         Example: ``DIRECTOR_COHERENCE_THRESHOLD=0.7``
         """
+        return cls(**cls._environment_fields(prefix))
+
+    @classmethod
+    def _environment_fields(cls, prefix: str = "DIRECTOR_") -> dict[str, Any]:
+        """Return the fields the environment sets, parsed as :meth:`from_env` does.
+
+        This is the one step that reads ``<prefix><FIELD>`` variables, for
+        :meth:`from_env` and for :meth:`from_profile` with ``with_environment``,
+        so the two cannot drift.
+
+        Parameters
+        ----------
+        prefix : str
+            The variable prefix.
+
+        Returns
+        -------
+        dict[str, Any]
+            Each field a set variable names, with its parsed value.
+
+        Raises
+        ------
+        ValueError
+            If a variable's value cannot be parsed for its field.
+        """
         kwargs: dict[str, Any] = {}
         field_map = {f.name.upper(): f for f in cls.__dataclass_fields__.values()}
 
@@ -561,7 +586,7 @@ class DirectorConfig:
                         f"Invalid value for env var {key}={value!r}: {exc}",
                     ) from exc
 
-        return cls(**kwargs)
+        return kwargs
 
     @classmethod
     def from_yaml(cls, path: str) -> DirectorConfig:
@@ -592,7 +617,9 @@ class DirectorConfig:
         return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
 
     @classmethod
-    def from_profile(cls, name: str) -> DirectorConfig:
+    def from_profile(
+        cls, name: str, *, with_environment: bool = False
+    ) -> DirectorConfig:
         """Load a predefined profile.
 
         Profiles
@@ -600,6 +627,27 @@ class DirectorConfig:
         - ``"fast"`` — heuristic scoring only, no NLI model, low latency.
         - ``"thorough"`` — NLI + RAG scoring, higher accuracy.
         - ``"research"`` — NLI + RAG + reranker, all scoring modules enabled.
+
+        Parameters
+        ----------
+        name : str
+            The profile.
+        with_environment : bool
+            Also apply, over the profile's values, every ``DIRECTOR_*`` variable
+            :meth:`from_env` reads, through the same parsing step. A server
+            started with a profile uses this, so that no set variable, such as
+            ``DIRECTOR_API_KEYS``, is silently dropped. The profile's own name
+            stays the ``profile`` field, whatever ``DIRECTOR_PROFILE`` says.
+
+        Returns
+        -------
+        DirectorConfig
+            The profile's configuration.
+
+        Raises
+        ------
+        ValueError
+            If the profile is unknown, or a variable cannot be parsed.
         """
         profiles = PROFILE_DEFINITIONS
         if name not in profiles:
@@ -620,6 +668,10 @@ class DirectorConfig:
                 resolved["api_key_tenant_map"] = env_map
             if env_hmac:
                 resolved["knowledge_write_hmac_keys"] = env_hmac
+        if with_environment:
+            overrides = cls._environment_fields()
+            overrides.pop("profile", None)
+            resolved.update(overrides)
         cfg = cls(**resolved)
         for key, value in resolved.items():
             object.__setattr__(cfg, key, value)

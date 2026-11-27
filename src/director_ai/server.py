@@ -246,7 +246,7 @@ def create_app(config: DirectorConfig | None = None) -> FastAPI:
 
         profile = os.environ.get("DIRECTOR_PROFILE", "")
         if profile and profile != "default":
-            cfg = DirectorConfig.from_profile(profile)
+            cfg = DirectorConfig.from_profile(profile, with_environment=True)
         else:
             cfg = DirectorConfig.from_env()
     else:

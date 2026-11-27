@@ -4,52 +4,95 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-"""Focused serve/proxy CLI path tests."""
+"""Focused serve/proxy CLI path tests.
+
+The server, uvicorn, the proxy, the gRPC server and the streaming kernel are
+replaced by stand-in modules, so each test checks only how the CLI wires them.
+"""
 
 from __future__ import annotations
 
+import os
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from types import ModuleType, SimpleNamespace
+from typing import ClassVar
 
 import pytest
 
 from director_ai import _cli_serve
+from director_ai.core.config import DirectorConfig
 
 
 class FakeDirectorConfig:
-    from_env_calls = 0
-    from_profile_calls: list[str] = []
+    """A configuration stand-in that records how the CLI built it."""
 
-    def __init__(self, **kwargs):
-        self.profile = kwargs.pop("profile", "default")
-        self.mode = kwargs.pop("mode", "general")
-        self.server_host = kwargs.pop("server_host", "")
-        self.server_port = kwargs.pop("server_port", 0)
-        self.cors_origins = kwargs.pop("cors_origins", "")
-        for key, value in kwargs.items():
-            setattr(self, key, value)
+    from_env_calls: ClassVar[int] = 0
+    from_profile_calls: ClassVar[list[tuple[str, bool]]] = []
+
+    def __init__(
+        self,
+        *,
+        profile: str = "default",
+        mode: str = "general",
+        server_host: str = "",
+        server_port: int = 0,
+        cors_origins: str = "",
+    ) -> None:
+        """Hold the fields the CLI reads and writes."""
+        self.profile = profile
+        self.mode = mode
+        self.server_host = server_host
+        self.server_port = server_port
+        self.cors_origins = cors_origins
 
     @classmethod
-    def from_env(cls):
+    def from_env(cls) -> FakeDirectorConfig:
+        """Count the call and return an environment configuration."""
         cls.from_env_calls += 1
         return cls(profile="env-profile")
 
     @classmethod
-    def from_profile(cls, profile):
-        cls.from_profile_calls.append(profile)
+    def from_profile(
+        cls, profile: str, *, with_environment: bool = False
+    ) -> FakeDirectorConfig:
+        """Record the profile and whether the environment was asked for."""
+        cls.from_profile_calls.append((profile, with_environment))
         return cls(profile=profile)
 
 
-def _install_fake_config(monkeypatch):
+def _module(monkeypatch: pytest.MonkeyPatch, name: str, **members: object) -> None:
+    """Install a stand-in module ``name`` with ``members`` for this test."""
+    module = ModuleType(name)
+    for member, value in members.items():
+        monkeypatch.setattr(module, member, value, raising=False)
+    monkeypatch.setitem(sys.modules, name, module)
+
+
+def _install_fake_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the CLI's configuration import return :class:`FakeDirectorConfig`."""
     FakeDirectorConfig.from_env_calls = 0
     FakeDirectorConfig.from_profile_calls = []
-    fake_config = ModuleType("director_ai.core.config")
-    fake_config.DirectorConfig = FakeDirectorConfig
-    monkeypatch.setitem(sys.modules, "director_ai.core.config", fake_config)
+    _module(monkeypatch, "director_ai.core.config", DirectorConfig=FakeDirectorConfig)
 
 
-def test_serve_rejects_invalid_mode(capsys):
+def _recording_uvicorn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> list[dict[str, object]]:
+    """Install a uvicorn stand-in; return the list its ``run`` calls append to."""
+    calls: list[dict[str, object]] = []
+
+    def run(app: object, **kwargs: object) -> None:
+        """Record the app and the keyword arguments."""
+        calls.append({"app": app, **kwargs})
+
+    _module(monkeypatch, "uvicorn", run=run)
+    return calls
+
+
+def test_serve_rejects_invalid_mode(capsys: pytest.CaptureFixture[str]) -> None:
+    """An unknown ``--mode`` exits 1 and names the valid modes."""
     with pytest.raises(SystemExit) as exc_info:
         _cli_serve._cmd_serve(["--mode", "unsafe"])
 
@@ -57,23 +100,20 @@ def test_serve_rejects_invalid_mode(capsys):
     assert "general" in capsys.readouterr().out
 
 
-def test_serve_http_applies_mode_cors_and_single_worker(monkeypatch, capsys):
+def test_serve_http_applies_mode_cors_and_single_worker(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """One worker serves the app built from the environment, with the flags applied."""
     _install_fake_config(monkeypatch)
-    uvicorn_calls: list[dict[str, object]] = []
+    uvicorn_calls = _recording_uvicorn(monkeypatch)
     created_configs: list[FakeDirectorConfig] = []
-    fake_uvicorn = ModuleType("uvicorn")
-    fake_uvicorn.run = lambda app, **kwargs: uvicorn_calls.append(
-        {"app": app, **kwargs},
-    )
-    fake_server = ModuleType("director_ai.server")
 
-    def fake_create_app(config):
+    def fake_create_app(config: FakeDirectorConfig) -> dict[str, str]:
+        """Record the configuration and return a recognisable app."""
         created_configs.append(config)
         return {"profile": config.profile, "mode": config.mode}
 
-    fake_server.create_app = fake_create_app
-    monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
-    monkeypatch.setitem(sys.modules, "director_ai.server", fake_server)
+    _module(monkeypatch, "director_ai.server", create_app=fake_create_app)
 
     _cli_serve._cmd_serve(
         [
@@ -105,9 +145,15 @@ def test_serve_http_applies_mode_cors_and_single_worker(monkeypatch, capsys):
     assert "env-profile" in capsys.readouterr().out
 
 
-def test_serve_dev_flag_forces_dataclass_config_to_dev(monkeypatch):
+def test_serve_dev_flag_forces_dataclass_config_to_dev(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``--dev`` turns production off and binds loopback."""
+
     @dataclass
     class DataclassConfig:
+        """A dataclass configuration that starts in production mode."""
+
         profile: str = "dataclass-profile"
         mode: str = "general"
         server_host: str = ""
@@ -116,24 +162,17 @@ def test_serve_dev_flag_forces_dataclass_config_to_dev(monkeypatch):
         production_mode: bool = True
 
         @classmethod
-        def from_env(cls):
+        def from_env(cls) -> DataclassConfig:
+            """Return the default configuration."""
             return cls()
 
-    fake_config = ModuleType("director_ai.core.config")
-    fake_config.DirectorConfig = DataclassConfig
-    fake_uvicorn = ModuleType("uvicorn")
-    uvicorn_calls: list[dict[str, object]] = []
-    fake_uvicorn.run = lambda app, **kwargs: uvicorn_calls.append(
-        {"app": app, **kwargs},
-    )
-    fake_server = ModuleType("director_ai.server")
-    fake_server.create_app = lambda config: {
-        "production_mode": config.production_mode,
-        "host": config.server_host,
-    }
-    monkeypatch.setitem(sys.modules, "director_ai.core.config", fake_config)
-    monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
-    monkeypatch.setitem(sys.modules, "director_ai.server", fake_server)
+    def fake_create_app(config: DataclassConfig) -> dict[str, object]:
+        """Return what the dev flag must have changed."""
+        return {"production_mode": config.production_mode, "host": config.server_host}
+
+    _module(monkeypatch, "director_ai.core.config", DirectorConfig=DataclassConfig)
+    uvicorn_calls = _recording_uvicorn(monkeypatch)
+    _module(monkeypatch, "director_ai.server", create_app=fake_create_app)
 
     _cli_serve._cmd_serve(["--dev"])
 
@@ -146,7 +185,10 @@ def test_serve_dev_flag_forces_dataclass_config_to_dev(monkeypatch):
     ]
 
 
-def test_serve_production_flag_refuses_unhardened_config(monkeypatch, capsys):
+def test_serve_production_flag_refuses_unhardened_config(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``--production`` on a configuration that cannot harden exits 1."""
     _install_fake_config(monkeypatch)
 
     with pytest.raises(SystemExit) as exc_info:
@@ -156,7 +198,10 @@ def test_serve_production_flag_refuses_unhardened_config(monkeypatch, capsys):
     assert "--production requires a hardened config" in capsys.readouterr().out
 
 
-def test_serve_rejects_invalid_port_worker_and_transport(capsys):
+def test_serve_rejects_invalid_port_worker_and_transport(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A bad port, worker count or transport exits 1 with its reason."""
     with pytest.raises(SystemExit) as port_exc:
         _cli_serve._cmd_serve(["--port", "not-a-port"])
 
@@ -176,15 +221,18 @@ def test_serve_rejects_invalid_port_worker_and_transport(capsys):
     assert "http" in capsys.readouterr().out
 
 
-def test_serve_multi_worker_sets_environment_and_factory_target(monkeypatch):
+def test_serve_multi_worker_sets_environment_and_factory_target(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Several workers use the app factory; the profile is built with the environment."""
     _install_fake_config(monkeypatch)
-    calls: list[dict[str, object]] = []
-    fake_uvicorn = ModuleType("uvicorn")
-    fake_uvicorn.run = lambda app, **kwargs: calls.append({"app": app, **kwargs})
-    fake_server = ModuleType("director_ai.server")
-    fake_server.create_app = lambda config: {"config": config}
-    monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
-    monkeypatch.setitem(sys.modules, "director_ai.server", fake_server)
+    calls = _recording_uvicorn(monkeypatch)
+
+    def fake_create_app(config: FakeDirectorConfig) -> dict[str, object]:
+        """Return the configuration inside a recognisable app."""
+        return {"config": config}
+
+    _module(monkeypatch, "director_ai.server", create_app=fake_create_app)
     monkeypatch.delenv("DIRECTOR_PROFILE", raising=False)
 
     _cli_serve._cmd_serve(
@@ -200,7 +248,7 @@ def test_serve_multi_worker_sets_environment_and_factory_target(monkeypatch):
         ],
     )
 
-    assert FakeDirectorConfig.from_profile_calls == ["fast"]
+    assert FakeDirectorConfig.from_profile_calls == [("fast", True)]
     assert calls == [
         {
             "app": "director_ai.server:create_app",
@@ -210,27 +258,39 @@ def test_serve_multi_worker_sets_environment_and_factory_target(monkeypatch):
             "workers": 3,
         },
     ]
-    assert sys.modules["os"].environ["DIRECTOR_PROFILE"] == "fast"
-    assert sys.modules["os"].environ["DIRECTOR_SERVER_HOST"] == "localhost"
-    assert sys.modules["os"].environ["DIRECTOR_SERVER_PORT"] == "9100"
+    assert os.environ["DIRECTOR_PROFILE"] == "fast"
+    assert os.environ["DIRECTOR_SERVER_HOST"] == "localhost"
+    assert os.environ["DIRECTOR_SERVER_PORT"] == "9100"
 
 
-def test_serve_grpc_starts_and_waits(monkeypatch, capsys):
+def test_serve_grpc_starts_and_waits(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The gRPC transport builds, starts and waits on its server."""
     _install_fake_config(monkeypatch)
     events: list[str] = []
-    fake_grpc = ModuleType("director_ai.grpc_server")
 
     class FakeServer:
-        def start(self):
+        """A gRPC server stand-in that records its lifecycle."""
+
+        def start(self) -> None:
+            """Record the start."""
             events.append("start")
 
-        def wait_for_termination(self):
+        def wait_for_termination(self) -> None:
+            """Record the wait."""
             events.append("wait")
 
-    fake_grpc.create_grpc_server = lambda config, max_workers, port: (
-        events.append(f"{config.profile}:{max_workers}:{port}") or FakeServer()
+    def create_grpc_server(
+        config: FakeDirectorConfig, max_workers: int, port: int
+    ) -> FakeServer:
+        """Record the arguments and return the stand-in server."""
+        events.append(f"{config.profile}:{max_workers}:{port}")
+        return FakeServer()
+
+    _module(
+        monkeypatch, "director_ai.grpc_server", create_grpc_server=create_grpc_server
     )
-    monkeypatch.setitem(sys.modules, "director_ai.grpc_server", fake_grpc)
 
     _cli_serve._cmd_serve(["--transport", "grpc", "--workers", "2", "--port", "50051"])
 
@@ -238,7 +298,8 @@ def test_serve_grpc_starts_and_waits(monkeypatch, capsys):
     assert "gRPC server" in capsys.readouterr().out
 
 
-def test_proxy_rejects_unknown_failure_mode(capsys):
+def test_proxy_rejects_unknown_failure_mode(capsys: pytest.CaptureFixture[str]) -> None:
+    """An unknown ``--on-fail`` exits 1 and names the valid modes."""
     with pytest.raises(SystemExit) as exc_info:
         _cli_serve._cmd_proxy(["--on-fail", "panic"])
 
@@ -246,23 +307,26 @@ def test_proxy_rejects_unknown_failure_mode(capsys):
     assert "reject" in capsys.readouterr().out
 
 
-def test_proxy_builds_app_from_flags_and_config_env(monkeypatch, capsys):
+def _recording_proxy(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
+    """Install a proxy stand-in; return the list its app factory appends to."""
+    calls: list[dict[str, object]] = []
+
+    def create_proxy_app(**kwargs: object) -> dict[str, bool]:
+        """Record the keyword arguments and return a recognisable app."""
+        calls.append(kwargs)
+        return {"proxy": True}
+
+    _module(monkeypatch, "director_ai.proxy", create_proxy_app=create_proxy_app)
+    return calls
+
+
+def test_proxy_builds_app_from_flags_and_config_env(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Every proxy flag reaches the app factory; the bind defaults to loopback."""
     _install_fake_config(monkeypatch)
-    proxy_calls: list[dict[str, object]] = []
-    uvicorn_calls: list[dict[str, object]] = []
-    fake_uvicorn = ModuleType("uvicorn")
-    fake_uvicorn.run = lambda app, **kwargs: uvicorn_calls.append(
-        {"app": app, **kwargs},
-    )
-    fake_proxy = ModuleType("director_ai.proxy")
-    fake_proxy.create_proxy_app = lambda **kwargs: (
-        proxy_calls.append(kwargs)
-        or {
-            "proxy": True,
-        }
-    )
-    monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
-    monkeypatch.setitem(sys.modules, "director_ai.proxy", fake_proxy)
+    uvicorn_calls = _recording_uvicorn(monkeypatch)
+    proxy_calls = _recording_proxy(monkeypatch)
     monkeypatch.delenv("DIRECTOR_SERVER_HOST", raising=False)
 
     _cli_serve._cmd_proxy(
@@ -314,22 +378,18 @@ def test_proxy_builds_app_from_flags_and_config_env(monkeypatch, capsys):
     assert "127.0.0.1:8088" in out
 
 
-def _install_fake_proxy_stack(monkeypatch):
+def _install_fake_proxy_stack(
+    monkeypatch: pytest.MonkeyPatch,
+) -> list[dict[str, object]]:
     """Fake uvicorn + proxy app; returns the uvicorn call list."""
-    uvicorn_calls: list[dict[str, object]] = []
-    fake_uvicorn = ModuleType("uvicorn")
-    fake_uvicorn.run = lambda app, **kwargs: uvicorn_calls.append(
-        {"app": app, **kwargs},
-    )
-    fake_proxy = ModuleType("director_ai.proxy")
-    fake_proxy.create_proxy_app = lambda **kwargs: {"proxy": True}
-    monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
-    monkeypatch.setitem(sys.modules, "director_ai.proxy", fake_proxy)
+    uvicorn_calls = _recording_uvicorn(monkeypatch)
+    _recording_proxy(monkeypatch)
     monkeypatch.delenv("DIRECTOR_SERVER_HOST", raising=False)
     return uvicorn_calls
 
 
-def test_proxy_defaults_to_loopback_bind(monkeypatch):
+def test_proxy_defaults_to_loopback_bind(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With no host given, the proxy binds loopback on port 8080."""
     uvicorn_calls = _install_fake_proxy_stack(monkeypatch)
 
     _cli_serve._cmd_proxy([])
@@ -339,7 +399,8 @@ def test_proxy_defaults_to_loopback_bind(monkeypatch):
     ]
 
 
-def test_proxy_explicit_host_flag_wins(monkeypatch):
+def test_proxy_explicit_host_flag_wins(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``--host`` wins over ``DIRECTOR_SERVER_HOST``."""
     uvicorn_calls = _install_fake_proxy_stack(monkeypatch)
     monkeypatch.setenv("DIRECTOR_SERVER_HOST", "10.0.0.9")
 
@@ -350,7 +411,8 @@ def test_proxy_explicit_host_flag_wins(monkeypatch):
     ]
 
 
-def test_proxy_honours_container_host_env(monkeypatch):
+def test_proxy_honours_container_host_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without ``--host``, ``DIRECTOR_SERVER_HOST`` sets the bind."""
     uvicorn_calls = _install_fake_proxy_stack(monkeypatch)
     monkeypatch.setenv("DIRECTOR_SERVER_HOST", "0.0.0.0")  # noqa: S104
 
@@ -361,7 +423,10 @@ def test_proxy_honours_container_host_env(monkeypatch):
     ]
 
 
-def test_proxy_rejects_unknown_moderations_mode(capsys):
+def test_proxy_rejects_unknown_moderations_mode(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """An unknown ``--moderations`` exits 1 and names the valid modes."""
     with pytest.raises(SystemExit) as exc_info:
         _cli_serve._cmd_proxy(["--moderations", "panic"])
 
@@ -369,40 +434,24 @@ def test_proxy_rejects_unknown_moderations_mode(capsys):
     assert "local" in capsys.readouterr().out
 
 
-def test_proxy_moderations_flag_is_forwarded(monkeypatch):
+def test_proxy_moderations_flag_is_forwarded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``--moderations`` reaches the app factory."""
     _install_fake_config(monkeypatch)
-    proxy_calls: list[dict[str, object]] = []
-    fake_uvicorn = ModuleType("uvicorn")
-    fake_uvicorn.run = lambda *_args, **_kwargs: None
-    fake_proxy = ModuleType("director_ai.proxy")
-    fake_proxy.create_proxy_app = lambda **kwargs: (
-        proxy_calls.append(kwargs)
-        or {
-            "proxy": True,
-        }
-    )
-    monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
-    monkeypatch.setitem(sys.modules, "director_ai.proxy", fake_proxy)
+    _recording_uvicorn(monkeypatch)
+    proxy_calls = _recording_proxy(monkeypatch)
 
     _cli_serve._cmd_proxy(["--moderations", "upstream"])
 
     assert proxy_calls[0]["moderations"] == "upstream"
 
 
-def test_proxy_defaults_do_not_load_environment_config(monkeypatch):
+def test_proxy_defaults_do_not_load_environment_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Without ``--config-env`` the proxy reads no configuration and no keys."""
     _install_fake_config(monkeypatch)
-    proxy_calls: list[dict[str, object]] = []
-    fake_uvicorn = ModuleType("uvicorn")
-    fake_uvicorn.run = lambda *_args, **_kwargs: None
-    fake_proxy = ModuleType("director_ai.proxy")
-    fake_proxy.create_proxy_app = lambda **kwargs: (
-        proxy_calls.append(kwargs)
-        or {
-            "proxy": True,
-        }
-    )
-    monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
-    monkeypatch.setitem(sys.modules, "director_ai.proxy", fake_proxy)
+    _recording_uvicorn(monkeypatch)
+    proxy_calls = _recording_proxy(monkeypatch)
 
     _cli_serve._cmd_proxy(["--ignored-token"])
 
@@ -413,14 +462,19 @@ def test_proxy_defaults_do_not_load_environment_config(monkeypatch):
 
 
 def test_stress_test_json_uses_streaming_kernel_and_reports_halts(
-    monkeypatch,
-    capsys,
-):
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The JSON report counts streams, tokens and the halt rate."""
     calls: list[list[str]] = []
-    fake_streaming = ModuleType("director_ai.core.runtime.streaming")
 
     class FakeStreamingKernel:
-        def stream_tokens(self, tokens, coherence_cb):
+        """A kernel that halts the first stream only."""
+
+        def stream_tokens(
+            self, tokens: list[str], coherence_cb: Callable[[str], float]
+        ) -> SimpleNamespace:
+            """Record the tokens; halt the first stream if its score is positive."""
             calls.append(tokens)
             score = coherence_cb(tokens[0])
             return SimpleNamespace(
@@ -428,9 +482,10 @@ def test_stress_test_json_uses_streaming_kernel_and_reports_halts(
                 token_count=len(tokens),
             )
 
-    fake_streaming.StreamingKernel = FakeStreamingKernel
-    monkeypatch.setitem(
-        sys.modules, "director_ai.core.runtime.streaming", fake_streaming
+    _module(
+        monkeypatch,
+        "director_ai.core.runtime.streaming",
+        StreamingKernel=FakeStreamingKernel,
     )
 
     _cli_serve._cmd_stress_test(
@@ -453,16 +508,24 @@ def test_stress_test_json_uses_streaming_kernel_and_reports_halts(
     assert '"halt_rate": 0.5' in out
 
 
-def test_stress_test_text_report(monkeypatch, capsys):
-    fake_streaming = ModuleType("director_ai.core.runtime.streaming")
+def test_stress_test_text_report(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The text report shows the streams, the halt rate and the p95 latency."""
 
     class FakeStreamingKernel:
-        def stream_tokens(self, tokens, _coherence_cb):
+        """A kernel that never halts."""
+
+        def stream_tokens(
+            self, tokens: list[str], _coherence_cb: Callable[[str], float]
+        ) -> SimpleNamespace:
+            """Return an unhalted session over ``tokens``."""
             return SimpleNamespace(halted=False, token_count=len(tokens))
 
-    fake_streaming.StreamingKernel = FakeStreamingKernel
-    monkeypatch.setitem(
-        sys.modules, "director_ai.core.runtime.streaming", fake_streaming
+    _module(
+        monkeypatch,
+        "director_ai.core.runtime.streaming",
+        StreamingKernel=FakeStreamingKernel,
     )
 
     _cli_serve._cmd_stress_test(
@@ -475,97 +538,96 @@ def test_stress_test_text_report(monkeypatch, capsys):
     assert "Latency p95:" in out
 
 
+def _hardened(
+    *, production_mode: bool = False, server_host: str | None = None
+) -> DirectorConfig:
+    """Return a configuration that can run in production.
+
+    ``server_host`` is passed only when given, so the default keeps the
+    configuration's own default bind host.
+    """
+    signing = '{"kid-1":"signing-secret-at-least-32-chars-xx"}'
+    if server_host is None:
+        return DirectorConfig(
+            production_mode=production_mode,
+            api_keys=["sk-test"],
+            llm_api_url="https://llm.internal.example/v1",
+            knowledge_write_hmac_keys=signing,
+        )
+    return DirectorConfig(
+        production_mode=production_mode,
+        server_host=server_host,
+        api_keys=["sk-test"],
+        llm_api_url="https://llm.internal.example/v1",
+        knowledge_write_hmac_keys=signing,
+    )
+
+
 class TestRunMode:
     """Explicit --dev/--production run-mode enforcement (real DirectorConfig)."""
 
-    def _hardened_kwargs(self):
-        return {
-            "api_keys": '["sk-test"]',
-            "llm_api_url": "https://llm.internal.example/v1",
-            "knowledge_write_hmac_keys": (
-                '{"kid-1":"signing-secret-at-least-32-chars-xx"}'
-            ),
-        }
-
-    def test_dev_forces_production_off(self):
-        from director_ai.core.config import DirectorConfig
-
-        cfg = DirectorConfig(production_mode=True, **self._hardened_kwargs())
-        resolved = _cli_serve._apply_run_mode(cfg, "dev")
+    def test_dev_forces_production_off(self) -> None:
+        """``--dev`` turns a production configuration off."""
+        resolved = _cli_serve._apply_run_mode(_hardened(production_mode=True), "dev")
         assert resolved.production_mode is False
 
-    def test_production_with_keys(self):
-        from director_ai.core.config import DirectorConfig
-
-        cfg = DirectorConfig(**self._hardened_kwargs())
-        resolved = _cli_serve._apply_run_mode(cfg, "production")
+    def test_production_with_keys(self) -> None:
+        """``--production`` on a hardened configuration turns production on."""
+        resolved = _cli_serve._apply_run_mode(_hardened(), "production")
         assert resolved.production_mode is True
 
-    def test_production_without_keys_exits(self, capsys):
-        from director_ai.core.config import DirectorConfig
-
+    def test_production_without_keys_exits(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``--production`` without keys exits 1."""
         cfg = DirectorConfig()
         with pytest.raises(SystemExit) as exc:
             _cli_serve._apply_run_mode(cfg, "production")
         assert exc.value.code == 1
         assert "--production requires a hardened config" in capsys.readouterr().out
 
-    def test_implicit_production_refused(self, capsys):
-        from director_ai.core.config import DirectorConfig
-
-        cfg = DirectorConfig(production_mode=True, **self._hardened_kwargs())
+    def test_implicit_production_refused(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A production configuration without ``--production`` exits 1."""
         with pytest.raises(SystemExit) as exc:
-            _cli_serve._apply_run_mode(cfg, "")
+            _cli_serve._apply_run_mode(_hardened(production_mode=True), "")
         assert exc.value.code == 1
         assert "Refusing to start in production implicitly" in capsys.readouterr().out
 
-    def test_dev_config_passes_through(self):
-        from director_ai.core.config import DirectorConfig
-
-        cfg = DirectorConfig()
-        resolved = _cli_serve._apply_run_mode(cfg, "")
+    def test_dev_config_passes_through(self) -> None:
+        """A development configuration with no flag is unchanged."""
+        resolved = _cli_serve._apply_run_mode(DirectorConfig(), "")
         assert resolved.production_mode is False
 
 
 class TestResolveBindHost:
     """The dev server binds to loopback unless a host is given or it is prod."""
 
-    @staticmethod
-    def _hardened_kwargs():
-        return {
-            "api_keys": ["writer-key"],
-            "llm_api_url": "https://llm.internal.example/v1",
-            "knowledge_write_hmac_keys": (
-                '{"kid-1":"signing-secret-at-least-32-chars-xx"}'
-            ),
-        }
-
-    def test_dev_defaults_to_loopback(self, monkeypatch):
-        from director_ai.core.config import DirectorConfig
-
+    def test_dev_defaults_to_loopback(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A development server with no host binds loopback."""
         monkeypatch.delenv("DIRECTOR_SERVER_HOST", raising=False)
         cfg = DirectorConfig()  # production_mode False, secure loopback default
         assert _cli_serve._resolve_bind_host(cfg, "", False) == "127.0.0.1"
 
-    def test_explicit_host_wins_in_dev(self, monkeypatch):
-        from director_ai.core.config import DirectorConfig
-
+    def test_explicit_host_wins_in_dev(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An explicit host is used in development."""
         monkeypatch.delenv("DIRECTOR_SERVER_HOST", raising=False)
         cfg = DirectorConfig()
         assert (
             _cli_serve._resolve_bind_host(cfg, "0.0.0.0", True) == "0.0.0.0"  # noqa: S104
         )
 
-    def test_explicit_host_wins_for_custom_address(self, monkeypatch):
-        from director_ai.core.config import DirectorConfig
-
+    def test_explicit_host_wins_for_custom_address(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An explicit custom address is used."""
         monkeypatch.delenv("DIRECTOR_SERVER_HOST", raising=False)
         cfg = DirectorConfig()
         assert _cli_serve._resolve_bind_host(cfg, "192.0.2.10", True) == "192.0.2.10"
 
-    def test_env_host_honoured_in_dev(self, monkeypatch):
-        from director_ai.core.config import DirectorConfig
-
+    def test_env_host_honoured_in_dev(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """``DIRECTOR_SERVER_HOST`` is honoured in development."""
         # The container image sets DIRECTOR_SERVER_HOST=0.0.0.0; a dev-mode server
         # must honour it (a container binds all interfaces; exposure is the port
         # mapping's job) rather than overriding it with loopback.
@@ -573,36 +635,34 @@ class TestResolveBindHost:
         cfg = DirectorConfig()
         assert _cli_serve._resolve_bind_host(cfg, "", False) == "0.0.0.0"  # noqa: S104
 
-    def test_explicit_host_overrides_env(self, monkeypatch):
-        from director_ai.core.config import DirectorConfig
-
+    def test_explicit_host_overrides_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """``--host`` wins over ``DIRECTOR_SERVER_HOST``."""
         monkeypatch.setenv("DIRECTOR_SERVER_HOST", "0.0.0.0")  # noqa: S104
         cfg = DirectorConfig()
         assert _cli_serve._resolve_bind_host(cfg, "10.0.0.9", True) == "10.0.0.9"
 
-    def test_production_defaults_to_all_interfaces(self, monkeypatch):
-        from director_ai.core.config import DirectorConfig
-
+    def test_production_defaults_to_all_interfaces(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A production server with no host binds every interface."""
         monkeypatch.delenv("DIRECTOR_SERVER_HOST", raising=False)
-        cfg = DirectorConfig(production_mode=True, **self._hardened_kwargs())
+        cfg = _hardened(production_mode=True)
         # With the secure loopback default config, production still exposes all
         # interfaces for a reverse proxy.
         assert _cli_serve._resolve_bind_host(cfg, "", False) == "0.0.0.0"  # noqa: S104
 
-    def test_production_honours_explicitly_configured_host(self, monkeypatch):
-        from director_ai.core.config import DirectorConfig
-
+    def test_production_honours_explicitly_configured_host(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A configured host is used in production."""
         monkeypatch.delenv("DIRECTOR_SERVER_HOST", raising=False)
-        cfg = DirectorConfig(
-            production_mode=True,
-            server_host="10.0.0.7",
-            **self._hardened_kwargs(),
-        )
+        cfg = _hardened(production_mode=True, server_host="10.0.0.7")
         assert _cli_serve._resolve_bind_host(cfg, "", False) == "10.0.0.7"
 
-    def test_production_respects_explicit_host(self, monkeypatch):
-        from director_ai.core.config import DirectorConfig
-
+    def test_production_respects_explicit_host(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An explicit host is used in production."""
         monkeypatch.delenv("DIRECTOR_SERVER_HOST", raising=False)
-        cfg = DirectorConfig(production_mode=True, **self._hardened_kwargs())
+        cfg = _hardened(production_mode=True)
         assert _cli_serve._resolve_bind_host(cfg, "10.0.0.5", True) == "10.0.0.5"

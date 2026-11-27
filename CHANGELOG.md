@@ -734,6 +734,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at least a quarter of real training clusters whenever synthetic rows
   are used. A manifest now needs at least a quarter of real events, by
   that same shared constant, or it is refused.
+- `serve --profile` no longer ignores the environment. It built its
+  configuration with `DirectorConfig.from_profile`, which read
+  `DIRECTOR_API_KEYS` only for the production profile, so `serve --profile
+  fast` with keys set ran with no key authentication, and every other
+  `DIRECTOR_*` variable was dropped as well. `from_profile(name,
+  with_environment=True)` now applies every variable `from_env` reads, through
+  the same parsing step, and both `serve` and the multi-worker app factory
+  use it. The profile's own name stays its `profile`.
 
 ## [3.21.0] - 2026-07-29
 
