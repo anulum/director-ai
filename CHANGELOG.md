@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A repository-wide test refuses string statements across all statement suites
+  that are neither a module, class or function docstring nor directly after an
+  assignment, PEP 257's additional docstrings included, so a moved assignment
+  cannot silently detach an attribute's docstring.
 - The Go gateway serves `/metrics`: `director_gateway_scoring_outcomes_total`,
   labelled by reason, counts each refusal (`bad_threshold`,
   `stream_scoring_unavailable`, `scoring_unavailable`) and each unscored

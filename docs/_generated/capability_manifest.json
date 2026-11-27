@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 964
+    "test_files": 966
   },
   "documentation": {
     "public_pages": [
@@ -6368,6 +6368,7 @@
       "tests/test_audit_salt_real_surface.py",
       "tests/test_audit_sink_failure_paths.py",
       "tests/test_audit_sink_failures.py",
+      "tests/test_audit_sink_lifecycle.py",
       "tests/test_auto_redteam_defence_evidence.py",
       "tests/test_auto_redteam_defence_loop.py",
       "tests/test_autogen_swarm.py",
@@ -6872,6 +6873,7 @@
       "tests/test_nli_provisioning.py",
       "tests/test_nli_scorer.py",
       "tests/test_nli_scorer_real_surface.py",
+      "tests/test_no_free_standing_string_statements.py",
       "tests/test_no_go.py",
       "tests/test_no_kb_calibration.py",
       "tests/test_notebook_gallery.py",
