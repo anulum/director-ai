@@ -6,8 +6,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Phase-1 post-experiment analysis
-"""Post-Phase-1 ensemble analysis — to be run as each new continuous-score
-judge from Phase 1 lands.
+r"""Analyse the Phase-1 judges as an ensemble, as each continuous-score judge lands.
 
 This script answers, for any set of judge JSON files where ≥2 of the
 judges expose a `scores` field:
@@ -29,19 +28,19 @@ judges expose a `scores` field:
 
 Usage::
 
-    python benchmarks/post_phase1_analysis.py \\
-        --score-judges \\
-            benchmarks/results/factcg_with_scores.json \\
-            benchmarks/results/gemma_e4b_q6_logprob.json \\
-            benchmarks/results/gemma_e4b_q6_logprob_routed.json \\
-        --binary-judges \\
-            benchmarks/results/gemma_e4b_q6_routed.json \\
+    python -m benchmarks.post_phase1_analysis \
+        --score-judges \
+            benchmarks/results/factcg_with_scores.json \
+            benchmarks/results/gemma_e4b_q6_logprob.json \
+            benchmarks/results/gemma_e4b_q6_logprob_routed.json \
+        --binary-judges \
+            benchmarks/results/gemma_e4b_q6_routed.json \
         --output benchmarks/results/post_phase1_analysis_$(date +%Y%m%d_%H%M).json
 
 If `--binary-judges` is omitted, only the score-only analyses run.
 The script is **side-effect free** — it does not write any file other
 than the explicit `--output` JSON, and it does not modify any judge
-JSON in place.
+JSON in place. Importing it configures no logging; ``main`` does.
 """
 
 from __future__ import annotations
@@ -49,11 +48,13 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from _analysis_common import (
+
+from benchmarks._analysis_common import (
     balanced_accuracy,
     load_judge,
     lr_fusion_5fold,
@@ -62,14 +63,28 @@ from _analysis_common import (
     sweep_threshold,
 )
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
 
 
 # ── Driver ───────────────────────────────────────────────────────────────
 
 
-def main():
+def main(argv: Sequence[str] | None = None) -> None:
+    """Analyse the given judges and write the report to ``--output``.
+
+    Parameters
+    ----------
+    argv : Sequence[str] or None
+        The command-line arguments; None reads ``sys.argv``.
+
+    Raises
+    ------
+    ValueError
+        If two judges disagree on the labels or on the dataset of a sample.
+    """
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s: %(message)s"
+    )
     p = argparse.ArgumentParser()
     p.add_argument(
         "--score-judges",
@@ -95,7 +110,7 @@ def main():
         help="Optional routed-champion JSON for the BA-comparison line",
     )
     p.add_argument("--output", type=Path, required=True)
-    args = p.parse_args()
+    args = p.parse_args(argv)
 
     score_judges = [load_judge(p) for p in args.score_judges]
     binary_judges = [load_judge(p) for p in args.binary_judges]

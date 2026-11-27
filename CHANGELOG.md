@@ -204,6 +204,10 @@ the old behaviour can be had back.
 
 #### Other changes
 
+- The Phase-1 ensemble analysis runs as `python -m benchmarks.post_phase1_analysis`:
+  it imports `benchmarks._analysis_common` instead of a bare `_analysis_common`,
+  which failed unless `benchmarks/` was on `sys.path`, and it configures logging
+  in `main` rather than on import.
 - The streaming false-halt benchmark (`python -m benchmarks.streaming_false_halt_bench`)
   is typed throughout. Its halt-quality metrics refuse a halted flag that is
   not a bool, or a token index that is not an int, with a `TypeError`. Its
