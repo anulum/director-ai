@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 966
+    "test_files": 968
   },
   "documentation": {
     "public_pages": [
@@ -6320,6 +6320,7 @@
       "tests/quality_ratchet_configuration_support.py",
       "tests/quality_ratchet_python_support.py",
       "tests/quality_ratchet_succession_support.py",
+      "tests/serve_subprocess_coverage.py",
       "tests/test_accelerator_fallback_parity.py",
       "tests/test_accuracy_improvements.py",
       "tests/test_accuracy_improvements_real_surface.py",
@@ -6616,6 +6617,7 @@
       "tests/test_finetune_operator_benchmark.py",
       "tests/test_finetune_real_surface.py",
       "tests/test_finetune_schemas.py",
+      "tests/test_finetune_storage_isolation.py",
       "tests/test_finetune_validator.py",
       "tests/test_finetune_worker.py",
       "tests/test_forge.py",
