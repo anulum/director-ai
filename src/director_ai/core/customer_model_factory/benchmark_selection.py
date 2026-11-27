@@ -103,16 +103,14 @@ class CustomerBenchmarkResult:
             raw_result_uri=raw_result_uri,
             claim_boundary=claim_boundary,
         )
-        result_hash = _stable_hash(
-            {
-                "benchmark_id": benchmark_id,
-                "training_manifest_hash": training_manifest.manifest_hash,
-                "model_artifact_uri": model_artifact_uri,
-                "metrics": metrics.to_dict(),
-                "raw_result_uri": raw_result_uri,
-                "claim_boundary": claim_boundary,
-                "findings": findings,
-            }
+        result_hash = _result_hash(
+            benchmark_id=benchmark_id,
+            training_manifest_hash=training_manifest.manifest_hash,
+            model_artifact_uri=model_artifact_uri,
+            metrics=metrics,
+            raw_result_uri=raw_result_uri,
+            claim_boundary=claim_boundary,
+            findings=findings,
         )
         return cls(
             schema_version=SCHEMA_VERSION,
@@ -150,8 +148,26 @@ class CustomerBenchmarkResult:
 
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> CustomerBenchmarkResult:
-        """Rebuild a benchmark result from a serialised dictionary."""
-        return cls(
+        """Rebuild a benchmark result, refusing one whose content was edited.
+
+        Parameters
+        ----------
+        payload : dict[str, Any]
+            A dictionary written by :meth:`to_dict`.
+
+        Returns
+        -------
+        CustomerBenchmarkResult
+            The result, with its hash and readiness checked.
+
+        Raises
+        ------
+        ValueError
+            If ``result_hash`` does not match the content it covers, such as an
+            edited metric, or ``ready`` disagrees with ``findings``: a result is
+            ready exactly when it has no findings.
+        """
+        result = cls(
             schema_version=payload["schema_version"],
             benchmark_id=payload["benchmark_id"],
             ready=bool(payload["ready"]),
@@ -166,6 +182,26 @@ class CustomerBenchmarkResult:
             findings=tuple(dict(finding) for finding in payload["findings"]),
             result_hash=payload["result_hash"],
         )
+        expected = _result_hash(
+            benchmark_id=result.benchmark_id,
+            training_manifest_hash=result.training_manifest_hash,
+            model_artifact_uri=result.model_artifact_uri,
+            metrics=result.metrics,
+            raw_result_uri=result.raw_result_uri,
+            claim_boundary=result.claim_boundary,
+            findings=list(result.findings),
+        )
+        if result.result_hash != expected:
+            raise ValueError(
+                f"benchmark {result.benchmark_id!r}: result_hash does not match "
+                "its content"
+            )
+        if result.ready != (not result.findings):
+            raise ValueError(
+                f"benchmark {result.benchmark_id!r}: ready={result.ready} disagrees "
+                f"with its {len(result.findings)} findings"
+            )
+        return result
 
 
 @dataclass(frozen=True)
@@ -198,8 +234,30 @@ class CustomerModelSelectionReport:
 
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> CustomerModelSelectionReport:
-        """Rebuild a selection report from serialised data."""
-        return cls(
+        """Rebuild a selection report, refusing one its candidates do not give.
+
+        Each candidate is checked by :meth:`CustomerBenchmarkResult.from_dict`.
+        The selection is then made again from those candidates, and every field
+        of the report must equal the result: the selected candidate, the
+        findings, ``ready`` and ``selection_hash``.
+
+        Parameters
+        ----------
+        payload : dict[str, Any]
+            A dictionary written by :meth:`to_dict`.
+
+        Returns
+        -------
+        CustomerModelSelectionReport
+            The report, identical to a selection made again from its candidates.
+
+        Raises
+        ------
+        ValueError
+            If a candidate was edited, or the report's fields differ from the
+            selection its candidates give.
+        """
+        report = cls(
             schema_version=payload["schema_version"],
             selection_id=payload["selection_id"],
             ready=bool(payload["ready"]),
@@ -213,6 +271,29 @@ class CustomerModelSelectionReport:
             findings=tuple(dict(finding) for finding in payload["findings"]),
             selection_hash=payload["selection_hash"],
         )
+        expected = select_customer_model(
+            selection_id=report.selection_id,
+            objective_profile=report.objective_profile,
+            candidates=list(report.candidates),
+        )
+        differing = [
+            name
+            for name in (
+                "schema_version",
+                "ready",
+                "selected_benchmark_id",
+                "selected_model_artifact_uri",
+                "findings",
+                "selection_hash",
+            )
+            if getattr(report, name) != getattr(expected, name)
+        ]
+        if differing:
+            raise ValueError(
+                f"selection {report.selection_id!r}: {', '.join(differing)} differ "
+                "from the selection its candidates give"
+            )
+        return report
 
     def write_json(self, path: Path) -> Path:
         """Write the selection report as deterministic JSON."""
@@ -372,6 +453,30 @@ def _objective_score(
 
 def _finding(code: str, message: str) -> dict[str, str]:
     return {"code": code, "severity": "error", "message": message}
+
+
+def _result_hash(
+    *,
+    benchmark_id: str,
+    training_manifest_hash: str,
+    model_artifact_uri: str,
+    metrics: BenchmarkMetrics,
+    raw_result_uri: str,
+    claim_boundary: str,
+    findings: list[dict[str, str]],
+) -> str:
+    """Return the hash a benchmark result carries over the content it covers."""
+    return _stable_hash(
+        {
+            "benchmark_id": benchmark_id,
+            "training_manifest_hash": training_manifest_hash,
+            "model_artifact_uri": model_artifact_uri,
+            "metrics": metrics.to_dict(),
+            "raw_result_uri": raw_result_uri,
+            "claim_boundary": claim_boundary,
+            "findings": findings,
+        }
+    )
 
 
 def _stable_hash(payload: dict[str, Any]) -> str:

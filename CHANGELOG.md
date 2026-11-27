@@ -609,6 +609,14 @@ the old behaviour can be had back.
 
 ### Security
 
+- A stored customer benchmark result or model selection is checked when read
+  back. `CustomerBenchmarkResult.from_dict` took `ready` and `result_hash` as
+  given, so an edited metric or a flipped readiness was accepted. It now
+  computes the hash again over the content it covers and requires `ready`
+  to follow from the findings. `CustomerModelSelectionReport.from_dict` checks
+  every candidate and makes the selection again from them; a report whose
+  selected model, findings, readiness or hash differ is refused, even when
+  its hash was recomputed after the edit.
 - The Go gateway no longer takes a request's tenant from the client.
   It sent the `X-Tenant-ID` header to the scorer unchecked, so any key
   could score as any tenant. The tenant now comes from the key through
