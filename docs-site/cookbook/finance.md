@@ -72,8 +72,8 @@ store.ingest(
 ## Compliance Pattern
 
 ```python
-from director_ai.core.audit import AuditLogger
-from director_ai.core.policy import Policy
+from director_ai.core.safety.audit import AuditLogger
+from director_ai.core.safety.policy import Policy
 
 # Audit all interactions for compliance
 audit = AuditLogger(path="/var/log/director-ai/finance")

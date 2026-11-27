@@ -139,7 +139,7 @@ not a substitute for corpus-specific calibration.
 ## Option 3: ChromaDB Persistent Backend
 
 ```python
-from director_ai.core.vector_store import ChromaBackend, VectorGroundTruthStore
+from director_ai.core.retrieval.vector_store import ChromaBackend, VectorGroundTruthStore
 
 backend = ChromaBackend(
     collection_name="prod_facts",

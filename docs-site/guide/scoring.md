@@ -269,7 +269,7 @@ results = scorer.review_batch(items)
 For long documents, sentence-level scoring catches localized hallucinations:
 
 ```python
-from director_ai.core.nli import NLIScorer
+from director_ai.core.scoring.nli import NLIScorer
 
 nli = NLIScorer()
 divergence = nli.score_chunked(

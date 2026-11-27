@@ -12,10 +12,10 @@ Director-AI — ONNX export guide
 
 ## Export FactCG to ONNX
 
-Director-AI ships with `export_onnx()` in `director_ai.core.nli`:
+Director-AI ships with `export_onnx()` in `director_ai.core.scoring.nli`:
 
 ```python
-from director_ai.core.nli import export_onnx
+from director_ai.core.scoring.nli import export_onnx
 
 export_onnx(
     model_name="yaxili96/FactCG-DeBERTa-v3-Large",
@@ -74,7 +74,7 @@ the CPU flags cannot be read. ARM CPUs are not affected.
 ## Use the ONNX model
 
 ```python
-from director_ai.core.nli import NLIScorer
+from director_ai.core.scoring.nli import NLIScorer
 
 scorer = NLIScorer(
     backend="onnx",
@@ -121,7 +121,7 @@ downloads at runtime.
 Any HuggingFace `AutoModelForSequenceClassification` works:
 
 ```python
-from director_ai.core.nli import export_onnx, NLIScorer
+from director_ai.core.scoring.nli import export_onnx, NLIScorer
 
 # Export your fine-tuned model
 export_onnx(

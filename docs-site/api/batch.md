@@ -6,7 +6,7 @@ Concurrent batch processing for `CoherenceScorer` and `CoherenceAgent`. Processe
 
 ```python
 from director_ai import CoherenceAgent
-from director_ai.core.batch import BatchProcessor
+from director_ai.core.runtime.batch import BatchProcessor
 
 agent = CoherenceAgent(use_nli=True)
 processor = BatchProcessor(agent, max_concurrency=8)

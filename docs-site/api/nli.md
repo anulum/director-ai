@@ -5,7 +5,7 @@ Natural Language Inference scorer using FactCG-DeBERTa-v3-Large (75.6% per-datas
 ## Usage
 
 ```python
-from director_ai.core.nli import NLIScorer, nli_available
+from director_ai.core.scoring.nli import NLIScorer, nli_available
 
 if nli_available():
     nli = NLIScorer()
@@ -36,7 +36,7 @@ if nli_available():
 ## nli_available()
 
 ```python
-from director_ai.core.nli import nli_available
+from director_ai.core.scoring.nli import nli_available
 
 if nli_available():
     print("torch + transformers installed — NLI model available")

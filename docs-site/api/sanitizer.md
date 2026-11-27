@@ -5,7 +5,7 @@ Detect and score prompt injection attacks before they reach the scorer or knowle
 ## Usage
 
 ```python
-from director_ai.core.sanitizer import InputSanitizer
+from director_ai.core.safety.sanitizer import InputSanitizer
 
 sanitizer = InputSanitizer()
 

@@ -130,7 +130,7 @@ No migration needed — these are additive.
 | Feature | Module | Guide |
 |---------|--------|-------|
 | `review_batch()` | `CoherenceScorer` | [Benchmarks — Batch Coalescing](../benchmarks.md#batch-coalescing) |
-| ONNX export | `director_ai.core.backends.OnnxBackend` | [ONNX Export](onnx-export.md) |
+| ONNX export | `director_ai.core.scoring.backends.OnnxBackend` | [ONNX Export](onnx-export.md) |
 | Rust FFI kernel | `backfire-kernel` crate | [Rust FFI](rust-ffi.md) |
 | Hybrid LLM judge | `CoherenceAgent(judge=...)` | [Scoring](scoring.md) |
 | Config profiles | `DirectorConfig` | [Configuration](config.md) |

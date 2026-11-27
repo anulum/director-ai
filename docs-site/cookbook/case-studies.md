@@ -10,7 +10,7 @@ Real-world deployment patterns with Director-AI.
 
 ```python
 from director_ai import CoherenceScorer, VectorGroundTruthStore
-from director_ai.core.vector_store import ChromaBackend
+from director_ai.core.retrieval.vector_store import ChromaBackend
 
 backend = ChromaBackend(
     collection_name="legal_contracts",

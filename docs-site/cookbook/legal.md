@@ -74,7 +74,7 @@ scorer = CoherenceScorer(
 - **Audit trail**: enable `AuditLogger` for compliance
 
 ```python
-from director_ai.core.audit import AuditLogger
+from director_ai.core.safety.audit import AuditLogger
 
 logger = AuditLogger(path="/var/log/director-ai/legal")
 ```
