@@ -185,6 +185,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- No default names a workstation path any more.
+  - `recall_ledger.DEFAULT_LEDGER_PATH` is `None`: the ledger is read only
+    from `REMANENTIA_RECALL_LEDGER`. `ColdStartSummary.ledger` says
+    `absent` (nothing configured), `missing` (no such file),
+    `N entries` (`0 entries` for an empty file) or `supplied`.
+  - The RAGTruth diagnostic scripts take their paths from
+    `DIRECTOR_RAGTRUTH_RUN_DIR` or their options, and exit with a message
+    naming both when neither is given. `eval_ragtruth_token` needs
+    `MODEL_DIR` and `CACHE`. The reranker probe imports scikit-learn only
+    when it fits models.
+  - `benchmarks/competitor_latency_bench.py` has no default competitor
+    venv; unconfigured, its competitor stages report how to set
+    `DIRECTOR_COMPETITOR_PYTHON`.
+  - The pre-push hook uses `$PYTHON`, then `.venv`, then `python3`.
 - Default readiness controls now report WARNING, not PASS. A library cannot
   observe a deployment's control, so the built-in SOC 2 / ISO controls
   (SEC-01, PRIV-01, MON-01) and the HIPAA audit obligation (HIPAA-AUD-01)

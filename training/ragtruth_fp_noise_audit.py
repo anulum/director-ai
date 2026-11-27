@@ -33,22 +33,17 @@ except ModuleNotFoundError:  # pragma: no cover - flat script mode
     _enrich_cached_records = _flat._enrich_cached_records
 
 
-DEFAULT_RESULT = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/example_eval_result_with_diagnostics.json"
-)
-DEFAULT_CACHE = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/token_eval_probs.json"
-)
-DEFAULT_OUTPUT_JSON = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/ragtruth_fp_noise_audit.json"
-)
-DEFAULT_OUTPUT_MD = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/ragtruth_fp_noise_audit.md"
-)
+try:
+    from training.ragtruth_paths import require_paths, run_path
+except ModuleNotFoundError:
+    _paths = importlib.import_module("ragtruth_paths")
+    require_paths = _paths.require_paths
+    run_path = _paths.run_path
+
+DEFAULT_RESULT = run_path("fp_a/diagnostics/example_eval_result_with_diagnostics.json")
+DEFAULT_CACHE = run_path("fp_a/diagnostics/token_eval_probs.json")
+DEFAULT_OUTPUT_JSON = run_path("fp_a/diagnostics/ragtruth_fp_noise_audit.json")
+DEFAULT_OUTPUT_MD = run_path("fp_a/diagnostics/ragtruth_fp_noise_audit.md")
 
 
 def _load_json(path: Path) -> Any:
@@ -352,6 +347,7 @@ def main() -> None:
     parser.add_argument("--top-n", type=int, default=50)
     parser.add_argument("--snippet-chars", type=int, default=420)
     args = parser.parse_args()
+    require_paths(parser, args, "cache", "result", "output_json", "output_md")
 
     packet = build_noise_audit(
         cache_path=args.cache,

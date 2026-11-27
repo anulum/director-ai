@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import math
 from collections.abc import Callable
@@ -18,16 +19,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from sklearn.ensemble import (
-    ExtraTreesClassifier,
-    GradientBoostingClassifier,
-    HistGradientBoostingClassifier,
-    RandomForestClassifier,
-)
-from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import StratifiedKFold
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
 
 try:
     from training.eval_ragtruth_token import (
@@ -35,25 +26,22 @@ try:
         _enrich_cached_records,
     )
 except ModuleNotFoundError:  # pragma: no cover - flat script mode
-    from eval_ragtruth_token import _confusion_metrics, _enrich_cached_records
+    _flat = importlib.import_module("eval_ragtruth_token")
+    _confusion_metrics = _flat._confusion_metrics
+    _enrich_cached_records = _flat._enrich_cached_records
 
 
-DEFAULT_CACHE = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/token_eval_probs.json"
-)
-DEFAULT_OUTPUT_JSON = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/ragtruth_reranker_probe.json"
-)
-DEFAULT_TEST_CACHE = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/token_eval_probs.json"
-)
-DEFAULT_OUTPUT_MD = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/ragtruth_reranker_probe.md"
-)
+try:
+    from training.ragtruth_paths import require_paths, run_path
+except ModuleNotFoundError:
+    _paths = importlib.import_module("ragtruth_paths")
+    require_paths = _paths.require_paths
+    run_path = _paths.run_path
+
+DEFAULT_CACHE = run_path("fp_a/diagnostics/token_eval_probs.json")
+DEFAULT_OUTPUT_JSON = run_path("fp_a/diagnostics/ragtruth_reranker_probe.json")
+DEFAULT_TEST_CACHE = run_path("fp_a/diagnostics/token_eval_probs.json")
+DEFAULT_OUTPUT_MD = run_path("fp_a/diagnostics/ragtruth_reranker_probe.md")
 
 PROBABILITY_THRESHOLDS = (0.3, 0.5, 0.7, 0.8, 0.85, 0.9, 0.95, 0.97, 0.99)
 TASK_TYPES = ("QA", "Summary", "Data2txt")
@@ -139,26 +127,32 @@ def _feature_matrix(
 
 
 def _candidate_models() -> dict[str, Callable[[], Any]]:
+    # scikit-learn is imported here, not at module import, so the script
+    # parses its arguments, and refuses missing paths, without it.
+    ensemble = importlib.import_module("sklearn.ensemble")
+    linear_model = importlib.import_module("sklearn.linear_model")
+    pipeline = importlib.import_module("sklearn.pipeline")
+    preprocessing = importlib.import_module("sklearn.preprocessing")
     return {
-        "logreg_c0_1": lambda: make_pipeline(
-            StandardScaler(),
-            LogisticRegression(
+        "logreg_c0_1": lambda: pipeline.make_pipeline(
+            preprocessing.StandardScaler(),
+            linear_model.LogisticRegression(
                 max_iter=1000,
                 class_weight="balanced",
                 C=0.1,
                 random_state=17,
             ),
         ),
-        "logreg_c0_3": lambda: make_pipeline(
-            StandardScaler(),
-            LogisticRegression(
+        "logreg_c0_3": lambda: pipeline.make_pipeline(
+            preprocessing.StandardScaler(),
+            linear_model.LogisticRegression(
                 max_iter=1000,
                 class_weight="balanced",
                 C=0.3,
                 random_state=17,
             ),
         ),
-        "extra_trees": lambda: ExtraTreesClassifier(
+        "extra_trees": lambda: ensemble.ExtraTreesClassifier(
             n_estimators=200,
             max_depth=5,
             min_samples_leaf=10,
@@ -166,7 +160,7 @@ def _candidate_models() -> dict[str, Callable[[], Any]]:
             random_state=17,
             n_jobs=-1,
         ),
-        "random_forest": lambda: RandomForestClassifier(
+        "random_forest": lambda: ensemble.RandomForestClassifier(
             n_estimators=200,
             max_depth=5,
             min_samples_leaf=10,
@@ -174,13 +168,13 @@ def _candidate_models() -> dict[str, Callable[[], Any]]:
             random_state=17,
             n_jobs=-1,
         ),
-        "gradient_boosting": lambda: GradientBoostingClassifier(
+        "gradient_boosting": lambda: ensemble.GradientBoostingClassifier(
             n_estimators=80,
             learning_rate=0.04,
             max_depth=2,
             random_state=17,
         ),
-        "hist_gradient_boosting": lambda: HistGradientBoostingClassifier(
+        "hist_gradient_boosting": lambda: ensemble.HistGradientBoostingClassifier(
             max_iter=80,
             l2_regularization=2.0,
             learning_rate=0.04,
@@ -261,7 +255,10 @@ def cross_validate_probe(
 ) -> list[dict[str, Any]]:
     """Run deterministic stratified CV for several lightweight rerankers."""
     matrix, labels = _feature_matrix(records, include_metadata=include_metadata)
-    splitter = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=17)
+    model_selection = importlib.import_module("sklearn.model_selection")
+    splitter = model_selection.StratifiedKFold(
+        n_splits=n_splits, shuffle=True, random_state=17
+    )
     results: list[dict[str, Any]] = []
     for model_name, model_factory in _candidate_models().items():
         fold_rows: list[dict[str, Any]] = []
@@ -488,6 +485,7 @@ def write_markdown(packet: dict[str, Any], path: Path) -> None:
 
 
 def parse_args() -> argparse.Namespace:
+    """Parse the CLI arguments; refuse a run with a path left unset."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--cache", type=Path, default=DEFAULT_CACHE)
     parser.add_argument("--calibration-cache", type=Path)
@@ -498,10 +496,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-fpr", type=float, default=0.08)
     parser.add_argument("--min-recall", type=float, default=0.70)
     parser.add_argument("--min-f1", type=float, default=0.763)
-    return parser.parse_args()
+    args = parser.parse_args()
+    require_paths(parser, args, "cache", "test_cache", "output_json", "output_md")
+    return args
 
 
 def main() -> None:
+    """Run the reranker probe and write its JSON and Markdown reports."""
     args = parse_args()
     packet = build_probe(
         cache_path=args.cache,

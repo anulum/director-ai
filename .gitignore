@@ -277,6 +277,7 @@ ckpts/
 !/training/ragtruth_fp_audit.py
 !/training/ragtruth_fp_noise_audit.py
 !/training/ragtruth_reranker_probe.py
+!/training/ragtruth_paths.py
 !/training/select_ragtruth_checkpoint.py
 !/training/train_ragtruth_token.py
 !/training/requirements-distil.txt

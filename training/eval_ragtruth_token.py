@@ -58,15 +58,13 @@ try:
 except ModuleNotFoundError:  # pragma: no cover - Jarvis flat-file upload mode
     parse_spans = importlib.import_module("train_ragtruth_token").parse_spans
 
-MODEL_DIR = os.environ.get(
-    "MODEL_DIR",
-    "/media/anulum/GOTM/_scratch/director_ragtruth/ragtruth-token-modernbert",
-)
+# The model directory and the probability cache have no built-in location: the
+# run's files live wherever the operator put them, so both come from the
+# environment, and the script refuses to start without them.
+MODEL_DIR = os.environ.get("MODEL_DIR", "")
 MAX_LENGTH = int(os.environ.get("MAX_LENGTH", "1024"))
 BATCH_SIZE = int(os.environ.get("BATCH_SIZE", "16"))
-CACHE = os.environ.get(
-    "CACHE", "/media/anulum/GOTM/_scratch/director_ragtruth/token_eval_probs.json"
-)
+CACHE = os.environ.get("CACHE", "")
 RESULT = os.environ.get("RESULT", CACHE.replace(".json", "_result.json"))
 TOP_FALSE_POSITIVES = int(os.environ.get("TOP_FALSE_POSITIVES", "25"))
 HARD_NEGATIVES = os.environ.get(
@@ -554,7 +552,22 @@ def evaluate(records: list[Record]) -> Report:
     return result
 
 
+def _require_locations() -> None:
+    """Exit with a clear message when MODEL_DIR or CACHE is unset."""
+    missing = [
+        name
+        for name, value in (("MODEL_DIR", MODEL_DIR), ("CACHE", CACHE))
+        if not value
+    ]
+    if missing:
+        sys.exit(
+            f"eval_ragtruth_token: set {' and '.join(missing)} in the environment "
+            "(MODEL_DIR is the token model directory, CACHE the probability cache JSON)"
+        )
+
+
 if __name__ == "__main__":
+    _require_locations()
     if os.path.exists(CACHE) and "--recompute" not in sys.argv:
         print(f"Loading cached probs from {CACHE}")
         with open(CACHE) as fh:

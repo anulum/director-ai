@@ -383,7 +383,7 @@ drive, the `TMPDIR` environment variable must point to a partition with
 sufficient space:
 
 ```bash
-export TMPDIR=/media/anulum/GOTM/_scratch/tmp
+export TMPDIR=/path/to/large/scratch/tmp
 python training/build_judge_dataset.py --num-gpus 3 --gpu-offset 1
 ```
 

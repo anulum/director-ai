@@ -25,9 +25,10 @@ latency — so the comparison is honest about what each tool does locally:
 The competitor libraries are heavy and conflict with the core lock, so they live
 in a separate virtualenv; this orchestrator times Director-AI in-process and
 shells the competitor timings into that venv (``--competitor-python`` or
-``DIRECTOR_COMPETITOR_PYTHON``; default ``…/_scratch/venv-bench-competitors``).
-Each competitor stage degrades to ``available: false`` with a reason when its
-library or venv is absent, so the bench never fabricates a number.
+``DIRECTOR_COMPETITOR_PYTHON``; there is no default location).
+Each competitor stage degrades to ``available: false`` with a reason when no
+venv is configured, or when its library or venv is absent, so the bench never
+fabricates a number.
 
 Run::
 
@@ -52,9 +53,8 @@ from typing import Any
 
 RESULTS_DIR = Path(__file__).parent / "results"
 
-_DEFAULT_COMPETITOR_PYTHON = (
-    "/media/anulum/GOTM/_scratch/venv-bench-competitors/bin/python"
-)
+COMPETITOR_PYTHON_ENV = "DIRECTOR_COMPETITOR_PYTHON"
+"""Environment variable naming the competitor venv's Python interpreter."""
 
 # Representative grounded prompt/response pairs (no network, no fabricated data).
 WORKLOAD: list[tuple[str, str]] = [
@@ -81,7 +81,7 @@ WORKLOAD: list[tuple[str, str]] = [
 ]
 
 
-def summarise(samples_ms: list[float]) -> dict:
+def summarise(samples_ms: list[float]) -> dict[str, Any]:
     """p50 / p95 / mean / min / max for a list of per-call millisecond timings."""
     if not samples_ms:
         return {"n": 0}
@@ -96,7 +96,7 @@ def summarise(samples_ms: list[float]) -> dict:
     }
 
 
-def time_director_ai(repeats: int) -> dict:
+def time_director_ai(repeats: int) -> dict[str, Any]:
     """Time the local heuristic guard decision (no NLI model, no LLM, no network)."""
     from director_ai.core import CoherenceScorer, GroundTruthStore
 
@@ -184,8 +184,14 @@ print(json.dumps({{
 """
 
 
-def _run_competitor(python_exe: str, snippet: str) -> dict:
+def _run_competitor(python_exe: str | None, snippet: str) -> dict[str, Any]:
     """Run a self-contained timing snippet in the competitor venv; parse its JSON."""
+    if python_exe is None:
+        return {
+            "available": False,
+            "reason": "competitor python not configured: pass --competitor-python "
+            f"or set {COMPETITOR_PYTHON_ENV}",
+        }
     if not Path(python_exe).exists():
         return {
             "available": False,
@@ -217,15 +223,19 @@ def _run_competitor(python_exe: str, snippet: str) -> dict:
         }
     line = proc.stdout.strip().splitlines()[-1] if proc.stdout.strip() else ""
     try:
-        return json.loads(line)
+        payload = json.loads(line)
     except json.JSONDecodeError:
+        payload = None
+    if not isinstance(payload, dict):
         return {
             "available": False,
             "reason": f"unparsable output: {proc.stdout[-300:]}",
         }
+    return payload
 
 
-def time_guardrails_ai(repeats: int, python_exe: str) -> dict:
+def time_guardrails_ai(repeats: int, python_exe: str | None) -> dict[str, Any]:
+    """Time Guardrails AI's parse overhead in the competitor venv."""
     payload = _run_competitor(
         python_exe,
         _GUARDRAILS_SNIPPET.format(workload=repr(WORKLOAD), repeats=repeats),
@@ -238,7 +248,8 @@ def time_guardrails_ai(repeats: int, python_exe: str) -> dict:
     }
 
 
-def time_nemo(repeats: int, python_exe: str) -> dict:
+def time_nemo(repeats: int, python_exe: str | None) -> dict[str, Any]:
+    """Time NeMo Guardrails' config-load overhead in the competitor venv."""
     payload = _run_competitor(python_exe, _NEMO_SNIPPET.format(repeats=repeats))
     return {
         "framework": "nemo-guardrails",
@@ -257,7 +268,6 @@ def _load_average() -> dict[str, float] | None:
     that boundary explicit and gives future runs enough context to spot obvious
     workstation contention.
     """
-
     try:
         one, five, fifteen = os.getloadavg()
     except (AttributeError, OSError):
@@ -267,7 +277,6 @@ def _load_average() -> dict[str, float] | None:
 
 def _read_first_line(path: Path) -> str | None:
     """Read a short host metadata file when present."""
-
     try:
         return path.read_text(encoding="utf-8").strip().splitlines()[0]
     except (OSError, IndexError):
@@ -276,7 +285,6 @@ def _read_first_line(path: Path) -> str | None:
 
 def _cpu_model() -> str | None:
     """Return the Linux CPU model name when available."""
-
     try:
         for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines():
             if line.startswith("model name"):
@@ -286,9 +294,8 @@ def _cpu_model() -> str | None:
     return None
 
 
-def _runtime_metadata(repeats: int, competitor_python: str) -> dict[str, Any]:
+def _runtime_metadata(repeats: int, competitor_python: str | None) -> dict[str, Any]:
     """Return reproducibility metadata for the current local benchmark run."""
-
     return {
         "generated_at_utc": datetime.now(tz=UTC).isoformat(),
         "python_version": platform.python_version(),
@@ -311,13 +318,13 @@ def _runtime_metadata(repeats: int, competitor_python: str) -> dict[str, Any]:
             "benchmarks.competitor_latency_bench",
             "--repeats",
             str(repeats),
-            "--competitor-python",
-            competitor_python,
+            *(("--competitor-python", competitor_python) if competitor_python else ()),
         ],
     }
 
 
-def run_benchmark(repeats: int, competitor_python: str) -> dict[str, Any]:
+def run_benchmark(repeats: int, competitor_python: str | None) -> dict[str, Any]:
+    """Time all three frameworks and return the result record."""
     return {
         "benchmark": "competitor_guard_latency",
         "schema_version": 2,
@@ -342,13 +349,12 @@ def run_benchmark(repeats: int, competitor_python: str) -> dict[str, Any]:
 
 
 def main() -> None:
+    """Run the benchmark, save its record, and print the latencies."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repeats", type=int, default=200)
     parser.add_argument(
         "--competitor-python",
-        default=os.environ.get(
-            "DIRECTOR_COMPETITOR_PYTHON", _DEFAULT_COMPETITOR_PYTHON
-        ),
+        default=os.environ.get(COMPETITOR_PYTHON_ENV, "").strip() or None,
     )
     args = parser.parse_args()
 

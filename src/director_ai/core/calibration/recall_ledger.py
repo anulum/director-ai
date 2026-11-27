@@ -59,13 +59,10 @@ _logger = logging.getLogger(__name__)
 #: Environment variable that overrides the ledger location on both sides.
 LEDGER_PATH_ENV = "REMANENTIA_RECALL_LEDGER"
 
-#: REMANENTIA-local default path on this shared workstation. The ledger is
-#: REMANENTIA's, gitignored and absent from Director-AI's checkout, so it is read
-#: by absolute path; override with :data:`LEDGER_PATH_ENV` for a shared location.
-DEFAULT_LEDGER_PATH = Path(
-    "/media/anulum/GOTM/aaa_God_of_the_Math_Collection"
-    "/03_CODE/REMANENTIA/.coordination/runtime/recall_ledger.jsonl"
-)
+#: No built-in location. The ledger is REMANENTIA's, and REMANENTIA publishes
+#: where it writes it through :data:`LEDGER_PATH_ENV`; with that unset there is
+#: no ledger to read. Kept as a name so imports of it keep working.
+DEFAULT_LEDGER_PATH: Path | None = None
 
 #: Segment used when a ledger record carries no project tag.
 _DEFAULT_SEGMENT = "default"
@@ -101,16 +98,22 @@ class ColdStartSummary:
     ``was_correct`` label and so drove calibration; ``calibrated`` is how many of
     those also had a retrieval ``score`` and entered the conformal residual set.
     ``segments`` is the set of projects primed in the miscoverage monitor.
+    ``ledger`` says where the history came from: ``absent`` when no ledger is
+    configured, ``missing`` when the configured file does not exist,
+    ``N entries`` for a ledger read (``0 entries`` for an empty file), or
+    ``supplied`` when the caller passed the records. It records provenance, not
+    what was calibrated, so it takes no part in equality.
     """
 
     records: int
     labelled: int
     calibrated: int
     segments: tuple[str, ...]
+    ledger: str = field(default="supplied", compare=False)
 
 
-def default_ledger_path() -> Path:
-    """Return the ledger path, honouring the ``REMANENTIA_RECALL_LEDGER`` env."""
+def default_ledger_path() -> Path | None:
+    """Return the ledger path from ``REMANENTIA_RECALL_LEDGER``, or ``None`` when unset."""
     override = os.environ.get(LEDGER_PATH_ENV, "").strip()
     return Path(override) if override else DEFAULT_LEDGER_PATH
 
@@ -227,18 +230,31 @@ def _query_state(obj: dict[str, object]) -> _MergeState:
 
 
 def read_recall_ledger(path: Path | None = None) -> list[RecallQuery]:
-    """Read and merge the recall ledger; empty when the file is absent.
+    """Read and merge the recall ledger; empty when none is configured or found.
 
-    ``path`` defaults to :func:`default_ledger_path`. A missing ledger returns an
-    empty list (the loop may not have produced any recalls yet) rather than
-    raising, so a cold start before the first recall is a no-op, not an error.
+    ``path`` defaults to :func:`default_ledger_path`. No configured ledger, or a
+    missing file (the loop may not have produced any recalls yet), returns an
+    empty list rather than raising, so a cold start before the first recall is a
+    no-op, not an error. :func:`cold_start_from_ledger` reports which it was.
     """
+    return _read_ledger(path)[0]
+
+
+def _read_ledger(path: Path | None) -> tuple[list[RecallQuery], str]:
+    """Return the merged records and the ledger state for :class:`ColdStartSummary`."""
     ledger = path or default_ledger_path()
+    if ledger is None:
+        _logger.info(
+            "no recall ledger configured (%s unset); nothing to cold-start",
+            LEDGER_PATH_ENV,
+        )
+        return [], "absent"
     if not ledger.exists():
         _logger.info("recall ledger not found at %s; nothing to cold-start", ledger)
-        return []
+        return [], "missing"
     with ledger.open(encoding="utf-8") as handle:
-        return _merge_lines(handle)
+        records = _merge_lines(handle)
+    return records, f"{len(records)} entries"
 
 
 def cold_start_from_ledger(
@@ -261,7 +277,10 @@ def cold_start_from_ledger(
     ``path`` (default :func:`default_ledger_path`) is read. Returns a
     :class:`ColdStartSummary` of what was consumed.
     """
-    history = list(records) if records is not None else read_recall_ledger(path)
+    if records is not None:
+        history, ledger = list(records), "supplied"
+    else:
+        history, ledger = _read_ledger(path)
     labelled = 0
     calibrated = 0
     segments: set[str] = set()
@@ -281,6 +300,7 @@ def cold_start_from_ledger(
         labelled=labelled,
         calibrated=calibrated,
         segments=tuple(sorted(segments)),
+        ledger=ledger,
     )
 
 

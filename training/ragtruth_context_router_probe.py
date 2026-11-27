@@ -29,33 +29,25 @@ except ModuleNotFoundError:  # pragma: no cover - flat script mode
     _enrich_cached_records = _flat._enrich_cached_records
 
 
-DEFAULT_CALIBRATION_CACHE = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
+try:
+    from training.ragtruth_paths import require_paths, run_path
+except ModuleNotFoundError:
+    _paths = importlib.import_module("ragtruth_paths")
+    require_paths = _paths.require_paths
+    run_path = _paths.run_path
+
+DEFAULT_CALIBRATION_CACHE = run_path(
     "calibration/remote_eval/extracted/ragtruth-calibration/"
     "train_stride3_2400_token_eval_probs.json"
 )
-DEFAULT_TEST_CACHE = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/token_eval_probs.json"
-)
-DEFAULT_NOISE_AUDIT = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/ragtruth_fp_noise_audit.json"
-)
-DEFAULT_OUTPUT_JSON = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/ragtruth_context_router_probe.json"
-)
-DEFAULT_OUTPUT_MD = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/ragtruth_context_router_probe.md"
-)
-DEFAULT_REVIEW_JSONL = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
+DEFAULT_TEST_CACHE = run_path("fp_a/diagnostics/token_eval_probs.json")
+DEFAULT_NOISE_AUDIT = run_path("fp_a/diagnostics/ragtruth_fp_noise_audit.json")
+DEFAULT_OUTPUT_JSON = run_path("fp_a/diagnostics/ragtruth_context_router_probe.json")
+DEFAULT_OUTPUT_MD = run_path("fp_a/diagnostics/ragtruth_context_router_probe.md")
+DEFAULT_REVIEW_JSONL = run_path(
     "fp_a/diagnostics/ragtruth_annotation_review_candidates.jsonl"
 )
-DEFAULT_REVIEW_MD = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
+DEFAULT_REVIEW_MD = run_path(
     "fp_a/diagnostics/ragtruth_annotation_review_candidates.md"
 )
 
@@ -237,8 +229,10 @@ def _rank_variants(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     )
 
 
-def _review_candidates(noise_audit_path: Path, limit: int) -> list[dict[str, Any]]:
-    if not noise_audit_path.is_file():
+def _review_candidates(
+    noise_audit_path: Path | None, limit: int
+) -> list[dict[str, Any]]:
+    if noise_audit_path is None or not noise_audit_path.is_file():
         return []
     packet = _load_json(noise_audit_path)
     candidates = [
@@ -253,7 +247,7 @@ def build_context_router_probe(
     *,
     calibration_cache_path: Path,
     test_cache_path: Path,
-    noise_audit_path: Path = DEFAULT_NOISE_AUDIT,
+    noise_audit_path: Path | None = DEFAULT_NOISE_AUDIT,
     max_fpr: float = 0.08,
     min_recall: float = 0.70,
     min_f1: float = 0.763,
@@ -309,7 +303,7 @@ def build_context_router_probe(
     return {
         "calibration_cache_path": str(calibration_cache_path),
         "test_cache_path": str(test_cache_path),
-        "noise_audit_path": str(noise_audit_path),
+        "noise_audit_path": str(noise_audit_path) if noise_audit_path else "",
         "method": "calibration_cache_select_then_test_cache_evaluate",
         "gates": {"max_fpr": max_fpr, "min_recall": min_recall, "min_f1": min_f1},
         "min_segment_size": min_segment_size,
@@ -430,7 +424,19 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--min-recall", type=float, default=0.70)
     parser.add_argument("--min-f1", type=float, default=0.763)
     parser.add_argument("--min-segment-size", type=int, default=80)
-    return parser.parse_args()
+    args = parser.parse_args()
+    require_paths(
+        parser,
+        args,
+        "calibration_cache",
+        "test_cache",
+        "noise_audit",
+        "output_json",
+        "output_md",
+        "review_jsonl",
+        "review_md",
+    )
+    return args
 
 
 def main() -> None:

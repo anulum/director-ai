@@ -5,9 +5,12 @@
 set -e
 echo "Running preflight checks (lint gates)..."
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-if [ -x "$REPO_DIR/.venv/bin/python" ]; then
+# $PYTHON wins; then the repository's .venv; then python3 on PATH.
+if [ -n "${PYTHON:-}" ]; then
+    :
+elif [ -x "$REPO_DIR/.venv/bin/python" ]; then
     PYTHON="$REPO_DIR/.venv/bin/python"
 else
-    PYTHON="/home/anulum/venv-rocm/bin/python"
+    PYTHON="python3"
 fi
 "$PYTHON" tools/preflight.py --no-tests

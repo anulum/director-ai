@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 from collections.abc import Sequence
 from pathlib import Path
@@ -18,30 +19,25 @@ from typing import Any
 
 import numpy as np
 
-DEFAULT_CANDIDATES = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
+try:
+    from training.ragtruth_paths import require_paths, run_path
+except ModuleNotFoundError:
+    _paths = importlib.import_module("ragtruth_paths")
+    require_paths = _paths.require_paths
+    run_path = _paths.run_path
+
+DEFAULT_CANDIDATES = run_path(
     "fp_a/diagnostics/ragtruth_annotation_review_candidates.jsonl"
 )
-DEFAULT_CACHE = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/token_eval_probs.json"
-)
-DEFAULT_RESULT = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/example_eval_result_with_diagnostics.json"
-)
-DEFAULT_TEMPLATE = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
+DEFAULT_CACHE = run_path("fp_a/diagnostics/token_eval_probs.json")
+DEFAULT_RESULT = run_path("fp_a/diagnostics/example_eval_result_with_diagnostics.json")
+DEFAULT_TEMPLATE = run_path(
     "fp_a/diagnostics/ragtruth_annotation_review_template.jsonl"
 )
-DEFAULT_OUTPUT_JSON = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
+DEFAULT_OUTPUT_JSON = run_path(
     "fp_a/diagnostics/ragtruth_annotation_review_packet.json"
 )
-DEFAULT_OUTPUT_MD = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/ragtruth_annotation_review_packet.md"
-)
+DEFAULT_OUTPUT_MD = run_path("fp_a/diagnostics/ragtruth_annotation_review_packet.md")
 
 VALID_DECISIONS = frozenset(
     {
@@ -318,7 +314,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE)
     parser.add_argument("--output-json", type=Path, default=DEFAULT_OUTPUT_JSON)
     parser.add_argument("--output-md", type=Path, default=DEFAULT_OUTPUT_MD)
-    return parser.parse_args()
+    args = parser.parse_args()
+    require_paths(
+        parser,
+        args,
+        "candidates",
+        "cache",
+        "result",
+        "template",
+        "output_json",
+        "output_md",
+    )
+    return args
 
 
 def main() -> None:

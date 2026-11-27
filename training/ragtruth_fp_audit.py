@@ -30,31 +30,28 @@ except ModuleNotFoundError:  # pragma: no cover - flat script mode
     _enrich_cached_records = _flat._enrich_cached_records
 
 
-DEFAULT_FP_A_RESULT = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
+try:
+    from training.ragtruth_paths import require_paths, run_path
+except ModuleNotFoundError:
+    _paths = importlib.import_module("ragtruth_paths")
+    require_paths = _paths.require_paths
+    run_path = _paths.run_path
+
+DEFAULT_FP_A_RESULT = run_path(
     "fp_a/diagnostics/example_eval_result_with_diagnostics.json"
 )
-DEFAULT_FP_A_CACHE = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/token_eval_probs.json"
-)
-DEFAULT_HARDNEG_A_RESULT = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
+DEFAULT_FP_A_CACHE = run_path("fp_a/diagnostics/token_eval_probs.json")
+DEFAULT_HARDNEG_A_RESULT = run_path(
     "hardneg_a/extracted_metrics/example_eval_result.json"
 )
-DEFAULT_HARDNEG_B_RESULT = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
+DEFAULT_HARDNEG_B_RESULT = run_path(
     "hardneg_b/remote_metrics/ragtruth-hardneg-b-evidence/"
     "checkpoint_2832_example_eval_result.json"
 )
-DEFAULT_OUTPUT_JSON = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
+DEFAULT_OUTPUT_JSON = run_path(
     "fp_a/diagnostics/ragtruth_fp_audit_and_calibration.json"
 )
-DEFAULT_OUTPUT_MD = Path(
-    "/media/anulum/GOTM/_scratch/director_ragtruth/jarvis_20260619/"
-    "fp_a/diagnostics/ragtruth_fp_audit_and_calibration.md"
-)
+DEFAULT_OUTPUT_MD = run_path("fp_a/diagnostics/ragtruth_fp_audit_and_calibration.md")
 
 
 def _load_json(path: Path) -> Any:
@@ -321,17 +318,27 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-md", type=Path, default=DEFAULT_OUTPUT_MD)
     parser.add_argument("--max-fpr", type=float, default=0.08)
     parser.add_argument("--min-f1", type=float, default=0.763)
-    return parser.parse_args()
+    args = parser.parse_args()
+    require_paths(parser, args, "cache", "output_json", "output_md")
+    if args.results is None:
+        defaults = (
+            DEFAULT_FP_A_RESULT,
+            DEFAULT_HARDNEG_A_RESULT,
+            DEFAULT_HARDNEG_B_RESULT,
+        )
+        args.results = [path for path in defaults if path is not None]
+        if not args.results:
+            parser.error(
+                "--result required: pass one or more, or set the RAGTruth run "
+                "directory variable (DIRECTOR_RAGTRUTH_RUN_DIR)"
+            )
+    return args
 
 
 def main() -> None:
     """Build the false-positive audit and write it as JSON and Markdown."""
     args = parse_args()
-    result_paths = args.results or [
-        DEFAULT_FP_A_RESULT,
-        DEFAULT_HARDNEG_A_RESULT,
-        DEFAULT_HARDNEG_B_RESULT,
-    ]
+    result_paths = args.results
     packet = build_audit(
         cache_path=args.cache,
         result_paths=result_paths,
