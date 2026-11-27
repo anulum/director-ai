@@ -5,19 +5,21 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Competitor AggreFact suite tests
+"""The competitor AggreFact suite marks mock results and refuses unbuilt backends.
+
+The suite is imported as ``benchmarks.competitor_aggrefact_suite``. The tests
+used to put ``benchmarks/`` itself on ``sys.path`` and import the module by its
+bare name, behind a lint exception.
+"""
 
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT / "benchmarks"))
-
-from competitor_aggrefact_suite import (  # noqa: E402
+from benchmarks.competitor_aggrefact_suite import (
     GalileoBackend,
     MockBackend,
     run_suite,
@@ -39,7 +41,8 @@ _DATASET = (
 )
 
 
-def test_mock_backend_results_are_marked_test_only(tmp_path):
+def test_mock_backend_results_are_marked_test_only(tmp_path: Path) -> None:
+    """A mock run is labelled test-only and carries no benchmark evidence."""
     output = tmp_path / "mock.json"
 
     payload = run_suite(MockBackend(), dataset=_DATASET, output=output)
@@ -53,6 +56,7 @@ def test_mock_backend_results_are_marked_test_only(tmp_path):
     assert written["provenance"] == payload["provenance"]
 
 
-def test_unimplemented_real_backend_produces_no_metrics():
+def test_unimplemented_real_backend_produces_no_metrics() -> None:
+    """A real backend that is not built yet raises instead of scoring."""
     with pytest.raises(NotImplementedError):
         run_suite(GalileoBackend(api_key="dummy"), dataset=_DATASET)
