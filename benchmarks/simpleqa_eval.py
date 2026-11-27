@@ -140,8 +140,10 @@ def build_grounding_pairs(
 def _first_distinct_answer(
     records: list[dict[str, str]], *, start: int, n: int, gold: str
 ) -> str | None:
-    """Return the first answer (scanning circularly from ``start``) that differs
-    from ``gold`` and is non-empty, or ``None`` if every answer matches it."""
+    """Return the first non-empty answer, scanning circularly from ``start``, other than ``gold``.
+
+    Returns ``None`` when every answer matches ``gold``.
+    """
     for offset in range(n - 1):
         candidate = records[(start + offset) % n]["answer"]
         if candidate and candidate != gold:
@@ -166,7 +168,7 @@ def run_simpleqa(
     pass ``use_nli=True`` for headline numbers.
     """
     from director_ai.core import CoherenceScorer
-    from director_ai.core.vector_store import VectorGroundTruthStore
+    from director_ai.core.retrieval.vector_store import VectorGroundTruthStore
 
     records = _load_simpleqa(max_samples, source=source)
     pairs = build_grounding_pairs(records)

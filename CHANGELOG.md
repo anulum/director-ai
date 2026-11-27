@@ -204,6 +204,8 @@ the old behaviour can be had back.
 
 #### Other changes
 
+- The SimpleQA benchmark imports the vector store from the package that
+  defines it.
 - The FreshQA benchmark (`python -m benchmarks.freshqa_eval`) imports the
   scorer and the vector store from the modules that define them, and skips a
   row whose question or answer is not text.
