@@ -35,7 +35,7 @@ import argparse
 import json
 import logging
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 from benchmarks._common import save_results
@@ -48,20 +48,53 @@ logger = logging.getLogger("DirectorAI.Benchmark.RAGTruth")
 # [0, 1]; lower coverage = more unsupported claims = more likely hallucinated.
 CoverageFn = Callable[[str, str], float]
 
+Row = Mapping[str, object]
+"""One dataset row: field names to values of unknown type."""
 
-def _load_ragtruth(max_samples: int | None = None) -> list[dict]:
-    """Load RAGTruth dataset via HuggingFace datasets."""
-    from datasets import load_dataset
+DatasetLoader = Callable[..., Iterable[Row]]
+"""``datasets.load_dataset``, or a stand-in with its ``(dataset_id, split=...)`` call."""
+
+
+def _text(item: Row, key: str, fallback: str) -> str:
+    """Return ``item[key]``, else ``item[fallback]``, as text; anything else is empty.
+
+    The key order is the original ``item.get(key, item.get(fallback, ''))``; a
+    value that is not a string (``None`` or a number) reads as ``''``.
+    """
+    value = item.get(key, item.get(fallback, ""))
+    return value if isinstance(value, str) else ""
+
+
+def _label_counts(item: Row) -> Mapping[str, object]:
+    """Return the processed hallucination counts of ``item``, or an empty mapping."""
+    counts = item.get("hallucination_labels_processed")
+    return counts if isinstance(counts, Mapping) else {}
+
+
+def _load_ragtruth(
+    max_samples: int | None = None, *, load_dataset: DatasetLoader | None = None
+) -> list[Row]:
+    """Load the RAGTruth rows, trying each known dataset source in turn.
+
+    ``load_dataset`` defaults to HuggingFace's; tests pass a stand-in.
+    """
+    loader: DatasetLoader
+    if load_dataset is None:
+        from datasets import load_dataset as hf_load_dataset
+
+        loader = hf_load_dataset
+    else:
+        loader = load_dataset
 
     candidates: list[tuple[str, str]] = [
         ("wandb/RAGTruth-processed", "test"),
         ("flowaicom/RAGTruth_test", "qa"),
     ]
-    items: list[dict] = []
+    items: list[Row] = []
     load_errors: list[str] = []
     for dataset_id, split in candidates:
         try:
-            ds = load_dataset(dataset_id, split=split)
+            ds = loader(dataset_id, split=split)
             items = list(ds)
             if items:
                 break
@@ -89,18 +122,18 @@ def run_ragtruth(
     Each sample has context, question, response, and hallucination labels.
     We ingest context and score the response.
     """
-    from director_ai.core.scorer import CoherenceScorer
-    from director_ai.core.vector_store import VectorGroundTruthStore
+    from director_ai.core.retrieval.vector_store import VectorGroundTruthStore
+    from director_ai.core.scoring.scorer import CoherenceScorer
 
     metrics = E2EMetrics()
     items = _load_ragtruth(max_samples)
     logger.info("Loaded %d RAGTruth samples", len(items))
 
     for item in items:
-        context = item.get("source_text", item.get("context", ""))
-        question = item.get("question", item.get("query", ""))
-        response = item.get("response", item.get("output", ""))
-        labels = item.get("hallucination_labels_processed", {}) or {}
+        context = _text(item, "source_text", "context")
+        question = _text(item, "question", "query")
+        response = _text(item, "response", "output")
+        labels = _label_counts(item)
         # Label semantics:
         # - wandb/RAGTruth-processed: counts in hallucination_labels_processed
         # - fallback sets may expose explicit bool/int labels.
@@ -143,8 +176,8 @@ def run_ragtruth(
     return metrics
 
 
-def _row_label(item: dict) -> bool:
-    """RAGTruth example-level hallucination label across the known schemas.
+def _row_label(item: Row) -> bool:
+    """Return the RAGTruth example-level hallucination label across the known schemas.
 
     A row is hallucinated when it carries any span annotation. The processed
     counts (``evident_conflict`` / ``baseless_info``) and the raw
@@ -156,40 +189,44 @@ def _row_label(item: dict) -> bool:
     explicit = item.get("label", item.get("is_hallucinated"))
     if explicit is not None:
         return bool(explicit)
-    labels = item.get("hallucination_labels_processed", {}) or {}
+    labels = _label_counts(item)
     if labels.get("evident_conflict", 0) or labels.get("baseless_info", 0):
         return True
     return _has_span_annotation(item.get("hallucination_labels"))
 
 
 def _has_span_annotation(raw: object) -> bool:
-    """True when the raw ``hallucination_labels`` field holds a non-empty span list."""
+    """Return whether the raw ``hallucination_labels`` field holds a non-empty span list."""
     if isinstance(raw, str):
         try:
-            raw = json.loads(raw)
+            parsed = json.loads(raw)
         except (ValueError, TypeError):
-            return bool(raw.strip()) and raw.strip() not in ("[]", "null", "{}")
+            text = raw.strip()
+            return bool(text) and text not in ("[]", "null", "{}")
+        return bool(parsed)
     return bool(raw)
 
 
 def evaluate_decomposed(
-    items: Sequence[dict],
+    items: Sequence[Row],
     coverage_fn: CoverageFn,
     *,
     min_coverage: float = 1.0,
 ) -> E2EMetrics:
-    """Decompose-then-aggregate scoring: a response is flagged hallucinated when
-    its grounded-claim coverage drops below *min_coverage* (i.e. at least one
-    decomposed claim is unsupported) — the claim-level use FactCG/MiniCheck expect.
+    """Score decomposed claims, and flag a response whose grounded-claim coverage is too low.
+
+    A response is flagged hallucinated when its grounded-claim coverage drops
+    below *min_coverage* (i.e. at least one decomposed claim is unsupported) —
+    the claim-level use FactCG/MiniCheck expect.
 
     ``coverage_fn(context, response)`` returns coverage in [0, 1]; injected in
     tests so the aggregation is verified without a model.
     """
     metrics = E2EMetrics()
     for item in items:
-        context = item.get("source_text", item.get("context", "")) or ""
-        question = item.get("question", item.get("query", "")) or ""
-        response = item.get("response", item.get("output", "")) or ""
+        context = _text(item, "source_text", "context")
+        question = _text(item, "question", "query")
+        response = _text(item, "response", "output")
         if not response:
             continue
         t0 = time.perf_counter()
@@ -270,7 +307,7 @@ def build_artefact(
     written — so a RAGTruth artefact can never again ship as an unverifiable
     headline number.
     """
-    payload = metrics.to_dict()
+    payload: dict[str, object] = dict(metrics.to_dict())
     payload["rows"] = per_sample_rows(metrics)
     stamp(payload, git_sha=git_sha)
     assert_reproducible(payload)
