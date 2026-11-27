@@ -1,7 +1,7 @@
 {
   "SPDX-License-Identifier": "Apache-2.0 AND LicenseRef-BUSL-1.1-ANULUM-TDM",
   "counts": {
-    "benchmarked": 52,
+    "benchmarked": 55,
     "experimental_hooks": 23,
     "production_qualified": 9,
     "public_exports": 227,
@@ -666,7 +666,7 @@
       "wired": true
     },
     {
-      "benchmarked": false,
+      "benchmarked": true,
       "documented": true,
       "kind": "public_export",
       "module": ".core",
@@ -1556,7 +1556,7 @@
       "wired": true
     },
     {
-      "benchmarked": false,
+      "benchmarked": true,
       "documented": true,
       "kind": "public_export",
       "module": ".core",
@@ -2106,7 +2106,7 @@
       "wired": true
     },
     {
-      "benchmarked": false,
+      "benchmarked": true,
       "documented": true,
       "kind": "public_export",
       "module": ".core",

@@ -11,7 +11,7 @@ experimental hook across `tests/`, `docs-site/`, and `benchmarks/`.
 | Unwired | 0 |
 | Untested (by name mention) | 0 |
 | Undocumented (by name mention) | 0 |
-| Benchmarked (informational) | 52 |
+| Benchmarked (informational) | 55 |
 | Production-qualified (support contract) | 9 |
 
 ## Unwired (0)

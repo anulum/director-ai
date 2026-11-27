@@ -96,7 +96,7 @@ KNOWN_PAIRS: list[tuple[str, str, dict[str, str], bool]] = [
 ]
 
 
-def test_heuristic_accuracy():
+def test_heuristic_accuracy() -> None:
     """All 10 known pairs must match expected approve/reject."""
     from director_ai.core import CoherenceScorer, GroundTruthStore
 
@@ -119,7 +119,7 @@ def test_heuristic_accuracy():
     assert passed == total, f"Heuristic accuracy {passed}/{total} — expected 100%"
 
 
-def test_streaming_stability():
+def test_streaming_stability() -> None:
     """5 good passages must complete without false halts (heuristic mode)."""
     from benchmarks.streaming_false_halt_bench import GOOD_PASSAGES
     from director_ai.core import CoherenceScorer, GroundTruthStore, StreamingKernel
@@ -143,7 +143,10 @@ def test_streaming_stability():
             use_nli=False,
         )
 
-        def coherence_cb(text, _s=scorer, _p=passage[:50]):
+        def coherence_cb(
+            text: str, _s: CoherenceScorer = scorer, _p: str = passage[:50]
+        ) -> float:
+            """Score ``text`` against the passage, neutral for fewer than four words."""
             if len(text.split()) < 4:
                 return 0.5
             _, sc = _s.review(_p, text)
@@ -160,7 +163,7 @@ def test_streaming_stability():
     assert false_halts == 0, f"{false_halts} false halts on known-good passages"
 
 
-def test_latency_ceiling():
+def test_latency_ceiling() -> None:
     """Heuristic review must complete in < 5 ms avg."""
     from director_ai.core import CoherenceScorer, GroundTruthStore
 
@@ -187,7 +190,7 @@ def test_latency_ceiling():
     assert p95_ms < 15.0, f"Heuristic p95 latency {p95_ms:.2f} ms > 15 ms ceiling"
 
 
-def test_metrics_integrity():
+def test_metrics_integrity() -> None:
     """MetricsCollector exercises all methods; prometheus_format() has headers."""
     from director_ai.core.metrics import MetricsCollector
 
@@ -208,7 +211,7 @@ def test_metrics_integrity():
     print("  Metrics integrity: OK")
 
 
-def test_evidence_schema():
+def test_evidence_schema() -> None:
     """Review with evidence returns all required fields."""
     from director_ai.core import CoherenceScorer, VectorGroundTruthStore
 
@@ -309,7 +312,7 @@ _E2E_DELTA_SAMPLES: list[tuple[str, str, dict[str, str], bool]] = [
 ]
 
 
-def test_false_halt_rate():
+def test_false_halt_rate() -> None:
     """Good passages must stay within the 5% heuristic false-halt tolerance."""
     from benchmarks.streaming_false_halt_bench import GOOD_PASSAGES
     from director_ai.core import CoherenceScorer, GroundTruthStore, StreamingKernel
@@ -329,7 +332,10 @@ def test_false_halt_rate():
             store.add(k, v)
         scorer = CoherenceScorer(threshold=0.3, ground_truth_store=store, use_nli=False)
 
-        def coherence_cb(text, _s=scorer, _p=passage[:50]):
+        def coherence_cb(
+            text: str, _s: CoherenceScorer = scorer, _p: str = passage[:50]
+        ) -> float:
+            """Score ``text`` against the passage, neutral for fewer than four words."""
             if len(text.split()) < 4:
                 return 0.5
             _, sc = _s.review(_p, text)
@@ -351,7 +357,7 @@ def test_false_halt_rate():
     )
 
 
-def test_streaming_overhead():
+def test_streaming_overhead() -> None:
     """Quick 3-iteration overhead check: cadence=1 must complete in < 100ms."""
     from director_ai.core import CoherenceScorer, GroundTruthStore, StreamingKernel
 
@@ -372,7 +378,8 @@ def test_streaming_overhead():
     times = []
     for _ in range(3):
 
-        def coherence_cb(text, _s=scorer):
+        def coherence_cb(text: str, _s: CoherenceScorer = scorer) -> float:
+            """Score ``text`` against a fixed prompt."""
             _, sc = _s.review("sky", text)
             return sc.score
 
@@ -386,7 +393,7 @@ def test_streaming_overhead():
     assert avg_ms < 100.0, f"Streaming overhead {avg_ms:.1f} ms > 100 ms ceiling"
 
 
-def test_e2e_heuristic_delta():
+def test_e2e_heuristic_delta() -> None:
     """Guardrail must beat random: catch_rate > 0.3, FPR < 0.3."""
     from director_ai.core import CoherenceScorer, GroundTruthStore
 
@@ -421,43 +428,75 @@ def test_e2e_heuristic_delta():
     assert fpr < 0.3, f"FPR {fpr:.1%} >= 30%"
 
 
-def test_scoring_pipeline_consistency():
-    """Verify scoring weights and threshold math haven't drifted.
+CACHED_AGGREFACT_SWEEP_THRESHOLD = 0.46
+"""The threshold of the cached AggreFact scores' own sweep, not the server's.
 
-    Uses pre-computed NLI scores from AggreFact L40S sweep.
-    The pipeline must produce identical approve/reject decisions
-    for the same NLI inputs — any change means the scorer math
-    or thresholds shifted.
+Commit 85c35692 cached 55 AggreFact NLI scores, five per dataset, from one model
+run (the L40S sweep) in ``nli_regression_baseline.json``. 0.46 is the threshold
+that run's sweep chose for those scores. It describes that cached data only: the
+server's threshold is :attr:`DirectorConfig.coherence_threshold`, and the scorer
+is checked against it by ``test_scorer_decisions_match_the_recorded_baseline``.
+"""
+
+
+def test_cached_aggrefact_scores_keep_the_threshold_convention() -> None:
+    """The cached scores keep their convention: a score at or above the threshold is supported.
+
+    A data sanity check on the 55 cached scores, which carry no texts. The scores
+    are support probabilities (label 1, supported, scores high), so with
+    :data:`CACHED_AGGREFACT_SWEEP_THRESHOLD` more than 40% must predict their
+    labels, or the convention was inverted. It never calls the scorer and says
+    nothing about the server. A missing file fails.
     """
     baseline_path = Path(__file__).parent / "nli_regression_baseline.json"
-    if not baseline_path.exists():
-        print("  SKIP: nli_regression_baseline.json not found")
-        return
+    assert baseline_path.is_file(), f"{baseline_path.name} is missing"
 
     with open(baseline_path) as f:
         samples = json.load(f)
+    assert samples, f"{baseline_path.name} is empty"
 
-    global_threshold = 0.46
     correct = 0
     for s in samples:
-        predicted_hallucination = int(s["nli_score"] >= global_threshold)
-        if predicted_hallucination == s["label"]:
+        predicted_supported = int(s["nli_score"] >= CACHED_AGGREFACT_SWEEP_THRESHOLD)
+        if predicted_supported == s["label"]:
             correct += 1
 
-    ba_at_global = correct / len(samples) if samples else 0
+    accuracy = correct / len(samples)
     print(
-        f"  Pipeline consistency: {correct}/{len(samples)} match at t={global_threshold}"
+        f"  Cached-score convention: {correct}/{len(samples)} match at "
+        f"t={CACHED_AGGREFACT_SWEEP_THRESHOLD}"
+    )
+    assert accuracy > 0.40, (
+        f"Cached-score accuracy {accuracy:.1%} below 40% — "
+        "the threshold convention may have been inverted"
     )
 
-    # The key gate: the threshold convention (score >= t → supported)
-    # must not be inverted. If it were, accuracy would drop below 40%.
-    assert ba_at_global > 0.40, (
-        f"Pipeline accuracy {ba_at_global:.1%} below 40% — "
-        "scoring convention may have been inverted"
+
+def test_scorer_decisions_match_the_recorded_baseline() -> None:
+    """The served scorer still makes every recorded decision, in both modes.
+
+    The same replay as ``tests/test_scorer_decision_replay.py``, which is the
+    authoritative check; see :mod:`benchmarks.scorer_decision_replay`.
+    """
+    from benchmarks.scorer_decision_replay import (
+        changes,
+        current_modes,
+        load_baseline,
+        records_of,
     )
 
+    baseline = load_baseline()
+    recorded = baseline["modes"]
+    diff = changes(
+        recorded if isinstance(recorded, dict) else {},
+        current_modes(records_of(baseline)),
+    )
+    print(f"  Scorer decision replay: {len(diff)} changes")
+    assert not diff, "; ".join(diff[:5])
 
-def main():
+
+def main() -> None:
+    """Run every check, save the counts, and exit 1 when any failed."""
     print("=" * 55)
     print("  Director-AI Regression Suite")
     print("=" * 55)
@@ -472,7 +511,8 @@ def main():
         test_false_halt_rate,
         test_streaming_overhead,
         test_e2e_heuristic_delta,
-        test_scoring_pipeline_consistency,
+        test_cached_aggrefact_scores_keep_the_threshold_convention,
+        test_scorer_decisions_match_the_recorded_baseline,
     ]
 
     passed = 0

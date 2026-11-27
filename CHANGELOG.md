@@ -204,6 +204,19 @@ the old behaviour can be had back.
 
 #### Other changes
 
+- The regression suite's scorer check now calls the scorer. Its "pipeline
+  consistency" test never did: it applied a local 0.46 to 55 cached AggreFact
+  scores, and printed SKIP and passed when the file was missing. A new
+  change detector, `benchmarks/scorer_decision_replay.py`, replays 56
+  records written for this repository through the scorer the server builds,
+  on its default NLI path (with a stub backend in place of the model) and on
+  the `fast` profile's heuristic path, and compares every decision and score
+  with a recorded baseline. `tests/test_scorer_decision_replay.py` runs it on
+  every change; `python -m benchmarks.scorer_decision_replay --write` records
+  a reviewed change. The old check keeps its cached data under an honest
+  name, `test_cached_aggrefact_scores_keep_the_threshold_convention`, with
+  `CACHED_AGGREFACT_SWEEP_THRESHOLD` documented as that data's threshold, not
+  the server's, and a missing file now fails it.
 - An AggreFact judge's balanced accuracy is no longer reported without its
   coverage. The judges drop an answer they cannot parse (-1, or a missing
   score) from the balanced accuracy, so a judge that abstains on hard items

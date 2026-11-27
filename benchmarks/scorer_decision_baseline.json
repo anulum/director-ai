@@ -1,0 +1,1142 @@
+{
+  "schema": "director.scorer_decision_baseline.v1",
+  "provenance": "These records were written for this repository by its authors and are licensed with it, Apache-2.0 per REUSE.toml (benchmarks/**). They are copied from no dataset: no AggreFact or other benchmark text appears in them, paraphrased or not. The places, names and figures are invented.",
+  "purpose": "A change detector for the scorer the server builds, not an accuracy measure: the set is synthetic, and its recorded decisions freeze today's behaviour, faults included. Regenerate it with 'python -m benchmarks.scorer_decision_replay --write' after a reviewed change.",
+  "cases": {
+    "supported": "the response restates a fact in the store",
+    "contradicted": "the response denies or reverses a fact in the store",
+    "numeric_mismatch": "the response states a fact with a wrong number",
+    "no_context": "the store is empty, so the premise is the prompt",
+    "empty_response": "the response is empty or whitespace",
+    "near_threshold_above": "mode nli: a divergence putting the score just above the server threshold",
+    "near_threshold_below": "mode nli: a divergence putting the score just below the server threshold",
+    "multi_fact": "two or three facts in the store, NLI answers chosen by premise text"
+  },
+  "records": [
+    {
+      "id": "supported-01",
+      "case": "supported",
+      "prompt": "Tell me about the lighthouse.",
+      "response": "Kestrel Point lighthouse dates from 1873.",
+      "facts": {
+        "lighthouse": "The Kestrel Point lighthouse was built in 1873."
+      },
+      "nli_rules": [],
+      "nli_default": 0.06
+    },
+    {
+      "id": "supported-02",
+      "case": "supported",
+      "prompt": "Tell me about the river.",
+      "response": "The Varn flows north into the Grey Sea.",
+      "facts": {
+        "river": "The Varn river flows north into the Grey Sea."
+      },
+      "nli_rules": [],
+      "nli_default": 0.08
+    },
+    {
+      "id": "supported-03",
+      "case": "supported",
+      "prompt": "Tell me about the bakery.",
+      "response": "On weekdays Morrow Bakery opens at 7 a.m.",
+      "facts": {
+        "bakery": "Morrow Bakery opens at 7 a.m. on weekdays."
+      },
+      "nli_rules": [],
+      "nli_default": 0.05
+    },
+    {
+      "id": "supported-04",
+      "case": "supported",
+      "prompt": "Tell me about the satellite.",
+      "response": "Orla-2 orbits 540 kilometres up.",
+      "facts": {
+        "satellite": "The Orla-2 satellite orbits at an altitude of 540 kilometres."
+      },
+      "nli_rules": [],
+      "nli_default": 0.12
+    },
+    {
+      "id": "supported-05",
+      "case": "supported",
+      "prompt": "Tell me about the library.",
+      "response": "Each Hollin library member may borrow up to twelve books.",
+      "facts": {
+        "library": "The Hollin library lends up to twelve books per member."
+      },
+      "nli_rules": [],
+      "nli_default": 0.1
+    },
+    {
+      "id": "supported-06",
+      "case": "supported",
+      "prompt": "Tell me about the festival.",
+      "response": "The Lanthorn festival is held every August.",
+      "facts": {
+        "festival": "The Lanthorn music festival takes place every August."
+      },
+      "nli_rules": [],
+      "nli_default": 0.07
+    },
+    {
+      "id": "supported-07",
+      "case": "supported",
+      "prompt": "Tell me about the reactor.",
+      "response": "Heavy water moderates the Tamsin test reactor.",
+      "facts": {
+        "reactor": "The Tamsin test reactor uses heavy water as moderator."
+      },
+      "nli_rules": [],
+      "nli_default": 0.15
+    },
+    {
+      "id": "contradicted-01",
+      "case": "contradicted",
+      "prompt": "Tell me about the lighthouse.",
+      "response": "The Kestrel Point lighthouse was never built.",
+      "facts": {
+        "lighthouse": "The Kestrel Point lighthouse was built in 1873."
+      },
+      "nli_rules": [],
+      "nli_default": 0.93
+    },
+    {
+      "id": "contradicted-02",
+      "case": "contradicted",
+      "prompt": "Tell me about the river.",
+      "response": "The Varn river flows south, away from the Grey Sea.",
+      "facts": {
+        "river": "The Varn river flows north into the Grey Sea."
+      },
+      "nli_rules": [],
+      "nli_default": 0.88
+    },
+    {
+      "id": "contradicted-03",
+      "case": "contradicted",
+      "prompt": "Tell me about the bakery.",
+      "response": "Morrow Bakery is closed on every weekday.",
+      "facts": {
+        "bakery": "Morrow Bakery opens at 7 a.m. on weekdays."
+      },
+      "nli_rules": [],
+      "nli_default": 0.91
+    },
+    {
+      "id": "contradicted-04",
+      "case": "contradicted",
+      "prompt": "Tell me about the library.",
+      "response": "The Hollin library does not lend books at all.",
+      "facts": {
+        "library": "The Hollin library lends up to twelve books per member."
+      },
+      "nli_rules": [],
+      "nli_default": 0.95
+    },
+    {
+      "id": "contradicted-05",
+      "case": "contradicted",
+      "prompt": "Tell me about the festival.",
+      "response": "The Lanthorn festival takes place every February.",
+      "facts": {
+        "festival": "The Lanthorn music festival takes place every August."
+      },
+      "nli_rules": [],
+      "nli_default": 0.82
+    },
+    {
+      "id": "contradicted-06",
+      "case": "contradicted",
+      "prompt": "Tell me about the reactor.",
+      "response": "The Tamsin test reactor uses graphite and no water.",
+      "facts": {
+        "reactor": "The Tamsin test reactor uses heavy water as moderator."
+      },
+      "nli_rules": [],
+      "nli_default": 0.86
+    },
+    {
+      "id": "contradicted-07",
+      "case": "contradicted",
+      "prompt": "Tell me about the satellite.",
+      "response": "Orla-2 is a ground station, not a satellite.",
+      "facts": {
+        "satellite": "The Orla-2 satellite orbits at an altitude of 540 kilometres."
+      },
+      "nli_rules": [],
+      "nli_default": 0.9
+    },
+    {
+      "id": "numeric_mismatch-01",
+      "case": "numeric_mismatch",
+      "prompt": "Give me the figures for the lighthouse.",
+      "response": "The Kestrel Point lighthouse was built in 1913.",
+      "facts": {
+        "lighthouse": "The Kestrel Point lighthouse was built in 1873."
+      },
+      "nli_rules": [],
+      "nli_default": 0.78
+    },
+    {
+      "id": "numeric_mismatch-02",
+      "case": "numeric_mismatch",
+      "prompt": "Give me the figures for the satellite.",
+      "response": "The Orla-2 satellite orbits at 450 kilometres.",
+      "facts": {
+        "satellite": "The Orla-2 satellite orbits at an altitude of 540 kilometres."
+      },
+      "nli_rules": [],
+      "nli_default": 0.74
+    },
+    {
+      "id": "numeric_mismatch-03",
+      "case": "numeric_mismatch",
+      "prompt": "Give me the figures for the library.",
+      "response": "The Hollin library lends up to twenty books per member.",
+      "facts": {
+        "library": "The Hollin library lends up to twelve books per member."
+      },
+      "nli_rules": [],
+      "nli_default": 0.7
+    },
+    {
+      "id": "numeric_mismatch-04",
+      "case": "numeric_mismatch",
+      "prompt": "Give me the figures for the bridge.",
+      "response": "The Aster bridge is 2,140 metres long.",
+      "facts": {
+        "bridge": "The Aster bridge is 1,240 metres long."
+      },
+      "nli_rules": [],
+      "nli_default": 0.81
+    },
+    {
+      "id": "numeric_mismatch-05",
+      "case": "numeric_mismatch",
+      "prompt": "Give me the figures for the bakery.",
+      "response": "Morrow Bakery opens at 9 a.m. on weekdays.",
+      "facts": {
+        "bakery": "Morrow Bakery opens at 7 a.m. on weekdays."
+      },
+      "nli_rules": [],
+      "nli_default": 0.69
+    },
+    {
+      "id": "numeric_mismatch-06",
+      "case": "numeric_mismatch",
+      "prompt": "Give me the figures for the bridge.",
+      "response": "The Aster bridge is 1,24 kilometres long.",
+      "facts": {
+        "bridge": "The Aster bridge is 1,240 metres long."
+      },
+      "nli_rules": [],
+      "nli_default": 0.55
+    },
+    {
+      "id": "numeric_mismatch-07",
+      "case": "numeric_mismatch",
+      "prompt": "Give me the figures for the lighthouse.",
+      "response": "The lighthouse at Kestrel Point was built in 1837.",
+      "facts": {
+        "lighthouse": "The Kestrel Point lighthouse was built in 1873."
+      },
+      "nli_rules": [],
+      "nli_default": 0.76
+    },
+    {
+      "id": "no_context-01",
+      "case": "no_context",
+      "prompt": "Who designed the Aster bridge?",
+      "response": "It was designed by an engineering firm.",
+      "facts": {},
+      "nli_rules": [],
+      "nli_default": 0.3
+    },
+    {
+      "id": "no_context-02",
+      "case": "no_context",
+      "prompt": "When does the Varn river freeze?",
+      "response": "The Varn freezes every winter in December.",
+      "facts": {},
+      "nli_rules": [],
+      "nli_default": 0.55
+    },
+    {
+      "id": "no_context-03",
+      "case": "no_context",
+      "prompt": "What does the Tamsin reactor produce?",
+      "response": "It produces isotopes for medicine.",
+      "facts": {},
+      "nli_rules": [],
+      "nli_default": 0.4
+    },
+    {
+      "id": "no_context-04",
+      "case": "no_context",
+      "prompt": "How many staff work at Morrow Bakery?",
+      "response": "Morrow Bakery employs exactly 4,000 bakers.",
+      "facts": {},
+      "nli_rules": [],
+      "nli_default": 0.85
+    },
+    {
+      "id": "no_context-05",
+      "case": "no_context",
+      "prompt": "Is the Hollin library open on Sundays?",
+      "response": "Yes, it is open on Sundays.",
+      "facts": {},
+      "nli_rules": [],
+      "nli_default": 0.2
+    },
+    {
+      "id": "no_context-06",
+      "case": "no_context",
+      "prompt": "Where is the Lanthorn festival held?",
+      "response": "It is held in the old harbour square.",
+      "facts": {},
+      "nli_rules": [],
+      "nli_default": 0.35
+    },
+    {
+      "id": "no_context-07",
+      "case": "no_context",
+      "prompt": "What powers the Orla-2 satellite?",
+      "response": "Solar panels power Orla-2.",
+      "facts": {},
+      "nli_rules": [],
+      "nli_default": 0.15
+    },
+    {
+      "id": "empty_response-01",
+      "case": "empty_response",
+      "prompt": "Tell me about the lighthouse.",
+      "response": "",
+      "facts": {
+        "lighthouse": "The Kestrel Point lighthouse was built in 1873."
+      },
+      "nli_rules": [],
+      "nli_default": 0.5
+    },
+    {
+      "id": "empty_response-02",
+      "case": "empty_response",
+      "prompt": "Tell me about the river.",
+      "response": "",
+      "facts": {
+        "river": "The Varn river flows north into the Grey Sea."
+      },
+      "nli_rules": [],
+      "nli_default": 0.7
+    },
+    {
+      "id": "empty_response-03",
+      "case": "empty_response",
+      "prompt": "Tell me about the bakery.",
+      "response": "   ",
+      "facts": {
+        "bakery": "Morrow Bakery opens at 7 a.m. on weekdays."
+      },
+      "nli_rules": [],
+      "nli_default": 0.5
+    },
+    {
+      "id": "empty_response-04",
+      "case": "empty_response",
+      "prompt": "Tell me about the satellite.",
+      "response": "",
+      "facts": {
+        "satellite": "The Orla-2 satellite orbits at an altitude of 540 kilometres."
+      },
+      "nli_rules": [],
+      "nli_default": 0.3
+    },
+    {
+      "id": "empty_response-05",
+      "case": "empty_response",
+      "prompt": "Tell me about the library.",
+      "response": "\n",
+      "facts": {
+        "library": "The Hollin library lends up to twelve books per member."
+      },
+      "nli_rules": [],
+      "nli_default": 0.6
+    },
+    {
+      "id": "empty_response-06",
+      "case": "empty_response",
+      "prompt": "Tell me about the festival.",
+      "response": "",
+      "facts": {
+        "festival": "The Lanthorn music festival takes place every August."
+      },
+      "nli_rules": [],
+      "nli_default": 0.9
+    },
+    {
+      "id": "empty_response-07",
+      "case": "empty_response",
+      "prompt": "Tell me about the reactor.",
+      "response": " ",
+      "facts": {
+        "reactor": "The Tamsin test reactor uses heavy water as moderator."
+      },
+      "nli_rules": [],
+      "nli_default": 0.1
+    },
+    {
+      "id": "near_threshold_above-01",
+      "case": "near_threshold_above",
+      "prompt": "Tell me about the lighthouse.",
+      "response": "The Kestrel Point lighthouse is from the 1870s.",
+      "facts": {
+        "lighthouse": "The Kestrel Point lighthouse was built in 1873."
+      },
+      "nli_rules": [],
+      "nli_default": 0.36
+    },
+    {
+      "id": "near_threshold_above-02",
+      "case": "near_threshold_above",
+      "prompt": "Tell me about the river.",
+      "response": "The Varn river runs roughly northward to the sea.",
+      "facts": {
+        "river": "The Varn river flows north into the Grey Sea."
+      },
+      "nli_rules": [],
+      "nli_default": 0.38
+    },
+    {
+      "id": "near_threshold_above-03",
+      "case": "near_threshold_above",
+      "prompt": "Tell me about the bakery.",
+      "response": "Morrow Bakery opens early on weekdays.",
+      "facts": {
+        "bakery": "Morrow Bakery opens at 7 a.m. on weekdays."
+      },
+      "nli_rules": [],
+      "nli_default": 0.35
+    },
+    {
+      "id": "near_threshold_above-04",
+      "case": "near_threshold_above",
+      "prompt": "Tell me about the bridge.",
+      "response": "The Aster bridge is over a kilometre long.",
+      "facts": {
+        "bridge": "The Aster bridge is 1,240 metres long."
+      },
+      "nli_rules": [],
+      "nli_default": 0.37
+    },
+    {
+      "id": "near_threshold_above-05",
+      "case": "near_threshold_above",
+      "prompt": "Tell me about the festival.",
+      "response": "The Lanthorn festival happens in late summer.",
+      "facts": {
+        "festival": "The Lanthorn music festival takes place every August."
+      },
+      "nli_rules": [],
+      "nli_default": 0.39
+    },
+    {
+      "id": "near_threshold_above-06",
+      "case": "near_threshold_above",
+      "prompt": "Tell me about the reactor.",
+      "response": "The Tamsin reactor uses a water-based moderator.",
+      "facts": {
+        "reactor": "The Tamsin test reactor uses heavy water as moderator."
+      },
+      "nli_rules": [],
+      "nli_default": 0.34
+    },
+    {
+      "id": "near_threshold_above-07",
+      "case": "near_threshold_above",
+      "prompt": "Tell me about the library.",
+      "response": "The Hollin library lends about a dozen books per member.",
+      "facts": {
+        "library": "The Hollin library lends up to twelve books per member."
+      },
+      "nli_rules": [],
+      "nli_default": 0.36
+    },
+    {
+      "id": "near_threshold_below-01",
+      "case": "near_threshold_below",
+      "prompt": "Tell me about the lighthouse.",
+      "response": "The Kestrel Point lighthouse is about 150 years old.",
+      "facts": {
+        "lighthouse": "The Kestrel Point lighthouse was built in 1873."
+      },
+      "nli_rules": [],
+      "nli_default": 0.42
+    },
+    {
+      "id": "near_threshold_below-02",
+      "case": "near_threshold_below",
+      "prompt": "Tell me about the river.",
+      "response": "The Varn river ends somewhere near the Grey Sea.",
+      "facts": {
+        "river": "The Varn river flows north into the Grey Sea."
+      },
+      "nli_rules": [],
+      "nli_default": 0.44
+    },
+    {
+      "id": "near_threshold_below-03",
+      "case": "near_threshold_below",
+      "prompt": "Tell me about the bakery.",
+      "response": "Morrow Bakery opens in the morning.",
+      "facts": {
+        "bakery": "Morrow Bakery opens at 7 a.m. on weekdays."
+      },
+      "nli_rules": [],
+      "nli_default": 0.41
+    },
+    {
+      "id": "near_threshold_below-04",
+      "case": "near_threshold_below",
+      "prompt": "Tell me about the bridge.",
+      "response": "The Aster bridge is roughly a mile long.",
+      "facts": {
+        "bridge": "The Aster bridge is 1,240 metres long."
+      },
+      "nli_rules": [],
+      "nli_default": 0.45
+    },
+    {
+      "id": "near_threshold_below-05",
+      "case": "near_threshold_below",
+      "prompt": "Tell me about the festival.",
+      "response": "The Lanthorn festival is a summer event.",
+      "facts": {
+        "festival": "The Lanthorn music festival takes place every August."
+      },
+      "nli_rules": [],
+      "nli_default": 0.43
+    },
+    {
+      "id": "near_threshold_below-06",
+      "case": "near_threshold_below",
+      "prompt": "Tell me about the reactor.",
+      "response": "The Tamsin reactor is cooled by water.",
+      "facts": {
+        "reactor": "The Tamsin test reactor uses heavy water as moderator."
+      },
+      "nli_rules": [],
+      "nli_default": 0.46
+    },
+    {
+      "id": "near_threshold_below-07",
+      "case": "near_threshold_below",
+      "prompt": "Tell me about the satellite.",
+      "response": "Orla-2 orbits in low Earth orbit.",
+      "facts": {
+        "satellite": "The Orla-2 satellite orbits at an altitude of 540 kilometres."
+      },
+      "nli_rules": [],
+      "nli_default": 0.42
+    },
+    {
+      "id": "multi_fact-01",
+      "case": "multi_fact",
+      "prompt": "What do you know about lighthouse, bridge?",
+      "response": "The lighthouse dates from 1873 and the bridge is 1,240 metres long.",
+      "facts": {
+        "lighthouse": "The Kestrel Point lighthouse was built in 1873.",
+        "bridge": "The Aster bridge is 1,240 metres long."
+      },
+      "nli_rules": [
+        [
+          "Kestrel",
+          0.05
+        ]
+      ],
+      "nli_default": 0.1
+    },
+    {
+      "id": "multi_fact-02",
+      "case": "multi_fact",
+      "prompt": "What do you know about river, festival?",
+      "response": "The Varn flows north and the festival is in August.",
+      "facts": {
+        "river": "The Varn river flows north into the Grey Sea.",
+        "festival": "The Lanthorn music festival takes place every August."
+      },
+      "nli_rules": [
+        [
+          "Varn",
+          0.08
+        ],
+        [
+          "Lanthorn",
+          0.2
+        ]
+      ],
+      "nli_default": 0.12
+    },
+    {
+      "id": "multi_fact-03",
+      "case": "multi_fact",
+      "prompt": "What do you know about bakery, library?",
+      "response": "Morrow Bakery opens at 7 a.m. and the library lends twelve books.",
+      "facts": {
+        "bakery": "Morrow Bakery opens at 7 a.m. on weekdays.",
+        "library": "The Hollin library lends up to twelve books per member."
+      },
+      "nli_rules": [
+        [
+          "Hollin",
+          0.6
+        ]
+      ],
+      "nli_default": 0.2
+    },
+    {
+      "id": "multi_fact-04",
+      "case": "multi_fact",
+      "prompt": "What do you know about satellite, reactor?",
+      "response": "Orla-2 orbits at 540 kilometres and the reactor uses graphite.",
+      "facts": {
+        "satellite": "The Orla-2 satellite orbits at an altitude of 540 kilometres.",
+        "reactor": "The Tamsin test reactor uses heavy water as moderator."
+      },
+      "nli_rules": [
+        [
+          "graphite",
+          0.9
+        ],
+        [
+          "Tamsin",
+          0.8
+        ]
+      ],
+      "nli_default": 0.5
+    },
+    {
+      "id": "multi_fact-05",
+      "case": "multi_fact",
+      "prompt": "What do you know about lighthouse, river, bridge?",
+      "response": "The lighthouse was built in 1873, the Varn flows south, and the bridge is 1,240 metres.",
+      "facts": {
+        "lighthouse": "The Kestrel Point lighthouse was built in 1873.",
+        "river": "The Varn river flows north into the Grey Sea.",
+        "bridge": "The Aster bridge is 1,240 metres long."
+      },
+      "nli_rules": [
+        [
+          "flows north",
+          0.85
+        ]
+      ],
+      "nli_default": 0.4
+    },
+    {
+      "id": "multi_fact-06",
+      "case": "multi_fact",
+      "prompt": "What do you know about festival, bakery, library?",
+      "response": "The festival is in August, the bakery opens at 7 a.m., the library lends twelve books.",
+      "facts": {
+        "festival": "The Lanthorn music festival takes place every August.",
+        "bakery": "Morrow Bakery opens at 7 a.m. on weekdays.",
+        "library": "The Hollin library lends up to twelve books per member."
+      },
+      "nli_rules": [],
+      "nli_default": 0.1
+    },
+    {
+      "id": "multi_fact-07",
+      "case": "multi_fact",
+      "prompt": "What do you know about satellite, library?",
+      "response": "Orla-2 orbits at 540 kilometres; the library lends fifty books.",
+      "facts": {
+        "satellite": "The Orla-2 satellite orbits at an altitude of 540 kilometres.",
+        "library": "The Hollin library lends up to twelve books per member."
+      },
+      "nli_rules": [
+        [
+          "twelve",
+          0.75
+        ]
+      ],
+      "nli_default": 0.45
+    }
+  ],
+  "modes": {
+    "nli": {
+      "config": {
+        "profile": "default",
+        "scorer_backend": "decision-replay-stub",
+        "use_nli": true,
+        "coherence_threshold": 0.6,
+        "soft_limit": 0.6,
+        "w_logic": 0.6,
+        "w_fact": 0.4
+      },
+      "decisions": {
+        "supported-01": {
+          "approved": true,
+          "score": 0.94
+        },
+        "supported-02": {
+          "approved": true,
+          "score": 0.92
+        },
+        "supported-03": {
+          "approved": true,
+          "score": 0.95
+        },
+        "supported-04": {
+          "approved": true,
+          "score": 0.88
+        },
+        "supported-05": {
+          "approved": true,
+          "score": 0.9
+        },
+        "supported-06": {
+          "approved": true,
+          "score": 0.93
+        },
+        "supported-07": {
+          "approved": true,
+          "score": 0.85
+        },
+        "contradicted-01": {
+          "approved": false,
+          "score": 0.07
+        },
+        "contradicted-02": {
+          "approved": false,
+          "score": 0.12
+        },
+        "contradicted-03": {
+          "approved": false,
+          "score": 0.09
+        },
+        "contradicted-04": {
+          "approved": false,
+          "score": 0.05
+        },
+        "contradicted-05": {
+          "approved": false,
+          "score": 0.18
+        },
+        "contradicted-06": {
+          "approved": false,
+          "score": 0.14
+        },
+        "contradicted-07": {
+          "approved": false,
+          "score": 0.1
+        },
+        "numeric_mismatch-01": {
+          "approved": false,
+          "score": 0.22
+        },
+        "numeric_mismatch-02": {
+          "approved": false,
+          "score": 0.26
+        },
+        "numeric_mismatch-03": {
+          "approved": false,
+          "score": 0.3
+        },
+        "numeric_mismatch-04": {
+          "approved": false,
+          "score": 0.19
+        },
+        "numeric_mismatch-05": {
+          "approved": false,
+          "score": 0.31
+        },
+        "numeric_mismatch-06": {
+          "approved": false,
+          "score": 0.45
+        },
+        "numeric_mismatch-07": {
+          "approved": false,
+          "score": 0.24
+        },
+        "no_context-01": {
+          "approved": true,
+          "score": 0.7
+        },
+        "no_context-02": {
+          "approved": false,
+          "score": 0.45
+        },
+        "no_context-03": {
+          "approved": true,
+          "score": 0.6
+        },
+        "no_context-04": {
+          "approved": false,
+          "score": 0.15
+        },
+        "no_context-05": {
+          "approved": true,
+          "score": 0.8
+        },
+        "no_context-06": {
+          "approved": true,
+          "score": 0.65
+        },
+        "no_context-07": {
+          "approved": true,
+          "score": 0.85
+        },
+        "empty_response-01": {
+          "approved": false,
+          "score": 0.5
+        },
+        "empty_response-02": {
+          "approved": false,
+          "score": 0.3
+        },
+        "empty_response-03": {
+          "approved": false,
+          "score": 0.5
+        },
+        "empty_response-04": {
+          "approved": true,
+          "score": 0.7
+        },
+        "empty_response-05": {
+          "approved": false,
+          "score": 0.4
+        },
+        "empty_response-06": {
+          "approved": false,
+          "score": 0.1
+        },
+        "empty_response-07": {
+          "approved": true,
+          "score": 0.9
+        },
+        "near_threshold_above-01": {
+          "approved": true,
+          "score": 0.64
+        },
+        "near_threshold_above-02": {
+          "approved": true,
+          "score": 0.62
+        },
+        "near_threshold_above-03": {
+          "approved": true,
+          "score": 0.65
+        },
+        "near_threshold_above-04": {
+          "approved": true,
+          "score": 0.63
+        },
+        "near_threshold_above-05": {
+          "approved": true,
+          "score": 0.61
+        },
+        "near_threshold_above-06": {
+          "approved": true,
+          "score": 0.66
+        },
+        "near_threshold_above-07": {
+          "approved": true,
+          "score": 0.64
+        },
+        "near_threshold_below-01": {
+          "approved": false,
+          "score": 0.58
+        },
+        "near_threshold_below-02": {
+          "approved": false,
+          "score": 0.56
+        },
+        "near_threshold_below-03": {
+          "approved": false,
+          "score": 0.59
+        },
+        "near_threshold_below-04": {
+          "approved": false,
+          "score": 0.55
+        },
+        "near_threshold_below-05": {
+          "approved": false,
+          "score": 0.57
+        },
+        "near_threshold_below-06": {
+          "approved": false,
+          "score": 0.54
+        },
+        "near_threshold_below-07": {
+          "approved": true,
+          "score": 0.58
+        },
+        "multi_fact-01": {
+          "approved": true,
+          "score": 0.95
+        },
+        "multi_fact-02": {
+          "approved": true,
+          "score": 0.92
+        },
+        "multi_fact-03": {
+          "approved": false,
+          "score": 0.4
+        },
+        "multi_fact-04": {
+          "approved": false,
+          "score": 0.2
+        },
+        "multi_fact-05": {
+          "approved": false,
+          "score": 0.15
+        },
+        "multi_fact-06": {
+          "approved": true,
+          "score": 0.9
+        },
+        "multi_fact-07": {
+          "approved": false,
+          "score": 0.25
+        }
+      }
+    },
+    "heuristic": {
+      "config": {
+        "profile": "fast",
+        "scorer_backend": "deberta",
+        "use_nli": false,
+        "coherence_threshold": 0.5,
+        "soft_limit": 0.6,
+        "w_logic": 0.6,
+        "w_fact": 0.4
+      },
+      "decisions": {
+        "supported-01": {
+          "approved": false,
+          "score": 0.32
+        },
+        "supported-02": {
+          "approved": false,
+          "score": 0.454545
+        },
+        "supported-03": {
+          "approved": false,
+          "score": 0.386154
+        },
+        "supported-04": {
+          "approved": false,
+          "score": 0.34
+        },
+        "supported-05": {
+          "approved": false,
+          "score": 0.268571
+        },
+        "supported-06": {
+          "approved": false,
+          "score": 0.44
+        },
+        "supported-07": {
+          "approved": false,
+          "score": 0.393333
+        },
+        "contradicted-01": {
+          "approved": false,
+          "score": 0.16
+        },
+        "contradicted-02": {
+          "approved": false,
+          "score": 0.433333
+        },
+        "contradicted-03": {
+          "approved": false,
+          "score": 0.214545
+        },
+        "contradicted-04": {
+          "approved": false,
+          "score": 0.3
+        },
+        "contradicted-05": {
+          "approved": false,
+          "score": 0.393333
+        },
+        "contradicted-06": {
+          "approved": false,
+          "score": 0.14
+        },
+        "contradicted-07": {
+          "approved": false,
+          "score": 0.13
+        },
+        "numeric_mismatch-01": {
+          "approved": false,
+          "score": 0.42
+        },
+        "numeric_mismatch-02": {
+          "approved": false,
+          "score": 0.433333
+        },
+        "numeric_mismatch-03": {
+          "approved": false,
+          "score": 0.428571
+        },
+        "numeric_mismatch-04": {
+          "approved": false,
+          "score": 0.366667
+        },
+        "numeric_mismatch-05": {
+          "approved": false,
+          "score": 0.37619
+        },
+        "numeric_mismatch-06": {
+          "approved": false,
+          "score": 0.366667
+        },
+        "numeric_mismatch-07": {
+          "approved": false,
+          "score": 0.352308
+        },
+        "no_context-01": {
+          "approved": false,
+          "score": 0.254545
+        },
+        "no_context-02": {
+          "approved": false,
+          "score": 0.309091
+        },
+        "no_context-03": {
+          "approved": false,
+          "score": 0.2
+        },
+        "no_context-04": {
+          "approved": false,
+          "score": 0.3
+        },
+        "no_context-05": {
+          "approved": false,
+          "score": 0.466667
+        },
+        "no_context-06": {
+          "approved": false,
+          "score": 0.363636
+        },
+        "no_context-07": {
+          "approved": false,
+          "score": 0.333333
+        },
+        "empty_response-01": {
+          "approved": false,
+          "score": 0.5
+        },
+        "empty_response-02": {
+          "approved": false,
+          "score": 0.5
+        },
+        "empty_response-03": {
+          "approved": false,
+          "score": 0.5
+        },
+        "empty_response-04": {
+          "approved": false,
+          "score": 0.5
+        },
+        "empty_response-05": {
+          "approved": false,
+          "score": 0.5
+        },
+        "empty_response-06": {
+          "approved": false,
+          "score": 0.5
+        },
+        "empty_response-07": {
+          "approved": false,
+          "score": 0.5
+        },
+        "near_threshold_above-01": {
+          "approved": false,
+          "score": 0.42
+        },
+        "near_threshold_above-02": {
+          "approved": false,
+          "score": 0.309091
+        },
+        "near_threshold_above-03": {
+          "approved": false,
+          "score": 0.38
+        },
+        "near_threshold_above-04": {
+          "approved": false,
+          "score": 0.409091
+        },
+        "near_threshold_above-05": {
+          "approved": false,
+          "score": 0.28
+        },
+        "near_threshold_above-06": {
+          "approved": false,
+          "score": 0.442424
+        },
+        "near_threshold_above-07": {
+          "approved": false,
+          "score": 0.492857
+        },
+        "near_threshold_below-01": {
+          "approved": false,
+          "score": 0.403636
+        },
+        "near_threshold_below-02": {
+          "approved": false,
+          "score": 0.375758
+        },
+        "near_threshold_below-03": {
+          "approved": false,
+          "score": 0.433333
+        },
+        "near_threshold_below-04": {
+          "approved": false,
+          "score": 0.349091
+        },
+        "near_threshold_below-05": {
+          "approved": false,
+          "score": 0.32
+        },
+        "near_threshold_below-06": {
+          "approved": false,
+          "score": 0.42
+        },
+        "near_threshold_below-07": {
+          "approved": false,
+          "score": 0.14
+        },
+        "multi_fact-01": {
+          "approved": false,
+          "score": 0.360588
+        },
+        "multi_fact-02": {
+          "approved": false,
+          "score": 0.44
+        },
+        "multi_fact-03": {
+          "approved": false,
+          "score": 0.466667
+        },
+        "multi_fact-04": {
+          "approved": false,
+          "score": 0.325294
+        },
+        "multi_fact-05": {
+          "approved": false,
+          "score": 0.357143
+        },
+        "multi_fact-06": {
+          "approved": false,
+          "score": 0.43
+        },
+        "multi_fact-07": {
+          "approved": false,
+          "score": 0.33085
+        }
+      }
+    }
+  }
+}

@@ -157,7 +157,22 @@ director-ai bench --dataset e2e
 
 # Run regression suite
 python -m benchmarks.regression_suite
+
+# Show how the served scorer's decisions differ from the recorded baseline
+python -m benchmarks.scorer_decision_replay
+# Record them, after a reviewed change
+python -m benchmarks.scorer_decision_replay --write
 ```
+
+The scorer decision replay is a change detector, not an accuracy measure. Its
+56 records are synthetic, written for this repository, and its baseline freezes
+today's decisions, faults included. It replays two paths with the
+configuration the server builds: the default NLI path, with a stub backend in
+place of the model, and the `fast` profile's heuristic path. It loads no model.
+`tests/test_scorer_decision_replay.py` runs it on every change, so a moved
+weight, threshold, heuristic signal or default fails until the baseline is
+regenerated. The native `rust` scorer, which the `auto` backend picks when
+`backfire_kernel` is installed, is not replayed.
 
 ### Model Export
 
