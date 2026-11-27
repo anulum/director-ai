@@ -20,19 +20,20 @@ parses the map with the same loader, so a malformed or empty map fails there.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from starlette.requests import Request
 
 from director_ai.core.config import DirectorConfig
 from director_ai.core.tenant_ids import load_api_key_tenant_map
-from director_ai.finetune_api import _tenant_from_request
+from director_ai.finetune_api import create_finetune_router
 from director_ai.grpc_server import create_grpc_server
 from director_ai.server import create_app
 
 _SECRET_KEY = "key-secret-a"
+_OPERATOR_KEY = "operator-key-a"
 
 _BAD_MAPS = {
     "empty tenant": json.dumps({_SECRET_KEY: ""}),
@@ -40,6 +41,7 @@ _BAD_MAPS = {
     "non-string tenant": json.dumps({_SECRET_KEY: 42}),
     "200-character tenant": json.dumps({_SECRET_KEY: "t" * 200}),
     "bad character": json.dumps({_SECRET_KEY: "acme/evil"}),
+    "leading space": json.dumps({_SECRET_KEY: " acme"}),
     "blank key": json.dumps({"  ": "acme"}),
 }
 
@@ -110,14 +112,27 @@ def test_a_valid_map_keeps_its_bindings() -> None:
     assert mismatched.json()["detail"] == "API key not authorized for this tenant"
 
 
-def _header_tenant(tenant_id: str) -> str:
-    """Return what the fine-tuning API makes of an ``X-Tenant-ID`` header."""
-    scope = {
-        "type": "http",
-        "headers": [(b"x-tenant-id", tenant_id.encode())],
-        "state": {},
-    }
-    return _tenant_from_request(Request(scope))
+def _header_accepted(tenant_id: str, models_dir: Path) -> bool:
+    """Return whether the fine-tuning API accepts ``tenant_id`` as ``X-Tenant-ID``.
+
+    The request goes through the mounted router's managed-jobs route, with an
+    operator key, and that route reads the header with the check every
+    fine-tuning route shares: 400 for a malformed id, otherwise the tenant's
+    (empty) job list.
+    """
+    app = FastAPI()
+    router = create_finetune_router(models_dir, operator_api_keys=(_OPERATOR_KEY,))
+    app.include_router(router, prefix="/v1/finetune")
+    with TestClient(app) as client:
+        response = client.get(
+            "/v1/finetune/managed/jobs",
+            headers={"X-API-Key": _OPERATOR_KEY, "X-Tenant-ID": tenant_id},
+        )
+    assert response.status_code in (200, 400), response.text
+    if response.status_code == 400:
+        return False
+    assert response.json()["tenant_id"] == tenant_id
+    return True
 
 
 @pytest.mark.parametrize(
@@ -130,18 +145,19 @@ def _header_tenant(tenant_id: str) -> str:
         "t" * 129,
         "acme/evil",
         "-acme",
-        " acme",
+        "acme:",
     ],
 )
-def test_the_header_and_the_map_accept_the_same_ids(tenant_id: str) -> None:
-    """The fine-tuning header check and the map share one tenant-id format."""
-    try:
-        _header_tenant(tenant_id)
-    except HTTPException as error:
-        assert error.status_code == 400
-        header_ok = False
-    else:
-        header_ok = True
+def test_the_header_and_the_map_accept_the_same_ids(
+    tenant_id: str, tmp_path: Path
+) -> None:
+    """The fine-tuning header check and the map share one tenant-id format.
+
+    An id with surrounding spaces cannot be sent: HTTP strips a header value's
+    surrounding whitespace. The map's refusal of one is pinned by the
+    ``leading space`` entry of ``_BAD_MAPS``.
+    """
+    header_ok = _header_accepted(tenant_id, tmp_path)
     try:
         create_app(_config(json.dumps({_SECRET_KEY: tenant_id})))
     except RuntimeError:

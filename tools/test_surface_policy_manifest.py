@@ -553,6 +553,12 @@ KNOWN_TEST_SURFACE_CLASSIFICATIONS: dict[str, tuple[str, str]] = {
         "unit-guard-with-companion",
         "module/workflow unit guard with companion tests/test_prepare_threshold_data_real_surface.py",
     ),
+    "tests/test_privacy_budget_ledger.py": (
+        "approved-protocol-fake",
+        "real JSONL budget-ledger store surface; the sys.modules fcntl blocker "
+        "simulates a platform without POSIX locks, and the same file's subprocess "
+        "test imports the module with fcntl blocked",
+    ),
     "tests/test_production_guard.py": (
         "unit-guard-with-companion",
         "generated/docs/config guard with companion tests/test_production_guard_real_surface.py",
@@ -592,6 +598,12 @@ KNOWN_TEST_SURFACE_CLASSIFICATIONS: dict[str, tuple[str, str]] = {
     "tests/test_redis_enterprise.py": (
         "unit-guard-with-companion",
         "storage/retrieval unit guard with companion tests/test_redis_enterprise_real_surface.py",
+    ),
+    "tests/test_regex_guard_constructs.py": (
+        "unit-guard-with-companion",
+        "ReDoS guard construct-walk unit guard with companion "
+        "tests/test_security_hardening.py (TestReDoSGuard through InputSanitizer "
+        "and Policy)",
     ),
     "tests/test_report_templates.py": (
         "unit-guard-with-companion",
@@ -639,6 +651,11 @@ KNOWN_TEST_SURFACE_CLASSIFICATIONS: dict[str, tuple[str, str]] = {
     "tests/test_sdk_guard.py": (
         "unit-guard-with-companion",
         "module/workflow unit guard with companion tests/test_sdk_guard_real_surface.py",
+    ),
+    "tests/test_secret_backend_clients.py": (
+        "approved-protocol-fake",
+        "real Vault, AWS Secrets Manager and Azure Key Vault backend surface with "
+        "local hvac, boto3 and azure-identity protocol fakes",
     ),
     "tests/test_secrets.py": (
         "unit-guard-with-companion",
