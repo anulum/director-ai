@@ -20,7 +20,7 @@ import pytest
 from tools.test_surface_policy_manifest import KNOWN_TEST_SURFACE_CLASSIFICATIONS
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-ANALYSER_SCRIPT = REPO_ROOT / "benchmarks" / "sentinel_judge_analyser.py"
+ANALYSER_MODULE = "benchmarks.sentinel_judge_analyser"
 
 
 def _write_judge_packet(
@@ -81,7 +81,8 @@ def test_sentinel_judge_analyser_cli_writes_report(
     completed = subprocess.run(
         [
             sys.executable,
-            str(ANALYSER_SCRIPT),
+            "-m",
+            ANALYSER_MODULE,
             "--judges",
             str(judge_a),
             str(judge_b),
@@ -134,7 +135,8 @@ def test_sentinel_judge_analyser_cli_rejects_score_length_mismatch(
     completed = subprocess.run(
         [
             sys.executable,
-            str(ANALYSER_SCRIPT),
+            "-m",
+            ANALYSER_MODULE,
             "--judges",
             str(judge),
             "--output",

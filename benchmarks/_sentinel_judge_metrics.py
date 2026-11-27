@@ -15,7 +15,8 @@ from typing import Protocol, cast
 
 import numpy as np
 import numpy.typing as npt
-from _sentinel_judge_schema import (
+
+from benchmarks._sentinel_judge_schema import (
     DatasetMetrics,
     EnsembleMetrics,
     LrFusionMetrics,
@@ -205,10 +206,10 @@ def lr_fusion_ensemble(
 
     # sklearn ships in the finetune extra; import it lazily so the analyser
     # stays importable and validates its inputs without scikit-learn installed.
-    from sklearn.linear_model import (  # type: ignore[import-untyped] # scikit-learn has no py.typed metadata in this environment.
+    from sklearn.linear_model import (
         LogisticRegression,
     )
-    from sklearn.model_selection import (  # type: ignore[import-untyped] # scikit-learn has no py.typed metadata in this environment.
+    from sklearn.model_selection import (
         StratifiedKFold,
     )
 

@@ -9,20 +9,13 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
 
-np = pytest.importorskip("numpy", reason="numpy required for sentinel_judge_analyser")
-pytest.importorskip("sklearn", reason="sklearn required for sentinel_judge_analyser")
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT / "benchmarks"))
-
-from sentinel_judge_analyser import (  # noqa: E402
+from benchmarks.sentinel_judge_analyser import (
     JudgeRecord,
     align_judges,
     balanced_accuracy,
@@ -34,6 +27,9 @@ from sentinel_judge_analyser import (  # noqa: E402
     routed_ensemble,
     voting_ensemble,
 )
+
+np = pytest.importorskip("numpy", reason="numpy required for sentinel_judge_analyser")
+pytest.importorskip("sklearn", reason="sklearn required for sentinel_judge_analyser")
 
 
 def _write_judge_json(

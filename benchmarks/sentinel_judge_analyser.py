@@ -9,9 +9,10 @@
 
 Usage
 -----
-Run the analyser against two or more judge result files::
+Run the analyser from the repository root against two or more judge result
+files::
 
-    python benchmarks/sentinel_judge_analyser.py \
+    python -m benchmarks.sentinel_judge_analyser \
         --judges \
             benchmarks/results/gemma_e4b_q6_with_preds.json \
             benchmarks/results/factcg_with_scores.json \
@@ -28,7 +29,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
 
-from _sentinel_judge_metrics import (
+from benchmarks._sentinel_judge_metrics import (
     balanced_accuracy,
     build_report,
     lr_fusion_ensemble,
@@ -37,7 +38,7 @@ from _sentinel_judge_metrics import (
     routed_ensemble,
     voting_ensemble,
 )
-from _sentinel_judge_schema import (
+from benchmarks._sentinel_judge_schema import (
     JudgeRecord,
     SentinelReport,
     align_judges,

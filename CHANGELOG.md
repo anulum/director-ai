@@ -189,6 +189,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The typing profiles let `sklearn` and `sklearn.*` skip missing stubs, as for
+  the other optional extras: scikit-learn is declared only in the `finetune`
+  extra and ships no type information. The two inline ignore markers on the
+  sentinel judge metrics' lazy scikit-learn imports are gone. The quality
+  ratchet records the change as a `typing_policy` transition of the three
+  profiles that bind `pyproject.toml`, with each dropped missing-import
+  finding declared.
+- The sentinel judge analyser imports its sibling modules through the
+  `benchmarks` package and runs as `python -m benchmarks.sentinel_judge_analyser`.
 #### Changed defaults
 
 These defaults changed on purpose. The last column says whether, and how,

@@ -2272,6 +2272,8 @@
         "mypy-unused-override:psycopg2.*",
         "mypy-unused-override:scpn_studio_platform",
         "mypy-unused-override:scpn_studio_platform.*",
+        "mypy-unused-override:sklearn",
+        "mypy-unused-override:sklearn.*",
         "mypy-unused-override:slowapi",
         "mypy-unused-override:slowapi.*",
         "mypy-unused-override:torch.*",
@@ -3331,7 +3333,7 @@
           "rule": "no-untyped-def"
         }
       ],
-      "identity": "aaff960ecbae91f54e2236410c6f794b23a2528776af04fb8b2ba8317e120edb",
+      "identity": "6ec65a25331e665da40c258be7cfb02d837a543ae164b4c084a33e324e22f63b",
       "profile": "notebook-types",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
@@ -104360,7 +104362,7 @@
           "rule": "D103"
         }
       ],
-      "identity": "a7605f27c16fa47485c68843dd76074f8b4e73ce106b4d3c36f058d17643ad15",
+      "identity": "0a26e0fef817642a31bd00c53eea9b3a1bda2bfbbe8bbc06dd4b4a5a23a59c42",
       "profile": "python-docs",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
@@ -106511,6 +106513,8 @@
         "mypy-unused-override:scpn_studio_platform",
         "mypy-unused-override:scpn_studio_platform.*",
         "mypy-unused-override:sentence_transformers",
+        "mypy-unused-override:sklearn",
+        "mypy-unused-override:sklearn.*",
         "mypy-unused-override:slowapi",
         "mypy-unused-override:slowapi.*",
         "mypy-unused-override:torch",
@@ -106525,35 +106529,11 @@
       "findings": [
         {
           "cell": null,
-          "column": 1,
-          "line": 127,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.linear_model\"",
-          "path": "benchmarks/_analysis_common.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 128,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.model_selection\"",
-          "path": "benchmarks/_analysis_common.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
           "column": 8,
           "line": 33,
           "message": "Missing type arguments for generic type \"dict\"",
           "path": "benchmarks/_bench_model.py",
           "rule": "type-arg"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 16,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "benchmarks/_cb_lowlr_train.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -107181,14 +107161,6 @@
         },
         {
           "cell": null,
-          "column": 1,
-          "line": 30,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "benchmarks/aggrefact_ensemble.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
           "column": 16,
           "line": 72,
           "message": "Missing type arguments for generic type \"dict\"",
@@ -107282,14 +107254,6 @@
           "message": "Missing type arguments for generic type \"dict\"",
           "path": "benchmarks/aggrefact_metrics.py",
           "rule": "type-arg"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 27,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "benchmarks/aggrefact_minicheck.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -108662,14 +108626,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 33,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "benchmarks/grounded_scoring_bench.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 41,
           "message": "Function is missing a return type annotation",
           "path": "benchmarks/grounded_scoring_bench.py",
@@ -109381,14 +109337,6 @@
         },
         {
           "cell": null,
-          "column": 1,
-          "line": 31,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "benchmarks/legal_eval.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
           "column": 11,
           "line": 44,
           "message": "Missing type arguments for generic type \"dict\"",
@@ -109426,14 +109374,6 @@
           "message": "Module \"director_ai.core.scorer\" has no attribute \"CoherenceScorer\"",
           "path": "benchmarks/load_test.py",
           "rule": "attr-defined"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 54,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "benchmarks/long_context_eval.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -109562,14 +109502,6 @@
           "message": "Missing type arguments for generic type \"dict\"",
           "path": "benchmarks/math_consistency.py",
           "rule": "type-arg"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 32,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "benchmarks/medical_eval.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -110514,14 +110446,6 @@
           "message": "Missing type arguments for generic type \"dict\"",
           "path": "benchmarks/run_cloud_benchmarks.py",
           "rule": "type-arg"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 23,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "benchmarks/run_ensemble_seq.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -111482,14 +111406,6 @@
           "message": "Call to untyped function \"main\" in typed context",
           "path": "benchmarks/tensorrt_latency_bench.py",
           "rule": "no-untyped-call"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 35,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "benchmarks/threshold_analysis.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -113362,22 +113278,6 @@
           "message": "Function is missing a return type annotation",
           "path": "tests/test_accuracy_improvements.py",
           "rule": "no-untyped-def"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 346,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.linear_model\"",
-          "path": "tests/test_accuracy_improvements.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 347,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.preprocessing\"",
-          "path": "tests/test_accuracy_improvements.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -214453,14 +214353,6 @@
         },
         {
           "cell": null,
-          "column": 1,
-          "line": 37,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/eval_aggrefact.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
           "column": 6,
           "line": 64,
           "message": "Missing type arguments for generic type \"dict\"",
@@ -214654,14 +214546,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 29,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_anli_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 48,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_anli_training.py",
@@ -214750,14 +214634,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 27,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_boolq_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 44,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_boolq_training.py",
@@ -214826,14 +214702,6 @@
           "message": "Call to untyped function \"main\" in typed context",
           "path": "tools/run_boolq_training.py",
           "rule": "no-untyped-call"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 34,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_cb_lowlr_redo.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -214918,14 +214786,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 27,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_cb_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 44,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_cb_training.py",
@@ -214998,14 +214858,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 32,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_climatefever_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 51,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_climatefever_training.py",
@@ -215066,14 +214918,6 @@
           "message": "Call to untyped function \"main\" in typed context",
           "path": "tools/run_climatefever_training.py",
           "rule": "no-untyped-call"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 33,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_dialogue_nli_training.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -215262,14 +215106,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 28,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_docnli_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 45,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_docnli_training.py",
@@ -215358,14 +215194,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 27,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_factcc_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 44,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_factcc_training.py",
@@ -215438,14 +215266,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 28,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_fever_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 45,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_fever_training.py",
@@ -215514,14 +215334,6 @@
           "message": "Call to untyped function \"main\" in typed context",
           "path": "tools/run_fever_training.py",
           "rule": "no-untyped-call"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 33,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_finance_training.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -215600,14 +215412,6 @@
           "column": 1,
           "line": 27,
           "message": "Cannot find implementation or library stub for module named \"sieving\"",
-          "path": "tools/run_forge_ab_demo.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 28,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
           "path": "tools/run_forge_ab_demo.py",
           "rule": "import-not-found"
         },
@@ -215702,14 +215506,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 27,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_frank_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 44,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_frank_training.py",
@@ -215778,14 +215574,6 @@
           "message": "Call to untyped function \"main\" in typed context",
           "path": "tools/run_frank_training.py",
           "rule": "no-untyped-call"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 28,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_hans_training.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -215862,14 +215650,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 32,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_healthver_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 51,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_healthver_training.py",
@@ -215938,14 +215718,6 @@
           "message": "Call to untyped function \"main\" in typed context",
           "path": "tools/run_healthver_training.py",
           "rule": "no-untyped-call"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 28,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_hover_training.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -216102,14 +215874,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 28,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_mednli_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 45,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_mednli_training.py",
@@ -216178,14 +215942,6 @@
           "message": "Call to untyped function \"main\" in typed context",
           "path": "tools/run_mednli_training.py",
           "rule": "no-untyped-call"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 27,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_mrpc_training.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -216262,14 +216018,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 33,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_multinli_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 52,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_multinli_training.py",
@@ -216330,14 +216078,6 @@
           "message": "Call to untyped function \"main\" in typed context",
           "path": "tools/run_multinli_training.py",
           "rule": "no-untyped-call"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 27,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_multirc_training.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -216477,14 +216217,6 @@
         },
         {
           "cell": null,
-          "column": 1,
-          "line": 292,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_nca_synthetic_nli.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
           "column": 5,
           "line": 305,
           "message": "Function is missing a type annotation",
@@ -216554,14 +216286,6 @@
           "message": "Call to untyped function \"main\" in typed context",
           "path": "tools/run_nca_synthetic_nli.py",
           "rule": "no-untyped-call"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 31,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_paws_training.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -216638,14 +216362,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 28,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_qnli_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 45,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_qnli_training.py",
@@ -216718,14 +216434,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 27,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_qqp_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 44,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_qqp_training.py",
@@ -216794,14 +216502,6 @@
           "message": "Call to untyped function \"main\" in typed context",
           "path": "tools/run_qqp_training.py",
           "rule": "no-untyped-call"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 28,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_record_training.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -216886,14 +216586,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 26,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_rte_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 43,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_rte_training.py",
@@ -216966,14 +216658,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 27,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_scifact_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 44,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_scifact_training.py",
@@ -217042,14 +216726,6 @@
           "message": "Call to untyped function \"main\" in typed context",
           "path": "tools/run_scifact_training.py",
           "rule": "no-untyped-call"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 28,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_scitail_training.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -217128,14 +216804,6 @@
           "column": 1,
           "line": 29,
           "message": "Cannot find implementation or library stub for module named \"sieving\"",
-          "path": "tools/run_sieving_demo.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 30,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
           "path": "tools/run_sieving_demo.py",
           "rule": "import-not-found"
         },
@@ -217270,14 +216938,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 33,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_snli_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 56,
           "message": "Function is missing a type annotation",
           "path": "tools/run_snli_training.py",
@@ -217390,14 +217050,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 27,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_summac_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 44,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_summac_training.py",
@@ -217470,14 +217122,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 32,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_wanli_training.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 51,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_wanli_training.py",
@@ -217538,14 +217182,6 @@
           "message": "Call to untyped function \"main\" in typed context",
           "path": "tools/run_wanli_training.py",
           "rule": "no-untyped-call"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 27,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_wic_training.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -217618,14 +217254,6 @@
           "message": "Call to untyped function \"main\" in typed context",
           "path": "tools/run_wic_training.py",
           "rule": "no-untyped-call"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 27,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/run_xnli_training.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -217765,30 +217393,6 @@
         },
         {
           "cell": null,
-          "column": 1,
-          "line": 174,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.linear_model\"",
-          "path": "tools/train_dataset_classifier.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 175,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.model_selection\"",
-          "path": "tools/train_dataset_classifier.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 176,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.preprocessing\"",
-          "path": "tools/train_dataset_classifier.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
           "column": 5,
           "line": 279,
           "message": "Call to untyped function \"main\" in typed context",
@@ -217829,38 +217433,6 @@
         },
         {
           "cell": null,
-          "column": 1,
-          "line": 195,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.linear_model\"",
-          "path": "tools/train_meta_classifier.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 196,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/train_meta_classifier.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 197,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.model_selection\"",
-          "path": "tools/train_meta_classifier.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 198,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.preprocessing\"",
-          "path": "tools/train_meta_classifier.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
           "column": 11,
           "line": 247,
           "message": "Missing type arguments for generic type \"dict\"",
@@ -217882,14 +217454,6 @@
           "message": "Missing type arguments for generic type \"dict\"",
           "path": "tools/train_meta_classifier.py",
           "rule": "type-arg"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 356,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.ensemble\"",
-          "path": "tools/train_meta_classifier.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -217954,14 +217518,6 @@
           "message": "Function is missing a type annotation",
           "path": "tools/train_modernbert.py",
           "rule": "no-untyped-def"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 118,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "tools/train_modernbert.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -218686,14 +218242,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 28,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.utils.class_weight\"",
-          "path": "training/train_cloud_large.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 54,
           "message": "Function is missing a return type annotation",
           "path": "training/train_cloud_large.py",
@@ -218773,14 +218321,6 @@
         },
         {
           "cell": null,
-          "column": 1,
-          "line": 214,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "training/train_cloud_large.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
           "column": 23,
           "line": 229,
           "message": "Class cannot subclass \"Trainer\" (has type \"Any\")",
@@ -218842,22 +218382,6 @@
           "message": "Call to untyped function \"main\" in typed context",
           "path": "training/train_cloud_large.py",
           "rule": "no-untyped-call"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 40,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "training/train_contradiction.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 41,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.utils.class_weight\"",
-          "path": "training/train_contradiction.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -218934,26 +218458,10 @@
         {
           "cell": null,
           "column": 1,
-          "line": 28,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.utils.class_weight\"",
-          "path": "training/train_hallucination_detector.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 49,
           "message": "Function is missing a type annotation",
           "path": "training/train_hallucination_detector.py",
           "rule": "no-untyped-def"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 50,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "training/train_hallucination_detector.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -219026,14 +218534,6 @@
           "message": "Call to untyped function \"main\" in typed context",
           "path": "training/train_hallucination_detector.py",
           "rule": "no-untyped-call"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 38,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "training/train_judge.py",
-          "rule": "import-not-found"
         },
         {
           "cell": null,
@@ -219118,14 +218618,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 168,
-          "message": "Cannot find implementation or library stub for module named \"sklearn.metrics\"",
-          "path": "training/train_ragtruth_token.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 182,
           "message": "Function is missing a return type annotation",
           "path": "training/train_ragtruth_token.py",
@@ -219180,7 +218672,7 @@
           "rule": "attr-defined"
         }
       ],
-      "identity": "28fce5d930fedf8a900a80d7a3d66ab4e895d870523fe8715f89c440c86d36a3",
+      "identity": "7ae3fde8307083d508fc12059b75a2e20494b9ebb77257ac2ba0469832731667",
       "profile": "python-types",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {

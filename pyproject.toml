@@ -1030,6 +1030,8 @@ module = [
     "scpn_studio_platform",
     "scpn_studio_platform.*",
     "sentence_transformers",
+    "sklearn",
+    "sklearn.*",
     "slowapi",
     "slowapi.*",
     "torch",
