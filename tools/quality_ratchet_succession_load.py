@@ -33,10 +33,12 @@ from tools.quality_ratchet_inventory import source_candidate
 from tools.quality_ratchet_succession import (
     CONFIGURATION_REASON,
     TRANSITIONS_PATH,
+    TYPING_POLICY_REASON,
     Transition,
 )
 from tools.quality_ratchet_succession_check import transition_for, verify_canary_run
 from tools.quality_ratchet_succession_parse import parse_transitions
+from tools.quality_ratchet_typing_policy import tip_typing_refusals
 
 
 def require_append_only(base: bytes | None, candidate: bytes | None) -> None:
@@ -104,7 +106,9 @@ def canary_refusals(
     """Run the canaries of every transition the current capture applies.
 
     Configuration changes run no canary; the TOML diff of their files is
-    recomputed against the trusted base ``args.base_ref`` instead.
+    recomputed against the trusted base ``args.base_ref`` instead. A
+    typing-policy change runs no canary either; its closed rules are
+    rechecked against the same base and the trusted snapshots.
 
     Parameters
     ----------
@@ -131,6 +135,7 @@ def canary_refusals(
     """
     refusals: set[str] = set()
     configuration: list[Transition] = []
+    typing: list[Transition] = []
     for profile, snapshot in sorted(actual.items()):
         original = trusted.get(profile)
         if original is None or original.identity == snapshot.identity:
@@ -142,6 +147,9 @@ def canary_refusals(
             continue
         if transition.reason == CONFIGURATION_REASON:
             configuration.append(transition)
+            continue
+        if transition.reason == TYPING_POLICY_REASON:
+            typing.append(transition)
             continue
         try:
             run = run_profile_canaries(root, args, profile)
@@ -163,6 +171,12 @@ def canary_refusals(
         refusals.update(
             tip_configuration_refusals(
                 root, resolve_commit(root, args.base_ref), configuration
+            )
+        )
+    if typing:
+        refusals.update(
+            tip_typing_refusals(
+                root, resolve_commit(root, args.base_ref), typing, trusted
             )
         )
     return tuple(sorted(refusals))

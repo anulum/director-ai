@@ -204,6 +204,14 @@ the old behaviour can be had back.
 
 #### Other changes
 
+- The quality ratchet has a new succession reason, `typing_policy`, for a reviewed
+  edit of `[tool.mypy]` that moves the Python profiles' identities. It admits only
+  exact package patterns added to an existing `ignore_missing_imports` override,
+  for distributions of an optional extra. It refuses any other configuration
+  change, any gained finding, any drop other than a missing-stub import of an
+  added package, and any rise in suppression markers. It needs both approvals.
+  In the typing profiles' identities, the MyPy settings rendered from the file
+  may change only by those patterns in the header of that override's section.
 - The end-to-end guardrail benchmark imports the scorer and the vector store
   from the modules that define them, and types its reports.
 - The RAGTruth benchmark imports the scorer and the vector store from the

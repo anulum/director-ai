@@ -35,6 +35,13 @@ TRANSITIONS_PATH = "tools/quality_ratchet_transitions.json"
 TRANSITIONS_SCHEMA = "quality-ratchet.transitions.v1"
 CONFIGURATION_REASON = "configuration_change"
 """The reason of a raw-only configuration change; it has no canary."""
+TYPING_POLICY_REASON = "typing_policy"
+"""The reason of an influencing typing-policy edit; it has no canary.
+
+It admits only module patterns added to an existing ``ignore_missing_imports``
+override, for optional extras; :mod:`tools.quality_ratchet_typing_policy`
+holds the closed rules, and both approvals are always required.
+"""
 REASONS = frozenset(
     {
         "security_release",
@@ -42,6 +49,7 @@ REASONS = frozenset(
         "engine_fix",
         "engine_hardening",
         CONFIGURATION_REASON,
+        TYPING_POLICY_REASON,
     }
 )
 PREIMAGE_PROFILES = frozenset(
@@ -89,6 +97,8 @@ ENTRY_MEMBERS = frozenset(
 )
 CONFIGURATION_MEMBERS = ENTRY_MEMBERS | {"configuration_paths"}
 """The members of a configuration entry, which records its changed TOML paths."""
+TYPING_POLICY_MEMBERS = CONFIGURATION_MEMBERS | {"typing_packages"}
+"""The members of a typing-policy entry, which also maps packages to distributions."""
 KEY_MEMBERS = frozenset({"path", "rule", "line", "column", "cell"})
 CANARY_MEMBERS = frozenset(
     {
@@ -241,8 +251,11 @@ class Transition:
         only for a configuration change that uses no TOML path for the first
         time in the file.
     configuration_paths : dict[str, tuple[str, ...]]
-        For a configuration change, the changed TOML pointers of each file;
-        empty for every other reason.
+        For a configuration or typing-policy change, the changed TOML
+        pointers of each file; empty for every other reason.
+    typing_packages : dict[str, str]
+        For a typing-policy change, each added top-level package mapped to
+        the distribution that provides it; empty for every other reason.
     """
 
     profile: str
@@ -261,6 +274,7 @@ class Transition:
     authority_approval_digest: str
     rigor_approval_digest: str | None
     configuration_paths: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    typing_packages: dict[str, str] = field(default_factory=dict)
 
 
 def preimage_identity(preimage: dict[str, object]) -> str:

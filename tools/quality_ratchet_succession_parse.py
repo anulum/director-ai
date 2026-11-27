@@ -45,6 +45,8 @@ from tools.quality_ratchet_succession import (
     PREIMAGE_PROFILES,
     REASONS,
     TRANSITIONS_SCHEMA,
+    TYPING_POLICY_MEMBERS,
+    TYPING_POLICY_REASON,
     CanaryEvidence,
     Drop,
     FieldChange,
@@ -54,6 +56,11 @@ from tools.quality_ratchet_succession import (
     pointer_leaf,
     preimage_changes,
     preimage_identity,
+)
+from tools.quality_ratchet_typing_policy import (
+    IMPORT_CODES,
+    RENDERED_SETTINGS,
+    rendered_refusals,
 )
 
 
@@ -201,8 +208,12 @@ def _canary(
     )
 
 
-def _drops(value: object, rules: tuple[str, ...]) -> tuple[Drop, ...]:
-    """Parse the declared drops; each names a changelog and a rule with a live canary."""
+def _drops(
+    value: object,
+    rules: tuple[str, ...],
+    refusal: str = "A dropped finding's rule has no canary",
+) -> tuple[Drop, ...]:
+    """Parse the declared drops; each names a changelog and one of ``rules``."""
     if not isinstance(value, list):
         raise ValueError("Transition member drops must be a list")
     drops = []
@@ -212,7 +223,7 @@ def _drops(value: object, rules: tuple[str, ...]) -> tuple[Drop, ...]:
             raise ValueError("Invalid transition drop members")
         key = parse_finding_key({name: item[name] for name in KEY_MEMBERS})
         if key.rule not in rules:
-            raise ValueError("A dropped finding's rule has no canary")
+            raise ValueError(refusal)
         drops.append(Drop(key, sha256_digest(item["changelog_digest"])))
     if len({drop.key for drop in drops}) != len(drops):
         raise ValueError("Transition member drops repeats a finding")
@@ -311,6 +322,102 @@ def _configuration_transition(
     )
 
 
+TYPING_POLICY_PATHS = {"pyproject.toml": ("/tool/mypy/overrides",)}
+"""The only configuration paths a typing-policy entry may record."""
+
+
+def _typing_packages(value: object) -> dict[str, str]:
+    """Parse a typing-policy entry's map from added package to distribution."""
+    item = object_mapping(value)
+    if not item or any(
+        not isinstance(package, str)
+        or not package.isidentifier()
+        or not isinstance(distribution, str)
+        or not distribution.strip()
+        for package, distribution in item.items()
+    ):
+        raise ValueError("Invalid typing-policy packages")
+    return {str(package): str(item[package]) for package in sorted(item)}
+
+
+def _typing_transition(
+    item: dict[str, object],
+    profile: str,
+    identities: tuple[str, str],
+    preimages: tuple[dict[str, object], dict[str, object]],
+    changes: tuple[FieldChange, ...],
+) -> Transition:
+    """Validate the members of a typing-policy entry, and build it.
+
+    It has no canary, artefact or reworded message; it changes the
+    ``pyproject.toml`` digest, and for a typing profile the rendered MyPy
+    settings only by the declared packages' module patterns; its paths are
+    exactly the override list; its drops carry only missing-stub codes; and
+    both approvals are required. The configuration diff, the optional extras,
+    the drops' messages and the marker count are checked by
+    :mod:`tools.quality_ratchet_typing_policy` on the commits.
+    """
+    if (
+        item["canary"] is not None
+        or item["verification_records"] != {}
+        or item["message_only"] != []
+    ):
+        raise ValueError(
+            "A typing-policy transition has no canary, artefact or reworded message"
+        )
+    fields = CONFIGURATION_FIELDS.get(profile, {})
+    rendered = RENDERED_SETTINGS.get(profile)
+    stray = [
+        change.path
+        for change in changes
+        if change.path not in fields and change.path != rendered
+    ]
+    if stray:
+        raise ValueError(
+            "A typing-policy transition changes a field outside its configuration "
+            f"files: {stray[0]}"
+        )
+    if not any(change.path in fields for change in changes):
+        raise ValueError("A typing-policy transition must change pyproject.toml")
+    packages = _typing_packages(item["typing_packages"])
+    for change in changes:
+        if change.path == rendered:
+            refusals = rendered_refusals(change.old, change.new, tuple(packages))
+            if refusals:
+                raise ValueError(refusals[0])
+    paths = object_mapping(item["configuration_paths"])
+    if {
+        name: tuple(value) if isinstance(value, list) else value
+        for name, value in paths.items()
+    } != TYPING_POLICY_PATHS:
+        raise ValueError("A typing-policy transition records only the override list")
+    drops = _drops(
+        item["drops"],
+        tuple(sorted(IMPORT_CODES)),
+        "A typing-policy drop carries another code than a missing stub",
+    )
+    packet, authority, rigor = _approvals(item, optional_rigor=False)
+    return Transition(
+        profile,
+        TYPING_POLICY_REASON,
+        identities[0],
+        identities[1],
+        preimages[0],
+        preimages[1],
+        changes,
+        {},
+        sha256_digest(item["evidence_digest"]),
+        (),
+        drops,
+        None,
+        packet,
+        authority,
+        rigor,
+        dict(TYPING_POLICY_PATHS),
+        packages,
+    )
+
+
 def parse_transition(value: object) -> Transition:
     """Validate one transition entry completely.
 
@@ -335,7 +442,15 @@ def parse_transition(value: object) -> Transition:
     """
     item = object_mapping(value)
     configuration = item.get("reason") == CONFIGURATION_REASON
-    if set(item) != (CONFIGURATION_MEMBERS if configuration else ENTRY_MEMBERS):
+    typing = item.get("reason") == TYPING_POLICY_REASON
+    members = (
+        CONFIGURATION_MEMBERS
+        if configuration
+        else TYPING_POLICY_MEMBERS
+        if typing
+        else ENTRY_MEMBERS
+    )
+    if set(item) != members:
         raise ValueError("Invalid transition entry members")
     profile, reason = item["profile"], item["reason"]
     if not isinstance(profile, str) or profile not in PREIMAGE_PROFILES:
@@ -353,6 +468,10 @@ def parse_transition(value: object) -> Transition:
         raise ValueError("Declared changed fields differ from the preimage diff")
     if configuration:
         return _configuration_transition(
+            item, profile, (old_identity, new_identity), (old, new), changes
+        )
+    if typing:
+        return _typing_transition(
             item, profile, (old_identity, new_identity), (old, new), changes
         )
     records = {

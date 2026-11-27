@@ -64,10 +64,12 @@ from tools.quality_ratchet_historical import (
 from tools.quality_ratchet_succession import (
     CONFIGURATION_REASON,
     TRANSITIONS_PATH,
+    TYPING_POLICY_REASON,
     Transition,
 )
 from tools.quality_ratchet_succession_load import require_append_only
 from tools.quality_ratchet_succession_parse import parse_transitions
+from tools.quality_ratchet_typing_policy import commit_typing_refusals
 from tools.quality_ratchet_walk_tip import added_entries, superseded_entries
 
 RATCHET_FILES = (BASELINE_PATH, POLICY_PATH, TRANSITIONS_PATH, HISTORICAL_PATH)
@@ -318,6 +320,17 @@ def check_step(
                         configuration,
                         previous.profiles,
                         candidate.profiles,
+                    )
+                )
+            typing = [
+                entry
+                for entry in transitions[inherited:]
+                if entry.reason == TYPING_POLICY_REASON
+            ]
+            if typing and parent is not None:
+                refusals.update(
+                    commit_typing_refusals(
+                        root, parent, commit, typing, previous.profiles
                     )
                 )
     except (KeyError, ValueError) as error:

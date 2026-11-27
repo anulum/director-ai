@@ -27,6 +27,7 @@ from tools.quality_ratchet_contracts import Snapshot
 from tools.quality_ratchet_succession import (
     CONFIGURATION_REASON,
     TRANSITIONS_PATH,
+    TYPING_POLICY_REASON,
     Transition,
 )
 from tools.quality_ratchet_succession_check import verify_canary_run
@@ -139,7 +140,7 @@ def range_canary_refusals(
         if (
             snapshot is None
             or snapshot.identity != entry.new_identity
-            or entry.reason == CONFIGURATION_REASON
+            or entry.reason in (CONFIGURATION_REASON, TYPING_POLICY_REASON)
         ):
             continue
         try:
