@@ -33,6 +33,7 @@ from pathlib import Path
 import pytest
 
 from director_ai.core.config import DirectorConfig
+from tests.serve_subprocess_coverage import covered_serve_environment
 
 ROOT = Path(__file__).resolve().parents[1]
 KEY = "serve-profile-test-key"
@@ -143,29 +144,30 @@ def served(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[str]:
         "--profile",
         "fast",
     ]
-    process = subprocess.Popen(
-        command,
-        cwd=tmp_path,
-        env=env,
-        start_new_session=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    base = f"http://127.0.0.1:{port}"
-    try:
-        deadline = time.monotonic() + 120
-        while _status_or_none(f"{base}/v1/live") != 200:
-            if process.poll() is not None or time.monotonic() > deadline:
-                pytest.fail(f"serve did not come up (exit {process.poll()})")
-            time.sleep(0.5)
-        yield base
-    finally:
-        os.killpg(process.pid, signal.SIGTERM)
+    with covered_serve_environment(tmp_path, env) as child_env:
+        process = subprocess.Popen(
+            command,
+            cwd=tmp_path,
+            env=child_env,
+            start_new_session=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        base = f"http://127.0.0.1:{port}"
         try:
-            process.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait(timeout=30)
+            deadline = time.monotonic() + 120
+            while _status_or_none(f"{base}/v1/live") != 200:
+                if process.poll() is not None or time.monotonic() > deadline:
+                    pytest.fail(f"serve did not come up (exit {process.poll()})")
+                time.sleep(0.5)
+            yield base
+        finally:
+            os.killpg(process.pid, signal.SIGTERM)
+            try:
+                process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=30)
 
 
 def _status_or_none(url: str) -> int | None:

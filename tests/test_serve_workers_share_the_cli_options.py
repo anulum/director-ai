@@ -31,6 +31,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.serve_subprocess_coverage import covered_serve_environment
+
 ROOT = Path(__file__).resolve().parents[1]
 KEY = "serve-workers-test-key"
 
@@ -136,35 +138,36 @@ def _served_config(
         str(workers),
         *args,
     ]
-    process = subprocess.Popen(
-        command,
-        cwd=tmp_path,
-        env=env,
-        start_new_session=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    base = f"http://127.0.0.1:{port}"
-    try:
-        deadline = time.monotonic() + 180
-        while True:
-            try:
-                if _get(f"{base}/v1/live")[0] == 200:
-                    break
-            except (urllib.error.URLError, ConnectionError, TimeoutError):
-                pass
-            if process.poll() is not None or time.monotonic() > deadline:
-                pytest.fail(
-                    f"serve with {workers} worker(s) did not come up (exit {process.poll()})"
-                )
-            time.sleep(0.5)
-        status, body = _get(f"{base}/v1/config")
-        assert status == 200, body[:200]
-        config = json.loads(body)["config"]
-        assert isinstance(config, dict)
-        return config
-    finally:
-        _stop(process)
+    with covered_serve_environment(tmp_path, env) as child_env:
+        process = subprocess.Popen(
+            command,
+            cwd=tmp_path,
+            env=child_env,
+            start_new_session=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        base = f"http://127.0.0.1:{port}"
+        try:
+            deadline = time.monotonic() + 180
+            while True:
+                try:
+                    if _get(f"{base}/v1/live")[0] == 200:
+                        break
+                except (urllib.error.URLError, ConnectionError, TimeoutError):
+                    pass
+                if process.poll() is not None or time.monotonic() > deadline:
+                    pytest.fail(
+                        f"serve with {workers} worker(s) did not come up (exit {process.poll()})"
+                    )
+                time.sleep(0.5)
+            status, body = _get(f"{base}/v1/config")
+            assert status == 200, body[:200]
+            config = json.loads(body)["config"]
+            assert isinstance(config, dict)
+            return config
+        finally:
+            _stop(process)
 
 
 def _stop(process: subprocess.Popen[bytes]) -> None:
