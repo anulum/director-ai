@@ -91,7 +91,12 @@ def _write_report(report: EvalReport, output: Path) -> None:
 def _log_summary(report: EvalReport, output: Path) -> None:
     """Log a human-readable evaluator summary."""
     logger.info("=" * 60)
-    logger.info("Global BA: %.4f", report["global_balanced_accuracy"])
+    logger.info(
+        "Global BA: %.4f (coverage %.3f, abstain-as-wrong %.4f)",
+        report["global_balanced_accuracy"],
+        report["global_balanced_accuracy_coverage"],
+        report["global_balanced_accuracy_abstain_as_wrong"],
+    )
     logger.info(
         "Unknown:   %d (%.1f%%)",
         report["unknown_predictions"],
@@ -105,10 +110,11 @@ def _log_summary(report: EvalReport, output: Path) -> None:
     logger.info("=" * 60)
     for name, metrics in sorted(report["per_dataset"].items()):
         logger.info(
-            "  %-20s %5d  %.4f",
+            "  %-20s %5d  %.4f  coverage %.3f",
             name,
             metrics["samples"],
             metrics["balanced_accuracy"],
+            metrics["balanced_accuracy_coverage"],
         )
     logger.info("Saved: %s", output)
 

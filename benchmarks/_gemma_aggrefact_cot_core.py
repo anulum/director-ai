@@ -19,6 +19,7 @@ from benchmarks._gemma_aggrefact_eval_schema import (
     LlamaFactory,
     LlamaModel,
 )
+from benchmarks._judge_common import prediction_coverage
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +53,11 @@ def parse_cot(text: str) -> int:
 
 
 def compute_ba(preds: Sequence[int], labels: Sequence[int]) -> float:
-    """Compute balanced accuracy while ignoring unknown predictions."""
+    """Compute balanced accuracy while ignoring unknown predictions.
+
+    A report saves it with its coverage, never alone; see
+    ``benchmarks._judge_common.ba_fields``.
+    """
     positive = 0
     negative = 0
     true_positive = 0
@@ -152,10 +157,11 @@ def evaluate_dataset(
             elapsed = time.time() - started_at
             eta = (total_samples - index - 1) * elapsed / (index + 1) / 60
             logger.info(
-                "[%d/%d] BA=%.4f unk=%d %.0fms/sample ETA=%.1fmin",
+                "[%d/%d] BA=%.4f coverage=%.3f unk=%d %.0fms/sample ETA=%.1fmin",
                 index + 1,
                 total_samples,
                 compute_ba(preds, labels),
+                prediction_coverage(preds),
                 unknown,
                 1000 * elapsed / (index + 1),
                 eta,

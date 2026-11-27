@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 937
+    "test_files": 938
   },
   "documentation": {
     "public_pages": [
@@ -6721,6 +6721,7 @@
       "tests/test_json_verifier.py",
       "tests/test_judge_benchmark_invocations.py",
       "tests/test_judge_common.py",
+      "tests/test_judge_reports_pair_balanced_accuracy.py",
       "tests/test_kb_health.py",
       "tests/test_kernel.py",
       "tests/test_kernel_output_verdict.py",

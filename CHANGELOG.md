@@ -204,6 +204,21 @@ the old behaviour can be had back.
 
 #### Other changes
 
+- An AggreFact judge's balanced accuracy is no longer reported without its
+  coverage. The judges drop an answer they cannot parse (-1, or a missing
+  score) from the balanced accuracy, so a judge that abstains on hard items
+  scored higher. Every report that saves or prints a balanced accuracy `K`
+  now also saves `K_coverage`, the fraction of items answered, and
+  `K_abstain_as_wrong`, the balanced accuracy with each such answer counted
+  as wrong for its class. The global, per-dataset and per-family figures and the
+  progress logs of every judge in the family carry them. New helpers in
+  `benchmarks/_judge_common.py`: `compute_balanced_accuracy_with_coverage`,
+  `ba_fields`, `prediction_coverage`, `score_coverage` and the two
+  abstain-as-wrong bounds. `compute_balanced_accuracy` is unchanged, and its
+  docstring points to them. A structural test refuses a report key or schema
+  field holding a balanced accuracy without its coverage. The README's routed
+  Gemma judge figure, 75.55%, now states its 99.0% coverage and its 73.90%
+  with unparsable answers counted wrong, computed from that run's predictions.
 - **The AggreFact judge benchmarks now run as package modules, and the old
   script path breaks.** Run them as `python -m benchmarks.<module>` from the
   repository root, for example `python -m benchmarks.gemma_aggrefact_routed`.

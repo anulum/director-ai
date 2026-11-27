@@ -30,6 +30,7 @@ from benchmarks.competitor_aggrefact import (
     BACKENDS,
     HHEMBackend,
     MiniCheckBackend,
+    _report_float,
     load_jsonl_dataset,
 )
 
@@ -128,6 +129,19 @@ def test_numeric_and_string_labels_still_load(tmp_path: Path) -> None:
     path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
 
     assert [row["label"] for row in load_jsonl_dataset(path)] == [1, 0, 1]
+
+
+@pytest.mark.parametrize("value", ["0.9", None, True])
+def test_a_result_field_that_is_not_a_number_is_refused(value: object) -> None:
+    """The summary reads numbers only; anything else is a TypeError naming the field."""
+    with pytest.raises(TypeError, match="'global_balanced_accuracy'"):
+        _report_float({"global_balanced_accuracy": value}, "global_balanced_accuracy")
+
+
+def test_a_numeric_result_field_reads_as_a_float() -> None:
+    """An int or a float reads back as a float."""
+    assert _report_float({"a": 1, "b": 0.25}, "a") == 1.0
+    assert _report_float({"a": 1, "b": 0.25}, "b") == 0.25
 
 
 # ── main() CLI ──────────────────────────────────────────────────────────

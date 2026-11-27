@@ -244,7 +244,7 @@ inventory below is reference for the deeper surface, navigable under
 | API documentation pages | 90 |
 | Rust PyO3 bindings | 83 |
 | Optional extras | 62 |
-| Python test files | 937 |
+| Python test files | 938 |
 | Public documentation pages | 209 |
 | GitHub Actions workflows | 30 |
 
@@ -534,6 +534,8 @@ Two judges ship with this release.
 | **#6** | **Director-AI (FactCG)** | **75.6%** | 0.4B | see latency table | **Yes** |
 | #9 | MiniCheck-Flan-T5-L | 75.0% | 0.8B | ~120 ms | No |
 
+All three rows are classifiers, which score every item: their coverage is 100%. An LLM judge can return an answer that cannot be parsed, so its balanced accuracy is always stated with its coverage.
+
 The row above uses the leaderboard's threshold-0.50 convention (**75.6%**); the committed local packet reports **75.8%** on the same per-dataset-mean metric at threshold 0.46. With per-dataset threshold replay (no retraining), FactCG reaches **77.76%** in the committed threshold packet. This is the same 0.4B model and single `pip install`; latency depends on backend and hardware.
 
 Latency: the committed GTX 1060 6GB local packet reports 17.9 ms/pair p99 for a 16-pair batch. Full comparison: [`benchmarks/comparison/COMPETITOR_COMPARISON.md`](benchmarks/comparison/COMPETITOR_COMPARISON.md).
@@ -547,7 +549,7 @@ Latency: the committed GTX 1060 6GB local packet reports 17.9 ms/pair p99 for a 
 > systematically higher (~78%) on heterogeneous benchmarks. All are
 > reported in `training/EXPERIMENT_RESULTS.md` for traceability.
 
-**Optional — Gemma 4 E4B Q6 with per-task-family routing.** A zero-training LLM-as-judge alternative for users who prefer LLM-as-judge architectures over NLI. Per-task-family prompts (`summ` / `rag` / `claim`) bring the routed Gemma judge to 75.55% per-dataset mean BA on the AggreFact 29K test set, comparable to the FactCG default. The routed judge is opt-in (`--backend llama-cpp`); FactCG remains the default.
+**Optional — Gemma 4 E4B Q6 with per-task-family routing.** A zero-training LLM-as-judge alternative for users who prefer LLM-as-judge architectures over NLI. Per-task-family prompts (`summ` / `rag` / `claim`) bring the routed Gemma judge to 75.55% per-dataset mean BA on the AggreFact 29K test set, at 99.0% coverage: 291 of the 29,320 answers could not be parsed and are left out of that figure. Counting them as wrong gives 73.90%, against FactCG's 75.6% at full coverage. The routed judge is opt-in (`--backend llama-cpp`); FactCG remains the default.
 
 ### Rust compute acceleration (shipped in v3.12, current in v3.16)
 

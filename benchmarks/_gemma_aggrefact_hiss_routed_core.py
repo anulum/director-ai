@@ -26,6 +26,7 @@ from benchmarks._judge_common import (
     compute_balanced_accuracy,
     parse_response,
     parse_subclaims,
+    prediction_coverage,
 )
 
 logger = logging.getLogger(__name__)
@@ -169,10 +170,11 @@ def evaluate_dataset(
             elapsed = time.time() - started_at
             eta = (total_samples - index - 1) * elapsed / (index + 1) / 60
             logger.info(
-                "[%d/%d] BA=%.4f unk=%d skip=%d %.0fms/sample ETA=%.1fmin",
+                "[%d/%d] BA=%.4f coverage=%.3f unk=%d skip=%d %.0fms/sample ETA=%.1fmin",
                 index + 1,
                 total_samples,
                 compute_balanced_accuracy(preds, labels),
+                prediction_coverage(preds),
                 unknown_predictions,
                 skipped_decompose,
                 1000 * elapsed / (index + 1),

@@ -5,8 +5,9 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Shared utilities for AggreFact LLM-as-judge scripts
-"""Constants and helpers shared across ``benchmarks/gemma_aggrefact_*.py``
-and related LLM-as-judge benchmark scripts.
+"""Constants and helpers shared by the AggreFact LLM-as-judge benchmarks.
+
+They serve ``benchmarks/gemma_aggrefact_*.py`` and the related judge scripts.
 
 Extracted 2026-04-12 to eliminate 6-way duplication of
 ``compute_balanced_accuracy``, ``parse_response``,
@@ -17,14 +18,23 @@ Import convention::
     from benchmarks._judge_common import (
         DATASET_TO_FAMILY,
         PROMPTS,
-        compute_balanced_accuracy,
+        ba_fields,
+        compute_balanced_accuracy_with_coverage,
         parse_response,
     )
+
+A balanced accuracy never travels alone. A judge that answers -1
+("unparsable") on hard items drops them from the count and scores higher, so
+every report saves ``<key>_coverage`` (the fraction of items the judge
+answered) and ``<key>_abstain_as_wrong`` (the balanced accuracy with every -1
+counted as a wrong answer for its class) beside ``<key>``; :func:`ba_fields`
+builds the three together.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 # ── Per-task-family prompt routing ───────────────────────────────────────
 
@@ -155,7 +165,7 @@ def aggregate_per_dataset(
     labels: list[int],
     datasets: list[str],
 ) -> dict[str, dict[str, float | int]]:
-    """Group predictions by dataset and compute BA for each."""
+    """Group predictions by dataset and compute BA, with its coverage, for each."""
     from collections import defaultdict
 
     by_ds: dict[str, tuple[list[int], list[int]]] = defaultdict(lambda: ([], []))
@@ -163,7 +173,7 @@ def aggregate_per_dataset(
         by_ds[d_][0].append(p_)
         by_ds[d_][1].append(l_)
     return {
-        ds: {"samples": len(l_), "balanced_accuracy": compute_balanced_accuracy(p_, l_)}
+        ds: {"samples": len(l_), **ba_fields("balanced_accuracy", p_, l_)}
         for ds, (p_, l_) in by_ds.items()
     }
 
@@ -173,7 +183,7 @@ def aggregate_per_family(
     labels: list[int],
     families: list[str],
 ) -> dict[str, dict[str, float | int]]:
-    """Group predictions by task family and compute BA for each."""
+    """Group predictions by task family and compute BA, with its coverage, for each."""
     from collections import defaultdict
 
     by_fam: dict[str, tuple[list[int], list[int]]] = defaultdict(lambda: ([], []))
@@ -181,7 +191,7 @@ def aggregate_per_family(
         by_fam[f_][0].append(p_)
         by_fam[f_][1].append(l_)
     return {
-        f: {"samples": len(l_), "balanced_accuracy": compute_balanced_accuracy(p_, l_)}
+        f: {"samples": len(l_), **ba_fields("balanced_accuracy", p_, l_)}
         for f, (p_, l_) in by_fam.items()
     }
 
@@ -203,6 +213,10 @@ def compute_balanced_accuracy(
     For **per-dataset-mean BA** (the AggreFact leaderboard
     convention), call this function once per dataset and average the
     results.
+
+    Dropping -1 rewards a judge that abstains on hard items, so a report
+    must not save this number alone: use
+    :func:`compute_balanced_accuracy_with_coverage` or :func:`ba_fields`.
     """
     pos = neg = tp = tn = 0
     for p, lab in zip(preds, labels, strict=True):
@@ -219,3 +233,143 @@ def compute_balanced_accuracy(
     if pos == 0 or neg == 0:
         return 0.0
     return (tp / pos + tn / neg) / 2
+
+
+def prediction_coverage(preds: list[int]) -> float:
+    """Return the fraction of predictions that are not unknown (-1).
+
+    Parameters
+    ----------
+    preds : list[int]
+        Predictions, 1, 0 or -1 for unparsable.
+
+    Returns
+    -------
+    float
+        Answered predictions over all predictions; 0.0 when there are none.
+    """
+    if not preds:
+        return 0.0
+    return sum(1 for p in preds if p >= 0) / len(preds)
+
+
+def compute_balanced_accuracy_with_coverage(
+    preds: list[int],
+    labels: list[int],
+) -> tuple[float, float]:
+    """Return the balanced accuracy over answered items and their coverage.
+
+    Parameters
+    ----------
+    preds : list[int]
+        Predictions, 1, 0 or -1 for unparsable.
+    labels : list[int]
+        Gold labels, 1 or 0, one per prediction.
+
+    Returns
+    -------
+    tuple[float, float]
+        :func:`compute_balanced_accuracy` and :func:`prediction_coverage`.
+    """
+    return compute_balanced_accuracy(preds, labels), prediction_coverage(preds)
+
+
+def compute_balanced_accuracy_abstain_as_wrong(
+    preds: list[int],
+    labels: list[int],
+) -> float:
+    """Return the balanced accuracy counting every unknown (-1) as wrong.
+
+    An abstention is scored as the wrong answer for its label's class, so a
+    judge cannot gain by abstaining. Whenever both classes have answered items,
+    this is at most :func:`compute_balanced_accuracy`; when one class has none,
+    that function returns 0.0 by convention and this figure can exceed it.
+
+    Parameters
+    ----------
+    preds : list[int]
+        Predictions, 1, 0 or -1 for unparsable.
+    labels : list[int]
+        Gold labels, 1 or 0, one per prediction.
+
+    Returns
+    -------
+    float
+        The balanced accuracy over every item; 0.0 when either class is empty.
+    """
+    wrong = [p if p >= 0 else 1 - lab for p, lab in zip(preds, labels, strict=True)]
+    return compute_balanced_accuracy(wrong, labels)
+
+
+def ba_fields(key: str, preds: list[int], labels: list[int]) -> dict[str, float]:
+    """Return a balanced accuracy under ``key`` with its coverage and abstain-as-wrong figure.
+
+    Parameters
+    ----------
+    key : str
+        The report key for the balanced accuracy, such as
+        ``"global_balanced_accuracy"``.
+    preds : list[int]
+        Predictions, 1, 0 or -1 for unparsable.
+    labels : list[int]
+        Gold labels, 1 or 0, one per prediction.
+
+    Returns
+    -------
+    dict[str, float]
+        ``key``, ``key + "_coverage"`` and ``key + "_abstain_as_wrong"``.
+    """
+    balanced, coverage = compute_balanced_accuracy_with_coverage(preds, labels)
+    return {
+        key: balanced,
+        f"{key}_coverage": coverage,
+        f"{key}_abstain_as_wrong": compute_balanced_accuracy_abstain_as_wrong(
+            preds, labels
+        ),
+    }
+
+
+def score_coverage(scores: Sequence[float | None]) -> float:
+    """Return the fraction of scores that are present (not ``None``).
+
+    Parameters
+    ----------
+    scores : Sequence[float | None]
+        Support scores; ``None`` marks an item the judge gave no score for.
+
+    Returns
+    -------
+    float
+        Scored items over all items; 0.0 when there are none.
+    """
+    if not scores:
+        return 0.0
+    return sum(1 for score in scores if score is not None) / len(scores)
+
+
+def score_balanced_accuracy_abstain_as_wrong(
+    scores: Sequence[float | None],
+    labels: Sequence[int],
+    threshold: float,
+) -> float:
+    """Return the balanced accuracy at ``threshold``, a missing score counted wrong.
+
+    Parameters
+    ----------
+    scores : Sequence[float | None]
+        Support scores; ``None`` marks an item the judge gave no score for.
+    labels : Sequence[int]
+        Gold labels, 1 or 0, one per score.
+    threshold : float
+        A score at or above it predicts supported (1).
+
+    Returns
+    -------
+    float
+        The balanced accuracy over every item, abstentions counted wrong.
+    """
+    preds = [
+        (1 if score >= threshold else 0) if score is not None else 1 - label
+        for score, label in zip(scores, labels, strict=True)
+    ]
+    return compute_balanced_accuracy(preds, list(labels))

@@ -128,8 +128,18 @@ def test_competitor_aggrefact_cli_replays_precomputed_scores(
 
     per_dataset = cast(dict[str, dict[str, object]], output["per_dataset"])
     assert per_dataset == {
-        "AggreFact-CNN": {"samples": 2, "balanced_accuracy": 1.0},
-        "RAGTruth": {"samples": 2, "balanced_accuracy": 1.0},
+        "AggreFact-CNN": {
+            "samples": 2,
+            "balanced_accuracy": 1.0,
+            "balanced_accuracy_coverage": 1.0,
+            "balanced_accuracy_abstain_as_wrong": 1.0,
+        },
+        "RAGTruth": {
+            "samples": 2,
+            "balanced_accuracy": 1.0,
+            "balanced_accuracy_coverage": 1.0,
+            "balanced_accuracy_abstain_as_wrong": 1.0,
+        },
     }
 
 

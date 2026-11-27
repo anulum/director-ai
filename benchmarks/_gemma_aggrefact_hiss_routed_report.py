@@ -17,6 +17,8 @@ from benchmarks._judge_common import (
     aggregate_per_dataset,
     aggregate_per_family,
     compute_balanced_accuracy,
+    compute_balanced_accuracy_abstain_as_wrong,
+    prediction_coverage,
 )
 
 logger = logging.getLogger(__name__)
@@ -34,6 +36,8 @@ class HiSSRoutedReport(TypedDict):
     max_subclaims: int
     skipped_decompose: int
     global_balanced_accuracy: float
+    global_balanced_accuracy_coverage: float
+    global_balanced_accuracy_abstain_as_wrong: float
     per_dataset: dict[str, DatasetMetric]
     per_family: dict[str, DatasetMetric]
     dataset_to_family: dict[str, str]
@@ -97,6 +101,10 @@ def build_report(
         "max_subclaims": max_subclaims,
         "skipped_decompose": skipped_decompose,
         "global_balanced_accuracy": compute_balanced_accuracy(preds, labels),
+        "global_balanced_accuracy_coverage": prediction_coverage(preds),
+        "global_balanced_accuracy_abstain_as_wrong": (
+            compute_balanced_accuracy_abstain_as_wrong(preds, labels)
+        ),
         "per_dataset": per_dataset,
         "per_family": per_family,
         "dataset_to_family": DATASET_TO_FAMILY,
@@ -130,7 +138,12 @@ def log_summary(report: HiSSRoutedReport, output_path: Path) -> None:
     decomposed = sample_count - skipped_decompose
 
     logger.info("=" * 60)
-    logger.info("Global BA:    %.4f", report["global_balanced_accuracy"])
+    logger.info(
+        "Global BA:    %.4f (coverage %.3f, abstain-as-wrong %.4f)",
+        report["global_balanced_accuracy"],
+        report["global_balanced_accuracy_coverage"],
+        report["global_balanced_accuracy_abstain_as_wrong"],
+    )
     logger.info(
         "Decomposed:   %d (%.1f%%)", decomposed, 100 * decomposed / sample_count
     )
@@ -148,16 +161,18 @@ def log_summary(report: HiSSRoutedReport, output_path: Path) -> None:
     logger.info("=" * 60)
     for family, metric in sorted(report["per_family"].items()):
         logger.info(
-            "  %-8s %5d  %.4f",
+            "  %-8s %5d  %.4f  coverage %.3f",
             family,
             metric["samples"],
             metric["balanced_accuracy"],
+            metric["balanced_accuracy_coverage"],
         )
     for dataset_name, metric in sorted(report["per_dataset"].items()):
         logger.info(
-            "  %-20s %5d  %.4f",
+            "  %-20s %5d  %.4f  coverage %.3f",
             dataset_name,
             metric["samples"],
             metric["balanced_accuracy"],
+            metric["balanced_accuracy_coverage"],
         )
     logger.info("Saved: %s", output_path)

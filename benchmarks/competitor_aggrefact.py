@@ -37,7 +37,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, TypedDict, cast
 
-from benchmarks._judge_common import compute_balanced_accuracy as balanced_accuracy
+from benchmarks._judge_common import ba_fields, compute_balanced_accuracy_with_coverage
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -366,13 +366,14 @@ def run_competitor_benchmark(
 
         if log_every > 0 and (i + 1) % log_every == 0:
             elapsed = time.time() - t_start
-            ba = balanced_accuracy(preds, labels)
+            ba, coverage = compute_balanced_accuracy_with_coverage(preds, labels)
             eta = (len(rows) - i - 1) * elapsed / (i + 1) / 60
             logger.info(
-                "[%d/%d] BA=%.4f %.0fms/sample ETA=%.1fmin",
+                "[%d/%d] BA=%.4f coverage=%.3f %.0fms/sample ETA=%.1fmin",
                 i + 1,
                 len(rows),
                 ba,
+                coverage,
                 1000 * elapsed / (i + 1),
                 eta,
             )
@@ -382,7 +383,7 @@ def run_competitor_benchmark(
         by_ds[d_][0].append(p_)
         by_ds[d_][1].append(l_)
     per_ds = {
-        d: {"samples": len(l_), "balanced_accuracy": balanced_accuracy(p_, l_)}
+        d: {"samples": len(l_), **ba_fields("balanced_accuracy", p_, l_)}
         for d, (p_, l_) in by_ds.items()
     }
 
@@ -396,7 +397,7 @@ def run_competitor_benchmark(
         "model": model,
         "backend": backend_name,
         "samples": len(rows),
-        "global_balanced_accuracy": balanced_accuracy(preds, labels),
+        **ba_fields("global_balanced_accuracy", preds, labels),
         "per_dataset": per_ds,
         "scores": scores,
         "predictions": preds,
@@ -412,6 +413,32 @@ def run_competitor_benchmark(
             1000 * sorted(latencies)[int(len(latencies) * 0.99)] if latencies else 0
         ),
     }
+
+
+def _report_float(results: Mapping[str, object], key: str) -> float:
+    """Return a numeric field of a benchmark result, checked rather than cast.
+
+    Parameters
+    ----------
+    results : Mapping[str, object]
+        A result built by :func:`run_competitor_benchmark`.
+    key : str
+        The field to read.
+
+    Returns
+    -------
+    float
+        The field's value.
+
+    Raises
+    ------
+    TypeError
+        If the field is not a number.
+    """
+    value = results[key]
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"result field {key!r} is not a number: {value!r}")
+    return float(value)
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -481,12 +508,23 @@ def main(argv: Sequence[str] | None = None) -> None:
     output.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
 
     logger.info("=" * 60)
-    logger.info("Global BA: %.4f", cast(float, results["global_balanced_accuracy"]))
+    logger.info(
+        "Global BA: %.4f (coverage %.3f, abstain-as-wrong %.4f)",
+        _report_float(results, "global_balanced_accuracy"),
+        _report_float(results, "global_balanced_accuracy_coverage"),
+        _report_float(results, "global_balanced_accuracy_abstain_as_wrong"),
+    )
     logger.info("Time:      %.1fmin", cast(float, results["total_time_seconds"]) / 60)
     logger.info("=" * 60)
     per_dataset = cast(dict[str, dict[str, object]], results["per_dataset"])
     for n, m in sorted(per_dataset.items()):
-        logger.info("  %-20s %5d  %.4f", n, m["samples"], m["balanced_accuracy"])
+        logger.info(
+            "  %-20s %5d  %.4f  coverage %.3f",
+            n,
+            m["samples"],
+            m["balanced_accuracy"],
+            m["balanced_accuracy_coverage"],
+        )
 
 
 if __name__ == "__main__":

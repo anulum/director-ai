@@ -16,6 +16,10 @@ from benchmarks._gemma_aggrefact_logprob_core import (
     per_dataset_sweep,
     sweep_threshold,
 )
+from benchmarks._judge_common import (
+    score_balanced_accuracy_abstain_as_wrong,
+    score_coverage,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +30,8 @@ class LogprobDatasetMetric(TypedDict):
     samples: int
     balanced_accuracy: float
     threshold: float
+    balanced_accuracy_coverage: float
+    balanced_accuracy_abstain_as_wrong: float
 
 
 class LogprobReport(TypedDict):
@@ -34,9 +40,15 @@ class LogprobReport(TypedDict):
     model: str
     samples: int
     global_balanced_accuracy_t05: float
+    global_balanced_accuracy_t05_coverage: float
+    global_balanced_accuracy_t05_abstain_as_wrong: float
     global_balanced_accuracy_optimal: float
+    global_balanced_accuracy_optimal_coverage: float
+    global_balanced_accuracy_optimal_abstain_as_wrong: float
     global_optimal_threshold: float
     per_dataset_avg_balanced_accuracy: float
+    per_dataset_avg_balanced_accuracy_coverage: float
+    per_dataset_avg_balanced_accuracy_abstain_as_wrong: float
     per_dataset: dict[str, LogprobDatasetMetric]
     invalid_scores: int
     total_time_seconds: float
@@ -61,20 +73,37 @@ def build_report(
     sorted_latencies = sorted(latencies)
     best_threshold, best_balanced_accuracy = sweep_threshold(scores, labels)
     per_dataset_raw, per_dataset_average = per_dataset_sweep(scores, labels, datasets)
+    coverage = score_coverage(scores)
     per_dataset: dict[str, LogprobDatasetMetric] = {}
     for dataset_name, metric in per_dataset_raw.items():
         per_dataset[dataset_name] = {
             "samples": int(metric["samples"]),
             "balanced_accuracy": float(metric["balanced_accuracy"]),
             "threshold": float(metric["threshold"]),
+            "balanced_accuracy_coverage": float(metric["balanced_accuracy_coverage"]),
+            "balanced_accuracy_abstain_as_wrong": float(
+                metric["balanced_accuracy_abstain_as_wrong"]
+            ),
         }
     return {
         "model": model_path,
         "samples": sample_count,
         "global_balanced_accuracy_t05": compute_balanced_accuracy(scores, labels, 0.5),
+        "global_balanced_accuracy_t05_coverage": coverage,
+        "global_balanced_accuracy_t05_abstain_as_wrong": (
+            score_balanced_accuracy_abstain_as_wrong(scores, labels, 0.5)
+        ),
         "global_balanced_accuracy_optimal": best_balanced_accuracy,
+        "global_balanced_accuracy_optimal_coverage": coverage,
+        "global_balanced_accuracy_optimal_abstain_as_wrong": (
+            score_balanced_accuracy_abstain_as_wrong(scores, labels, best_threshold)
+        ),
         "global_optimal_threshold": best_threshold,
         "per_dataset_avg_balanced_accuracy": per_dataset_average,
+        "per_dataset_avg_balanced_accuracy_coverage": coverage,
+        "per_dataset_avg_balanced_accuracy_abstain_as_wrong": _mean_lower_bound(
+            per_dataset_raw
+        ),
         "per_dataset": per_dataset,
         "invalid_scores": sum(1 for score in scores if score is None),
         "total_time_seconds": total_time,
@@ -98,7 +127,15 @@ def write_report(path: Path, report: LogprobReport) -> None:
 def log_summary(report: LogprobReport, output_path: Path) -> None:
     """Log a concise human-readable summary for operators."""
     logger.info("=" * 60)
-    logger.info("Global BA @ t=0.5:    %.4f", report["global_balanced_accuracy_t05"])
+    logger.info(
+        "Coverage:             %.3f (scored items)",
+        report["global_balanced_accuracy_t05_coverage"],
+    )
+    logger.info(
+        "Global BA @ t=0.5:    %.4f (abstain-as-wrong %.4f)",
+        report["global_balanced_accuracy_t05"],
+        report["global_balanced_accuracy_t05_abstain_as_wrong"],
+    )
     logger.info(
         "Global BA optimal:    %.4f (t=%.2f)",
         report["global_balanced_accuracy_optimal"],
@@ -117,10 +154,21 @@ def log_summary(report: LogprobReport, output_path: Path) -> None:
     logger.info("=" * 60)
     for dataset_name, metrics in sorted(report["per_dataset"].items()):
         logger.info(
-            "  %-20s %5d  BA=%.4f  t=%.2f",
+            "  %-20s %5d  BA=%.4f  t=%.2f  coverage %.3f",
             dataset_name,
             metrics["samples"],
             metrics["balanced_accuracy"],
             metrics["threshold"],
+            metrics["balanced_accuracy_coverage"],
         )
     logger.info("Saved: %s", output_path)
+
+
+def _mean_lower_bound(raw_metrics: dict[str, dict[str, float | int]]) -> float:
+    """Return the mean of the groups' abstain-as-wrong balanced accuracies."""
+    if not raw_metrics:
+        return 0.0
+    return sum(
+        float(metric["balanced_accuracy_abstain_as_wrong"])
+        for metric in raw_metrics.values()
+    ) / len(raw_metrics)

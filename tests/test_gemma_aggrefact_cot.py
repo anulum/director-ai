@@ -233,12 +233,17 @@ def test_unknown_responses_are_counted(tmp_path: Path) -> None:
 
 
 def test_per_dataset_metric_payloads(tmp_path: Path) -> None:
-    """Per-dataset report entries should include samples and accuracy."""
+    """Per-dataset entries include samples, accuracy, its coverage and its bound."""
     results = _run_main(tmp_path)
     per_dataset = cast(dict[str, dict[str, object]], results["per_dataset"])
     assert set(per_dataset) == {"AggreFact-CNN", "RAGTruth"}
     for metrics in per_dataset.values():
-        assert set(metrics) == {"samples", "balanced_accuracy"}
+        assert set(metrics) == {
+            "samples",
+            "balanced_accuracy",
+            "balanced_accuracy_coverage",
+            "balanced_accuracy_abstain_as_wrong",
+        }
 
 
 def test_sample_responses_are_truncated(tmp_path: Path) -> None:

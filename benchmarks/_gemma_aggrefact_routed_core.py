@@ -31,7 +31,9 @@ from benchmarks._judge_common import (
     aggregate_per_dataset,
     aggregate_per_family,
     compute_balanced_accuracy,
+    compute_balanced_accuracy_abstain_as_wrong,
     parse_response,
+    prediction_coverage,
 )
 
 logger = logging.getLogger(__name__)
@@ -44,6 +46,8 @@ class RoutedReport(TypedDict):
     method: str
     samples: int
     global_balanced_accuracy: float
+    global_balanced_accuracy_coverage: float
+    global_balanced_accuracy_abstain_as_wrong: float
     per_dataset: dict[str, DatasetMetric]
     per_family: dict[str, DatasetMetric]
     dataset_to_family: dict[str, str]
@@ -172,10 +176,11 @@ def evaluate_dataset(
             ba = compute_balanced_accuracy(preds, labels)
             eta = (total_samples - i - 1) * elapsed / (i + 1) / 60
             logger.info(
-                "[%d/%d] BA=%.4f unk=%d %.0fms/sample ETA=%.1fmin",
+                "[%d/%d] BA=%.4f coverage=%.3f unk=%d %.0fms/sample ETA=%.1fmin",
                 i + 1,
                 total_samples,
                 ba,
+                prediction_coverage(preds),
                 unknown,
                 1000 * elapsed / (i + 1),
                 eta,
@@ -219,6 +224,10 @@ def build_report(
         "method": "per-dataset prompt routing (summ/rag/claim families)",
         "samples": sample_count,
         "global_balanced_accuracy": compute_balanced_accuracy(preds, labels),
+        "global_balanced_accuracy_coverage": prediction_coverage(preds),
+        "global_balanced_accuracy_abstain_as_wrong": (
+            compute_balanced_accuracy_abstain_as_wrong(preds, labels)
+        ),
         "per_dataset": per_ds_metrics,
         "per_family": per_family_metrics,
         "dataset_to_family": DATASET_TO_FAMILY,
@@ -254,14 +263,31 @@ def log_summary(
     sample_count = report["samples"]
 
     logger.info("=" * 60)
-    logger.info("Global BA:    %.4f", report["global_balanced_accuracy"])
+    logger.info(
+        "Global BA:    %.4f (coverage %.3f, abstain-as-wrong %.4f)",
+        report["global_balanced_accuracy"],
+        report["global_balanced_accuracy_coverage"],
+        report["global_balanced_accuracy_abstain_as_wrong"],
+    )
     logger.info("Unknown:      %d (%.1f%%)", unknown, 100 * unknown / sample_count)
     logger.info("Time:         %.1fmin", total / 60)
     logger.info("=" * 60)
     logger.info("Per-family:")
     for fam, m in sorted(report["per_family"].items()):
-        logger.info("  %-8s %5d  %.4f", fam, m["samples"], m["balanced_accuracy"])
+        logger.info(
+            "  %-8s %5d  %.4f  coverage %.3f",
+            fam,
+            m["samples"],
+            m["balanced_accuracy"],
+            m["balanced_accuracy_coverage"],
+        )
     logger.info("Per-dataset:")
     for n, m in sorted(report["per_dataset"].items()):
-        logger.info("  %-20s %5d  %.4f", n, m["samples"], m["balanced_accuracy"])
+        logger.info(
+            "  %-20s %5d  %.4f  coverage %.3f",
+            n,
+            m["samples"],
+            m["balanced_accuracy"],
+            m["balanced_accuracy_coverage"],
+        )
     logger.info("Saved: %s", output_path)

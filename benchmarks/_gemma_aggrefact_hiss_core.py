@@ -23,6 +23,7 @@ from benchmarks._judge_common import (
     compute_balanced_accuracy,
     parse_response,
     parse_subclaims,
+    prediction_coverage,
 )
 
 logger = logging.getLogger(__name__)
@@ -162,10 +163,11 @@ def evaluate_dataset(
             mean_subclaims = sum(subclaim_counts) / len(subclaim_counts)
             eta = (total_samples - index - 1) * elapsed / (index + 1) / 60
             logger.info(
-                "[%d/%d] BA=%.4f unk=%d mean_sub=%.2f %.0fms/sample ETA=%.1fmin",
+                "[%d/%d] BA=%.4f coverage=%.3f unk=%d mean_sub=%.2f %.0fms/sample ETA=%.1fmin",
                 index + 1,
                 total_samples,
                 compute_balanced_accuracy(preds, labels),
+                prediction_coverage(preds),
                 unknown,
                 mean_subclaims,
                 1000 * elapsed / (index + 1),

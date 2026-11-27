@@ -17,6 +17,7 @@ from benchmarks._judge_common import (
     DATASET_TO_FAMILY,
     PROMPTS,
     compute_balanced_accuracy,
+    prediction_coverage,
 )
 from benchmarks._judge_common import parse_response as parse_verdict
 
@@ -158,10 +159,11 @@ def evaluate_dataset(
             elapsed = time.time() - started_at
             eta = (total_samples - index - 1) * elapsed / (index + 1) / 60
             logger.info(
-                "[%d/%d] BA=%.4f unk=%d %.0fms/sample ETA=%.1fmin",
+                "[%d/%d] BA=%.4f coverage=%.3f unk=%d %.0fms/sample ETA=%.1fmin",
                 index + 1,
                 total_samples,
                 compute_balanced_accuracy(preds, labels),
+                prediction_coverage(preds),
                 unknown,
                 1000 * elapsed / (index + 1),
                 eta,

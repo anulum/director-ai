@@ -208,10 +208,14 @@ def test_gemma_aggrefact_eval_cli_writes_report_from_protocol_modules(
     assert report["per_dataset"]["AggreFact-CNN"] == {
         "samples": 2,
         "balanced_accuracy": 1.0,
+        "balanced_accuracy_coverage": 1.0,
+        "balanced_accuracy_abstain_as_wrong": 1.0,
     }
     assert report["per_dataset"]["RAGTruth"] == {
         "samples": 2,
         "balanced_accuracy": 1.0,
+        "balanced_accuracy_coverage": 1.0,
+        "balanced_accuracy_abstain_as_wrong": 1.0,
     }
     calls = _read_jsonl(tmp_path / "llama_calls.jsonl")
     assert calls[0]["init"]["model_path"] == "/tmp/fake-gemma.gguf"

@@ -38,8 +38,11 @@ from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, cast
 
-from benchmarks._judge_common import compute_balanced_accuracy as balanced_accuracy
-from benchmarks._judge_common import parse_response
+from benchmarks._judge_common import (
+    ba_fields,
+    compute_balanced_accuracy_with_coverage,
+    parse_response,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -211,13 +214,14 @@ def main(argv: Sequence[str] | None = None) -> None:
 
         if (i + 1) % args.log_every == 0:
             elapsed = time.time() - t_start
-            ba = balanced_accuracy(preds, labels)
+            ba, coverage = compute_balanced_accuracy_with_coverage(preds, labels)
             eta = (len(ds) - i - 1) * elapsed / (i + 1) / 60
             logger.info(
-                "[%d/%d] BA=%.4f unk=%d %.0fms/sample ETA=%.1fmin",
+                "[%d/%d] BA=%.4f coverage=%.3f unk=%d %.0fms/sample ETA=%.1fmin",
                 i + 1,
                 len(ds),
                 ba,
+                coverage,
                 unknown,
                 1000 * elapsed / (i + 1),
                 eta,
@@ -228,7 +232,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         by_ds[d_][0].append(p_)
         by_ds[d_][1].append(l_)
     per_ds = {
-        d: {"samples": len(l_), "balanced_accuracy": balanced_accuracy(p_, l_)}
+        d: {"samples": len(l_), **ba_fields("balanced_accuracy", p_, l_)}
         for d, (p_, l_) in by_ds.items()
     }
 
@@ -237,7 +241,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "model": args.model,
         "backend": "transformers",
         "samples": len(ds),
-        "global_balanced_accuracy": balanced_accuracy(preds, labels),
+        **ba_fields("global_balanced_accuracy", preds, labels),
         "per_dataset": per_ds,
         "predictions": preds,
         "labels": labels,
@@ -255,12 +259,23 @@ def main(argv: Sequence[str] | None = None) -> None:
     Path(args.output).write_text(json.dumps(results, indent=2))
 
     logger.info("=" * 60)
-    logger.info("Global BA: %.4f", results["global_balanced_accuracy"])
+    logger.info(
+        "Global BA: %.4f (coverage %.3f, abstain-as-wrong %.4f)",
+        results["global_balanced_accuracy"],
+        results["global_balanced_accuracy_coverage"],
+        results["global_balanced_accuracy_abstain_as_wrong"],
+    )
     logger.info("Unknown:   %d (%.1f%%)", unknown, 100 * unknown / len(ds))
     logger.info("Time:      %.1fmin", total / 60)
     logger.info("=" * 60)
     for n, m in sorted(per_ds.items()):
-        logger.info("  %-20s %5d  %.4f", n, m["samples"], m["balanced_accuracy"])
+        logger.info(
+            "  %-20s %5d  %.4f  coverage %.3f",
+            n,
+            m["samples"],
+            m["balanced_accuracy"],
+            m["balanced_accuracy_coverage"],
+        )
 
 
 if __name__ == "__main__":

@@ -14,6 +14,10 @@ from collections.abc import Mapping, Sequence
 from typing import Protocol, cast
 
 from benchmarks._gemma_aggrefact_eval_schema import AggreFactDataset, DatasetLoader
+from benchmarks._judge_common import (
+    score_balanced_accuracy_abstain_as_wrong,
+    score_coverage,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +107,11 @@ def compute_balanced_accuracy(
     labels: Sequence[int],
     threshold: float = 0.5,
 ) -> float:
-    """Compute balanced accuracy while ignoring missing score values."""
+    """Compute balanced accuracy while ignoring missing score values.
+
+    A report saves it with its coverage, never alone; see
+    ``benchmarks._judge_common.score_coverage``.
+    """
     positive = 0
     negative = 0
     true_positive = 0
@@ -159,6 +167,12 @@ def per_dataset_sweep(
             "samples": len(dataset_labels),
             "balanced_accuracy": balanced_accuracy,
             "threshold": threshold,
+            "balanced_accuracy_coverage": score_coverage(dataset_scores),
+            "balanced_accuracy_abstain_as_wrong": (
+                score_balanced_accuracy_abstain_as_wrong(
+                    dataset_scores, dataset_labels, threshold
+                )
+            ),
         }
         total_balanced_accuracy += balanced_accuracy
     dataset_count = len(metrics)
@@ -215,10 +229,11 @@ def evaluate_dataset(
             elapsed = time.time() - started_at
             eta = (total_samples - index - 1) * elapsed / (index + 1) / 60
             logger.info(
-                "[%d/%d] BA@0.5=%.4f %.0fms/sample ETA=%.1fmin",
+                "[%d/%d] BA@0.5=%.4f coverage=%.3f %.0fms/sample ETA=%.1fmin",
                 index + 1,
                 total_samples,
                 compute_balanced_accuracy(scores, labels, 0.5),
+                score_coverage(scores),
                 1000 * elapsed / (index + 1),
                 eta,
             )

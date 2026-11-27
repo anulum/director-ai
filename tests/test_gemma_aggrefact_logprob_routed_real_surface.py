@@ -264,15 +264,47 @@ def test_gemma_aggrefact_logprob_routed_cli_writes_report_from_protocol_modules(
         "AggreFact-CNN": {
             "samples": 2,
             "balanced_accuracy": 1.0,
+            "balanced_accuracy_coverage": 1.0,
+            "balanced_accuracy_abstain_as_wrong": 1.0,
             "threshold": 0.25,
         },
-        "RAGTruth": {"samples": 2, "balanced_accuracy": 1.0, "threshold": 0.25},
-        "Wice": {"samples": 2, "balanced_accuracy": 1.0, "threshold": 0.25},
+        "RAGTruth": {
+            "samples": 2,
+            "balanced_accuracy": 1.0,
+            "balanced_accuracy_coverage": 1.0,
+            "balanced_accuracy_abstain_as_wrong": 1.0,
+            "threshold": 0.25,
+        },
+        "Wice": {
+            "samples": 2,
+            "balanced_accuracy": 1.0,
+            "balanced_accuracy_coverage": 1.0,
+            "balanced_accuracy_abstain_as_wrong": 1.0,
+            "threshold": 0.25,
+        },
     }
     assert report["per_family"] == {
-        "claim": {"samples": 2, "balanced_accuracy": 1.0, "threshold": 0.25},
-        "rag": {"samples": 2, "balanced_accuracy": 1.0, "threshold": 0.25},
-        "summ": {"samples": 2, "balanced_accuracy": 1.0, "threshold": 0.25},
+        "claim": {
+            "samples": 2,
+            "balanced_accuracy": 1.0,
+            "balanced_accuracy_coverage": 1.0,
+            "balanced_accuracy_abstain_as_wrong": 1.0,
+            "threshold": 0.25,
+        },
+        "rag": {
+            "samples": 2,
+            "balanced_accuracy": 1.0,
+            "balanced_accuracy_coverage": 1.0,
+            "balanced_accuracy_abstain_as_wrong": 1.0,
+            "threshold": 0.25,
+        },
+        "summ": {
+            "samples": 2,
+            "balanced_accuracy": 1.0,
+            "balanced_accuracy_coverage": 1.0,
+            "balanced_accuracy_abstain_as_wrong": 1.0,
+            "threshold": 0.25,
+        },
     }
 
     calls = _read_jsonl(call_log)

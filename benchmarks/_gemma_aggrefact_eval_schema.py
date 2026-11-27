@@ -14,6 +14,8 @@ from contextlib import AbstractContextManager
 from types import TracebackType
 from typing import Protocol, TypedDict
 
+from benchmarks._judge_common import ba_fields
+
 JUDGE_PROMPT = """You are a fact-checking assistant. Decide if the CLAIM is fully supported by the CONTEXT.
 
 CONTEXT:
@@ -30,6 +32,35 @@ class DatasetMetric(TypedDict):
 
     samples: int
     balanced_accuracy: float
+    balanced_accuracy_coverage: float
+    balanced_accuracy_abstain_as_wrong: float
+
+
+def dataset_metric(preds: Sequence[int], labels: Sequence[int]) -> DatasetMetric:
+    """Return one group's balanced accuracy with its coverage and abstain-as-wrong figure.
+
+    Parameters
+    ----------
+    preds : Sequence[int]
+        The group's predictions, 1, 0 or -1 for unparsable.
+    labels : Sequence[int]
+        The group's gold labels, one per prediction.
+
+    Returns
+    -------
+    DatasetMetric
+        The sample count, the balanced accuracy over answered items, their
+        coverage, and the balanced accuracy counting each -1 as wrong.
+    """
+    fields = ba_fields("balanced_accuracy", list(preds), list(labels))
+    return {
+        "samples": len(labels),
+        "balanced_accuracy": fields["balanced_accuracy"],
+        "balanced_accuracy_coverage": fields["balanced_accuracy_coverage"],
+        "balanced_accuracy_abstain_as_wrong": fields[
+            "balanced_accuracy_abstain_as_wrong"
+        ],
+    }
 
 
 class EvalReport(TypedDict):
@@ -39,6 +70,8 @@ class EvalReport(TypedDict):
     backend: str
     samples: int
     global_balanced_accuracy: float
+    global_balanced_accuracy_coverage: float
+    global_balanced_accuracy_abstain_as_wrong: float
     per_dataset: dict[str, DatasetMetric]
     unknown_predictions: int
     total_time_seconds: float

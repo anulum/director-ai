@@ -28,9 +28,11 @@ from benchmarks._gemma_aggrefact_eval_schema import (
     ModelFactory,
     TokenizerFactory,
     TorchModule,
+    dataset_metric,
 )
 from benchmarks._judge_common import (
-    compute_balanced_accuracy,
+    compute_balanced_accuracy_abstain_as_wrong,
+    compute_balanced_accuracy_with_coverage,
     parse_response,
 )
 
@@ -257,13 +259,16 @@ def evaluate_dataset(
 
         if (index + 1) % log_every == 0:
             elapsed_total = time.time() - t_start
-            current_ba = compute_balanced_accuracy(preds, labels)
+            current_ba, current_coverage = compute_balanced_accuracy_with_coverage(
+                preds, labels
+            )
             eta_s = (len(dataset) - index - 1) * (elapsed_total / (index + 1))
             logger.info(
-                "[%d/%d] BA=%.4f unk=%d %.0fms/sample ETA=%.1fmin",
+                "[%d/%d] BA=%.4f coverage=%.3f unk=%d %.0fms/sample ETA=%.1fmin",
                 index + 1,
                 len(dataset),
                 current_ba,
+                current_coverage,
                 unknown_count,
                 1000 * elapsed_total / (index + 1),
                 eta_s / 60,
@@ -272,11 +277,16 @@ def evaluate_dataset(
     per_dataset = _per_dataset_metrics(preds, labels, datasets)
     total_time = time.time() - t_start
     sorted_latencies = sorted(latencies)
+    global_ba, global_coverage = compute_balanced_accuracy_with_coverage(preds, labels)
     return {
         "model": model,
         "backend": backend_name,
         "samples": len(dataset),
-        "global_balanced_accuracy": compute_balanced_accuracy(preds, labels),
+        "global_balanced_accuracy": global_ba,
+        "global_balanced_accuracy_coverage": global_coverage,
+        "global_balanced_accuracy_abstain_as_wrong": (
+            compute_balanced_accuracy_abstain_as_wrong(preds, labels)
+        ),
         "per_dataset": per_dataset,
         "unknown_predictions": unknown_count,
         "total_time_seconds": total_time,
@@ -297,18 +307,12 @@ def _per_dataset_metrics(
     labels: Sequence[int],
     datasets: Sequence[str],
 ) -> dict[str, DatasetMetric]:
-    """Compute balanced accuracy for each dataset."""
+    """Compute balanced accuracy, with its coverage and abstain-as-wrong figure, per dataset."""
     grouped: dict[str, tuple[list[int], list[int]]] = defaultdict(lambda: ([], []))
     for pred, label, dataset in zip(preds, labels, datasets, strict=True):
         grouped[dataset][0].append(pred)
         grouped[dataset][1].append(label)
     return {
-        dataset: {
-            "samples": len(dataset_labels),
-            "balanced_accuracy": compute_balanced_accuracy(
-                dataset_preds,
-                dataset_labels,
-            ),
-        }
+        dataset: dataset_metric(dataset_preds, dataset_labels)
         for dataset, (dataset_preds, dataset_labels) in grouped.items()
     }

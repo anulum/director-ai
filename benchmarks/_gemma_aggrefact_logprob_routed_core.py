@@ -14,7 +14,12 @@ from collections.abc import Mapping, Sequence
 from typing import Protocol, cast
 
 from benchmarks._gemma_aggrefact_eval_schema import AggreFactDataset, DatasetLoader
-from benchmarks._judge_common import DATASET_TO_FAMILY, PROMPTS
+from benchmarks._judge_common import (
+    DATASET_TO_FAMILY,
+    PROMPTS,
+    score_balanced_accuracy_abstain_as_wrong,
+    score_coverage,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +104,11 @@ def balanced_accuracy(
     labels: Sequence[int],
     threshold: float = 0.5,
 ) -> float:
-    """Compute balanced accuracy while ignoring missing score values."""
+    """Compute balanced accuracy while ignoring missing score values.
+
+    A report saves it with its coverage, never alone; see
+    ``benchmarks._judge_common.score_coverage``.
+    """
     positive = 0
     negative = 0
     true_positive = 0
@@ -226,10 +235,11 @@ def evaluate_dataset(
             eta = (total_samples - index - 1) * elapsed / (index + 1) / 60
             invalid = sum(1 for value in scores if value is None)
             logger.info(
-                "[%d/%d] BA@0.5=%.4f invalid=%d %.0fms/sample ETA=%.1fmin",
+                "[%d/%d] BA@0.5=%.4f coverage=%.3f invalid=%d %.0fms/sample ETA=%.1fmin",
                 index + 1,
                 total_samples,
                 balanced_accuracy(scores, labels, 0.5),
+                score_coverage(scores),
                 invalid,
                 1000 * elapsed / (index + 1),
                 eta,
@@ -271,6 +281,12 @@ def _per_group_sweep(
             "samples": len(group_labels),
             "balanced_accuracy": group_balanced_accuracy,
             "threshold": threshold,
+            "balanced_accuracy_coverage": score_coverage(group_scores),
+            "balanced_accuracy_abstain_as_wrong": (
+                score_balanced_accuracy_abstain_as_wrong(
+                    group_scores, group_labels, threshold
+                )
+            ),
         }
         total_balanced_accuracy += group_balanced_accuracy
     group_count = len(metrics)

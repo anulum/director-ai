@@ -45,6 +45,12 @@ the leaderboard's threshold-0.50 convention (75.6 percent); the committed local
 packet reports 75.8 percent on the same per-dataset-mean metric at threshold
 0.46.
 
+Coverage: the classifiers in the table (FactCG, MiniCheck, AlignScore, HHEM)
+score every item, so their coverage is 100 percent. The table does not give the
+coverage of its LLM rows. Our own LLM-as-judge benchmarks drop an answer they cannot
+parse from the balanced accuracy, so every report saves the coverage beside it,
+and the balanced accuracy with each such answer counted as wrong.
+
 ### Visual Comparison
 
 ```mermaid

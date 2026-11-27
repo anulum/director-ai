@@ -200,6 +200,16 @@ def test_paladin_mini_benchmark_cli_writes_schema_and_metrics(tmp_path: Path) ->
     ]
     assert payload["unknown_predictions"] == 0
     assert payload["per_dataset"] == {
-        "AggreFact-CNN": {"balanced_accuracy": 0.5, "samples": 2},
-        "RAGTruth": {"balanced_accuracy": 0.5, "samples": 2},
+        "AggreFact-CNN": {
+            "samples": 2,
+            "balanced_accuracy": 0.5,
+            "balanced_accuracy_coverage": 1.0,
+            "balanced_accuracy_abstain_as_wrong": 0.5,
+        },
+        "RAGTruth": {
+            "samples": 2,
+            "balanced_accuracy": 0.5,
+            "balanced_accuracy_coverage": 1.0,
+            "balanced_accuracy_abstain_as_wrong": 0.5,
+        },
     }
