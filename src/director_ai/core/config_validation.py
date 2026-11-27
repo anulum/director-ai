@@ -21,10 +21,31 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from .config_profiles import PROFILE_DEFINITIONS
+
 if TYPE_CHECKING:
     from .config import DirectorConfig
 
 logger = logging.getLogger("DirectorAI.Config")
+
+
+def _profile_turns_nli_off(cfg: DirectorConfig) -> bool:
+    """Return whether the config's profile explicitly sets ``use_nli`` to False.
+
+    Such a choice must survive a reconstruction of the config (``dataclasses.replace``,
+    or ``DirectorConfig(**config.__dict__)``), which runs this normalisation again.
+
+    Parameters
+    ----------
+    cfg : DirectorConfig
+        The configuration being normalised.
+
+    Returns
+    -------
+    bool
+        True when the profile named by ``cfg.profile`` defines ``use_nli=False``.
+    """
+    return PROFILE_DEFINITIONS.get(cfg.profile, {}).get("use_nli") is False
 
 
 def _require_unit_interval(name: str, value: float) -> None:
@@ -66,7 +87,15 @@ def validate_and_normalize(cfg: DirectorConfig) -> None:
     else:
         # mode is validated to general/grounded/auto above, so the non-general
         # branch is exactly grounded or auto.
-        if cfg.use_nli or cfg.hybrid_retrieval or cfg.reranker_enabled:
+        # Retrieval features imply NLI, unless the profile itself turned NLI
+        # off: then the profile's explicit choice stands, so a config rebuilt
+        # from it (dataclasses.replace, serve's --mode, --dev and --production)
+        # keeps scoring without the model. A caller who passes use_nli=True
+        # still gets NLI.
+        keep_profile_choice = not cfg.use_nli and _profile_turns_nli_off(cfg)
+        if (
+            cfg.use_nli or cfg.hybrid_retrieval or cfg.reranker_enabled
+        ) and not keep_profile_choice:
             object.__setattr__(cfg, "use_nli", True)
         if cfg.retrieval_abstention_threshold <= 0:
             object.__setattr__(cfg, "retrieval_abstention_threshold", 0.3)

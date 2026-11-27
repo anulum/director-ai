@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 939
+    "test_files": 940
   },
   "documentation": {
     "public_pages": [
@@ -6926,6 +6926,7 @@
       "tests/test_production_guard.py",
       "tests/test_production_guard_real_surface.py",
       "tests/test_production_scaffold_check.py",
+      "tests/test_profile_choices_survive_reconstruction.py",
       "tests/test_prompt_guard.py",
       "tests/test_prompt_risk_routing.py",
       "tests/test_proto_serialization.py",

@@ -388,6 +388,17 @@ the old behaviour can be had back.
 
 ### Fixed
 
+- A profile that turns NLI off keeps it off when its configuration is
+  rebuilt. In the auto and grounded modes, normalisation forces
+  `use_nli=True` whenever hybrid retrieval or the reranker is on, and both are
+  on by default. `from_profile` set its profile's values back afterwards, but
+  any rebuild ran the normalisation again: `dataclasses.replace`, and
+  `serve`'s `--mode`, `--dev` and `--production`. So `serve --profile fast
+  --dev` loaded the NLI model, on a profile documented as having none. The
+  normalisation now keeps `use_nli=False` when the configuration's own profile
+  sets it: fast, lite, rules, embed, creative and customer_support. General
+  mode still requires NLI, and a caller who passes `use_nli=True` still gets
+  it.
 - The multi-agent handoff cookbook documented an API that does not exist
   (`guardian.register`, `HandoffScorer(scorer=…)`, `verdict.halted`,
   `report_halt`, `SwarmMetrics.record`, `DirectorLangGraphGuard`,
