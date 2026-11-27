@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 960
+    "test_files": 964
   },
   "documentation": {
     "public_pages": [
@@ -6335,6 +6335,7 @@
       "tests/test_agent_identity.py",
       "tests/test_agent_native_grounding.py",
       "tests/test_agent_passport_registry.py",
+      "tests/test_agent_passport_registry_input_refusals.py",
       "tests/test_agent_preflight.py",
       "tests/test_agent_profile.py",
       "tests/test_agent_providers.py",
@@ -6571,6 +6572,7 @@
       "tests/test_event_feedback/test_transport.py",
       "tests/test_evidence.py",
       "tests/test_evidence_firewall.py",
+      "tests/test_evidence_firewall_source_owner_admission.py",
       "tests/test_evidence_kit.py",
       "tests/test_evidence_packet.py",
       "tests/test_evidence_packet_real_surface.py",
@@ -6941,6 +6943,7 @@
       "tests/test_production_guard.py",
       "tests/test_production_guard_real_surface.py",
       "tests/test_production_scaffold_check.py",
+      "tests/test_production_scaffold_report_serialisation.py",
       "tests/test_profile_choices_survive_reconstruction.py",
       "tests/test_prompt_guard.py",
       "tests/test_prompt_risk_routing.py",
@@ -7080,6 +7083,7 @@
       "tests/test_safety_ops_mixin.py",
       "tests/test_safety_protocol.py",
       "tests/test_sanitizer.py",
+      "tests/test_sanitizer_allowlist_reduces_base64_weight.py",
       "tests/test_sanitizer_invisible_marks.py",
       "tests/test_sbom_generation.py",
       "tests/test_scorer_backend.py",

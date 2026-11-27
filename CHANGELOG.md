@@ -437,6 +437,10 @@ the old behaviour can be had back.
 
 ### Fixed
 
+- Tests cover ten statements that the unanchored coverage exclusion pattern
+  `pass` hid: the passport registry's input refusals, the production scaffold
+  report's dictionaries, the evidence firewall's passing source-owner check and
+  the sanitizer's allowlisted base64 weight.
 - `benchmarks/_common.py`: `RESULTS_ENV` has its docstring again. An earlier
   change put `COMMIT_REVISION` between the name and its string.
 - The quality ratchet's notebook-types baseline records the 14 shell-escape
