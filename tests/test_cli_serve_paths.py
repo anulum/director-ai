@@ -25,33 +25,40 @@ from director_ai import _cli_serve
 from director_ai.core.config import DirectorConfig
 
 
+@dataclass
 class FakeDirectorConfig:
-    """A configuration stand-in that records how the CLI built it."""
+    """A configuration stand-in that records how the CLI built it.
+
+    Like the real configuration, it applies the ``DIRECTOR_<FIELD>`` variables
+    when it is built from the environment, so serve's multi-worker export can
+    rebuild it.
+    """
 
     from_env_calls: ClassVar[int] = 0
     from_profile_calls: ClassVar[list[tuple[str, bool]]] = []
 
-    def __init__(
-        self,
-        *,
-        profile: str = "default",
-        mode: str = "general",
-        server_host: str = "",
-        server_port: int = 0,
-        cors_origins: str = "",
-    ) -> None:
-        """Hold the fields the CLI reads and writes."""
-        self.profile = profile
-        self.mode = mode
-        self.server_host = server_host
-        self.server_port = server_port
-        self.cors_origins = cors_origins
+    profile: str = "default"
+    mode: str = "general"
+    server_host: str = ""
+    server_port: int = 0
+    cors_origins: str = ""
+
+    def _with_environment(self) -> FakeDirectorConfig:
+        """Apply the ``DIRECTOR_*`` variable of every field but the profile."""
+        for name in ("mode", "server_host", "cors_origins"):
+            value = os.environ.get(f"DIRECTOR_{name.upper()}")
+            if value is not None:
+                setattr(self, name, value)
+        port = os.environ.get("DIRECTOR_SERVER_PORT")
+        if port is not None:
+            self.server_port = int(port)
+        return self
 
     @classmethod
     def from_env(cls) -> FakeDirectorConfig:
         """Count the call and return an environment configuration."""
         cls.from_env_calls += 1
-        return cls(profile="env-profile")
+        return cls(profile="env-profile")._with_environment()
 
     @classmethod
     def from_profile(
@@ -59,7 +66,8 @@ class FakeDirectorConfig:
     ) -> FakeDirectorConfig:
         """Record the profile and whether the environment was asked for."""
         cls.from_profile_calls.append((profile, with_environment))
-        return cls(profile=profile)
+        config = cls(profile=profile)
+        return config._with_environment() if with_environment else config
 
 
 def _module(monkeypatch: pytest.MonkeyPatch, name: str, **members: object) -> None:
@@ -221,10 +229,27 @@ def test_serve_rejects_invalid_port_worker_and_transport(
     assert "http" in capsys.readouterr().out
 
 
+_WORKER_VARIABLES = (
+    "DIRECTOR_PROFILE",
+    "DIRECTOR_SERVER_HOST",
+    "DIRECTOR_SERVER_PORT",
+    "DIRECTOR_MODE",
+    "DIRECTOR_CORS_ORIGINS",
+    "DIRECTOR_PRODUCTION_MODE",
+)
+"""The variables serve may export for its workers in these tests."""
+
+
+def _forget_worker_variables(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unset the worker variables now, and restore them after the test."""
+    for name in _WORKER_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+
+
 def test_serve_multi_worker_sets_environment_and_factory_target(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Several workers use the app factory; the profile is built with the environment."""
+    """Several workers use the app factory and get serve's resolved bind address."""
     _install_fake_config(monkeypatch)
     calls = _recording_uvicorn(monkeypatch)
 
@@ -233,7 +258,7 @@ def test_serve_multi_worker_sets_environment_and_factory_target(
         return {"config": config}
 
     _module(monkeypatch, "director_ai.server", create_app=fake_create_app)
-    monkeypatch.delenv("DIRECTOR_PROFILE", raising=False)
+    _forget_worker_variables(monkeypatch)
 
     _cli_serve._cmd_serve(
         [
@@ -248,7 +273,7 @@ def test_serve_multi_worker_sets_environment_and_factory_target(
         ],
     )
 
-    assert FakeDirectorConfig.from_profile_calls == [("fast", True)]
+    assert set(FakeDirectorConfig.from_profile_calls) == {("fast", True)}
     assert calls == [
         {
             "app": "director_ai.server:create_app",
@@ -261,6 +286,96 @@ def test_serve_multi_worker_sets_environment_and_factory_target(
     assert os.environ["DIRECTOR_PROFILE"] == "fast"
     assert os.environ["DIRECTOR_SERVER_HOST"] == "localhost"
     assert os.environ["DIRECTOR_SERVER_PORT"] == "9100"
+    assert "DIRECTOR_MODE" not in os.environ
+    assert "DIRECTOR_CORS_ORIGINS" not in os.environ
+
+
+def test_serve_multi_worker_exports_mode_and_cors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``--mode`` and ``--cors-origins`` reach the workers' environment."""
+    _install_fake_config(monkeypatch)
+    _recording_uvicorn(monkeypatch)
+    _module(monkeypatch, "director_ai.server", create_app=lambda config: config)
+    _forget_worker_variables(monkeypatch)
+
+    _cli_serve._cmd_serve(
+        [
+            "--profile",
+            "fast",
+            "--mode",
+            "grounded",
+            "--cors-origins",
+            "https://app.example",
+            "--workers",
+            "2",
+        ],
+    )
+
+    assert os.environ["DIRECTOR_MODE"] == "grounded"
+    assert os.environ["DIRECTOR_CORS_ORIGINS"] == "https://app.example"
+
+
+def _clear_director_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unset every ``DIRECTOR_*`` variable for this test."""
+    for name in [name for name in os.environ if name.startswith("DIRECTOR_")]:
+        monkeypatch.delenv(name)
+
+
+def test_worker_environment_rebuilds_the_resolved_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The exported variables make a worker's build equal serve's configuration."""
+    _clear_director_environment(monkeypatch)
+    monkeypatch.setenv("DIRECTOR_MODE", "auto")
+    config = DirectorConfig.from_profile("fast", with_environment=True)
+    config = DirectorConfig(**{**config.__dict__, "mode": "grounded"})
+    config.server_host = "127.0.0.1"
+    config.server_port = 9100
+    config.cors_origins = "https://app.example"
+
+    variables = _cli_serve._worker_environment(config, "fast")
+
+    assert variables["DIRECTOR_PROFILE"] == "fast"
+    assert variables["DIRECTOR_MODE"] == "grounded"
+    assert variables["DIRECTOR_SERVER_PORT"] == "9100"
+    assert variables["DIRECTOR_CORS_ORIGINS"] == "https://app.example"
+    assert os.environ["DIRECTOR_MODE"] == "auto"
+    assert "DIRECTOR_PROFILE" not in os.environ
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+    assert _cli_serve._worker_config("fast") == config
+
+
+def test_each_variable_is_written_as_the_environment_reads_it() -> None:
+    """Flags are lower-case words; numbers and text are written as they print."""
+    assert _cli_serve._as_variable("production_mode", True) == "true"
+    assert _cli_serve._as_variable("production_mode", False) == "false"
+    assert _cli_serve._as_variable("server_port", 9100) == "9100"
+    assert _cli_serve._as_variable("coherence_threshold", 0.71) == "0.71"
+    assert _cli_serve._as_variable("mode", "grounded") == "grounded"
+
+
+def test_a_field_no_variable_can_carry_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A differing list stops serve rather than leaving the workers without it."""
+    _clear_director_environment(monkeypatch)
+    monkeypatch.setattr(_cli_serve, "_worker_config", lambda profile: DirectorConfig())
+    with pytest.raises(ValueError, match="cannot hand api_keys"):
+        _cli_serve._worker_environment(DirectorConfig(api_keys=["key-a"]), "default")
+
+
+def test_a_worker_build_that_never_matches_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If the rebuilt configuration still differs, serve refuses to start."""
+    _clear_director_environment(monkeypatch)
+    monkeypatch.setattr(
+        _cli_serve, "_worker_config", lambda profile: DirectorConfig(mode="general")
+    )
+    with pytest.raises(ValueError, match="still differs from serve's in mode"):
+        _cli_serve._worker_environment(DirectorConfig(mode="grounded"), "default")
 
 
 def test_serve_grpc_starts_and_waits(

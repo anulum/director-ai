@@ -405,6 +405,11 @@ the old behaviour can be had back.
 
 ### Fixed
 
+- `serve --workers N` (N > 1) gives every worker the configuration `serve`
+  resolved. The workers had received only the profile, host and port, and lost
+  `--mode`, `--cors-origins` and the `--dev`/`--production` run mode. `serve`
+  now exports every field a worker would otherwise build differently, and
+  refuses to start when a field cannot be carried by an environment variable.
 - A profile that turns NLI off keeps it off when its configuration is
   rebuilt. In the auto and grounded modes, normalisation forces
   `use_nli=True` whenever hybrid retrieval or the reranker is on, and both are

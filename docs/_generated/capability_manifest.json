@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 944
+    "test_files": 945
   },
   "documentation": {
     "public_pages": [
@@ -7094,6 +7094,7 @@
       "tests/test_sentinel_judge_analyser.py",
       "tests/test_sentinel_judge_analyser_real_surface.py",
       "tests/test_serve_profile_environment.py",
+      "tests/test_serve_workers_share_the_cli_options.py",
       "tests/test_server.py",
       "tests/test_server_audit.py",
       "tests/test_server_auth.py",

@@ -15,6 +15,9 @@ from __future__ import annotations
 import json
 import os
 import sys
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import fields
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -51,6 +54,107 @@ def _apply_run_mode(config: DirectorConfig, run_mode: str) -> DirectorConfig:
         print("       Pass --production to confirm, or --dev for a dev server.")
         sys.exit(1)
     return config
+
+
+_WORKER_ENVIRONMENT_ROUNDS = 3
+"""How many times :func:`_worker_environment` rebuilds a worker's configuration."""
+
+
+def _worker_config(profile: str) -> DirectorConfig:
+    """Build the configuration the server's app factory builds in a worker.
+
+    This mirrors ``director_ai.server.create_app`` called without a
+    configuration: the named profile with the environment applied, or the
+    environment alone for the default profile.
+    """
+    from director_ai.core.config import DirectorConfig
+
+    if profile and profile != "default":
+        return DirectorConfig.from_profile(profile, with_environment=True)
+    return DirectorConfig.from_env()
+
+
+def _as_variable(name: str, value: object) -> str:
+    """Return ``value`` as the text a ``DIRECTOR_*`` variable carries for it.
+
+    Raises
+    ------
+    ValueError
+        If ``value`` is not a bool, int, float or str.
+    """
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float | str):
+        return str(value)
+    raise ValueError(
+        f"serve cannot hand {name}={value!r} to its workers through the environment"
+    )
+
+
+@contextmanager
+def _environment(variables: Mapping[str, str]) -> Iterator[None]:
+    """Set ``variables`` in ``os.environ`` for the block, then restore it exactly."""
+    saved = {name: os.environ.get(name) for name in variables}
+    os.environ.update(variables)
+    try:
+        yield
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
+def _worker_environment(config: DirectorConfig, profile: str) -> dict[str, str]:
+    """Return the variables that make every worker build ``config``.
+
+    With ``--workers`` above one, uvicorn starts the app factory in each worker,
+    and the factory builds its configuration from the environment. ``serve``
+    resolves more than the environment holds: the bind address, ``--mode``, the
+    ``--dev`` or ``--production`` run mode, ``--cors-origins``, and whatever the
+    run mode's validation set on the way. This builds the configuration a
+    worker would, exports every field whose value differs from ``config``, and
+    rebuilds until the two are equal, so N workers serve what one worker would.
+
+    Parameters
+    ----------
+    config : DirectorConfig
+        The configuration ``serve`` resolved, run mode and bind address applied.
+    profile : str
+        The ``--profile`` name, ``"default"`` when none was given.
+
+    Returns
+    -------
+    dict[str, str]
+        ``DIRECTOR_PROFILE`` and a ``DIRECTOR_<FIELD>`` for each differing field.
+
+    Raises
+    ------
+    ValueError
+        If a differing field is not a bool, int, float or str, or the worker's
+        configuration still differs after the last rebuild.
+    """
+    exported = {"DIRECTOR_PROFILE": profile}
+    differing: list[str] = []
+    for _ in range(_WORKER_ENVIRONMENT_ROUNDS):
+        with _environment(exported):
+            worker = _worker_config(profile)
+        differing = [
+            item.name
+            for item in fields(config)
+            if getattr(worker, item.name) != getattr(config, item.name)
+        ]
+        if not differing:
+            return exported
+        for name in differing:
+            exported[f"DIRECTOR_{name.upper()}"] = _as_variable(
+                name, getattr(config, name)
+            )
+    raise ValueError(
+        "the workers' configuration still differs from serve's in "
+        f"{', '.join(differing)}"
+    )
 
 
 def _resolve_bind_host(
@@ -191,9 +295,7 @@ def _cmd_serve(args: list[str]) -> None:
     if workers > 1:
         import os
 
-        os.environ["DIRECTOR_PROFILE"] = profile
-        os.environ["DIRECTOR_SERVER_HOST"] = host
-        os.environ["DIRECTOR_SERVER_PORT"] = str(port)
+        os.environ.update(_worker_environment(config, profile))
         uvicorn.run(
             "director_ai.server:create_app",
             factory=True,
