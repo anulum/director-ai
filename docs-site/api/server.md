@@ -98,6 +98,10 @@ local model paths remain valid for air-gapped deployments and are reported
 without exposing the full path. Unauthenticated health probes receive only
 `status` and licence class fields.
 
+Review averages preserve recorded zero values. Averages with no recorded
+samples are `null` in the statistics JSON and appear as `N/A` on the
+dashboard.
+
 ## Review Request
 
 ```bash

@@ -19,7 +19,10 @@ import pytest
 from starlette.requests import Request
 from starlette.types import Scope
 
+from director_ai.core.metrics import MetricsCollector
+from director_ai.core.stats import StatsStore
 from director_ai.core.types import CoherenceScore, ReviewResult
+from director_ai.routers import stats as stats_router
 
 try:
     from fastapi.testclient import TestClient
@@ -248,6 +251,73 @@ class TestDashboard:
         resp = client.get("/v1/dashboard")
         assert resp.status_code == 200
         assert "Approval Rate" in resp.text
+
+    @pytest.mark.parametrize(
+        ("score", "latency", "displayed_score", "displayed_latency"),
+        [
+            (None, None, "N/A", "N/A"),
+            (0.0, 0.0, "0.0", "0.0 ms"),
+            (0.625, 12.5, "0.625", "12.5 ms"),
+        ],
+    )
+    def test_dashboard_sqlite_averages(
+        self,
+        tmp_path: Path,
+        score: float | None,
+        latency: float | None,
+        displayed_score: str,
+        displayed_latency: str,
+    ) -> None:
+        """Preserve stored averages across SQLite JSON and HTML views."""
+        db_path = tmp_path / "stats.db"
+        store = StatsStore(db_path)
+        try:
+            store.record_review(approved=False, score=score, latency_ms=latency)
+            store.record_review(approved=False)
+        finally:
+            store.close()
+
+        config = DirectorConfig(
+            use_nli=False, stats_backend="sqlite", stats_db_path=str(db_path)
+        )
+        with TestClient(create_app(config)) as stats_client:
+            summary = stats_client.get("/v1/stats")
+            hourly = stats_client.get("/v1/stats/hourly?days=1")
+            dashboard = stats_client.get("/v1/dashboard")
+
+        assert summary.status_code == hourly.status_code == dashboard.status_code == 200
+        assert summary.json()["total"] == 2
+        assert summary.json()["avg_score"] == score
+        assert summary.json()["avg_latency_ms"] == latency
+        assert [row["avg_score"] for row in hourly.json()["data"]] == [score]
+        assert f">Avg Score</th><td>{displayed_score}</td>" in dashboard.text
+        assert f">Avg Latency</th><td>{displayed_latency}</td>" in dashboard.text
+
+    def test_dashboard_prometheus_zero_averages(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Render zero observed by the process collector as numeric data."""
+        collector = MetricsCollector()
+        monkeypatch.setattr(stats_router, "metrics", collector)
+        config = DirectorConfig(use_nli=False, stats_backend="prometheus")
+        with TestClient(create_app(config)) as stats_client:
+            empty = stats_client.get("/v1/stats")
+            assert empty.status_code == 200
+            assert empty.json()["avg_score"] is None
+            assert empty.json()["avg_latency_ms"] is None
+
+            collector.inc("reviews_total")
+            collector.observe("coherence_score", 0.0)
+            collector.observe("review_duration_seconds", 0.0)
+            summary = stats_client.get("/v1/stats")
+            dashboard = stats_client.get("/v1/dashboard")
+
+        assert summary.status_code == dashboard.status_code == 200
+        assert summary.json()["total"] == 1
+        assert summary.json()["avg_score"] == 0.0
+        assert summary.json()["avg_latency_ms"] == 0.0
+        assert ">Avg Score</th><td>0.0</td>" in dashboard.text
+        assert ">Avg Latency</th><td>0.0 ms</td>" in dashboard.text
 
 
 class TestWebSocket:

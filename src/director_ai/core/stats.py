@@ -79,15 +79,15 @@ class StatsStore:
             f"FROM reviews {clause}",
             params,
         ).fetchone()
+        avg_score = row["avg_score"]
+        latency = row["avg_latency_ms"]
         return {
             "total": row["total"] or 0,
             "approved": row["approved"] or 0,
             "rejected": (row["total"] or 0) - (row["approved"] or 0),
             "halted": row["halted"] or 0,
-            "avg_score": round(row["avg_score"], 4) if row["avg_score"] else None,
-            "avg_latency_ms": round(row["avg_latency_ms"], 1)
-            if row["avg_latency_ms"]
-            else None,
+            "avg_score": round(avg_score, 4) if avg_score is not None else None,
+            "avg_latency_ms": round(latency, 1) if latency is not None else None,
         }
 
     def hourly_breakdown(self, days: int = 7) -> list[dict[str, int | float | None]]:
@@ -107,7 +107,9 @@ class StatsStore:
                 "total": r["total"],
                 "approved": r["approved"] or 0,
                 "halted": r["halted"] or 0,
-                "avg_score": round(r["avg_score"], 4) if r["avg_score"] else None,
+                "avg_score": (
+                    round(r["avg_score"], 4) if r["avg_score"] is not None else None
+                ),
             }
             for r in rows
         ]

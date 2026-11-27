@@ -67,8 +67,11 @@ def _render_dashboard(stats: StatsResponse) -> str:
         ("Rejected", stats.rejected),
         ("Halted", stats.halted),
         ("Approval Rate", approval_rate),
-        ("Avg Score", stats.avg_score or "N/A"),
-        ("Avg Latency", f"{stats.avg_latency_ms or 'N/A'} ms"),
+        ("Avg Score", stats.avg_score if stats.avg_score is not None else "N/A"),
+        (
+            "Avg Latency",
+            f"{stats.avg_latency_ms} ms" if stats.avg_latency_ms is not None else "N/A",
+        ),
     ]
     table_rows = "".join(
         f'<tr><th scope="row">{escape(label)}</th><td>{escape(str(value))}</td></tr>'

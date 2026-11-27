@@ -489,6 +489,10 @@ below is the public route index exposed by `server.py`.
 | POST | `/v1/agentic/check-step` | Agentic step safety check |
 | POST | `/v1/stream/ticket` | Issue a stream ticket |
 
+Review averages preserve recorded zero values. Averages with no recorded
+samples are `null` in the statistics JSON and appear as `N/A` on the
+dashboard.
+
 Knowledge routes are mounted from `create_knowledge_router()` when the knowledge
 API is available:
 
