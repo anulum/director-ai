@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 957
+    "test_files": 958
   },
   "documentation": {
     "public_pages": [
@@ -6376,6 +6376,7 @@
       "tests/test_backends.py",
       "tests/test_backends_real_surface.py",
       "tests/test_backfire_kernel_release_contract.py",
+      "tests/test_benchmark_common_attribute_docstrings.py",
       "tests/test_benchmark_provenance.py",
       "tests/test_benchmark_remote_code_revision.py",
       "tests/test_benchmark_results_directory.py",

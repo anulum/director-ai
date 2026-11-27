@@ -26,9 +26,9 @@ logger = logging.getLogger("DirectorAI.Benchmark")
 CACHE_DIR = Path(__file__).parent / ".cache"
 RESULTS_DIR = Path(__file__).parent / "results"
 RESULTS_ENV = "DIRECTOR_BENCHMARK_RESULTS_DIR"
+"""Environment variable naming another directory for saved benchmark results."""
 COMMIT_REVISION = re.compile(r"[0-9a-f]{40}")
 """A full Git commit id: the only revision at which repository code may run."""
-"""Environment variable naming another directory for saved benchmark results."""
 LABEL_NAMES = ["entailment", "neutral", "contradiction"]
 
 # Sentence splitting for passage-level grounding. The whole-document premise

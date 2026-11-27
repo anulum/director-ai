@@ -437,6 +437,8 @@ the old behaviour can be had back.
 
 ### Fixed
 
+- `benchmarks/_common.py`: `RESULTS_ENV` has its docstring again. An earlier
+  change put `COMMIT_REVISION` between the name and its string.
 - The quality ratchet's notebook-types baseline records the 14 shell-escape
   advisories its adapter reports, which an earlier engine change left out. A
   test keeps the baseline's projection advisories equal to what the engine
