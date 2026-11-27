@@ -10,10 +10,12 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import logging
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -89,6 +91,11 @@ def select_relevant_passages(
     return ranked[:top_k]
 
 
+def _ratio(numerator: int, denominator: int) -> float:
+    """Return ``numerator / denominator``, or 0.0 when the denominator is 0."""
+    return numerator / denominator if denominator else 0.0
+
+
 @dataclass
 class NLIMetrics:
     """3-class NLI classification metrics."""
@@ -109,26 +116,58 @@ class NLIMetrics:
             t == p for t, p in zip(self.y_true, self.y_pred, strict=False)
         ) / len(self.y_true)
 
-    def f1_per_class(self) -> dict[str, float]:
-        from sklearn.metrics import f1_score
+    def _counts(self) -> tuple[list[int], list[int], list[int]]:
+        """Return per-class true positives, false positives and false negatives.
 
-        f1s = f1_score(self.y_true, self.y_pred, average=None, labels=[0, 1, 2])
-        return {name: float(f1s[i]) for i, name in enumerate(LABEL_NAMES)}
+        Classes are the labels 0, 1 and 2, as scikit-learn counts them with
+        ``labels=[0, 1, 2]``: a prediction outside them (such as -1) is a false
+        negative for its true class and a false positive for none.
+
+        Returns
+        -------
+        tuple[list[int], list[int], list[int]]
+            ``(tp, fp, fn)``, each indexed by class.
+
+        Raises
+        ------
+        ValueError
+            If there are no predictions, or ``y_true`` and ``y_pred`` differ in
+            length, as scikit-learn refused both.
+        """
+        if not self.y_true and not self.y_pred:
+            raise ValueError("no predictions to score")
+        tp, fp, fn = [0, 0, 0], [0, 0, 0], [0, 0, 0]
+        for true, pred in zip(self.y_true, self.y_pred, strict=True):
+            for label in range(len(LABEL_NAMES)):
+                if pred == label and true == label:
+                    tp[label] += 1
+                elif pred == label:
+                    fp[label] += 1
+                elif true == label:
+                    fn[label] += 1
+        return tp, fp, fn
+
+    def f1_per_class(self) -> dict[str, float]:
+        """Return each class's F1, ``2tp / (2tp + fp + fn)``; 0.0 when undefined."""
+        tp, fp, fn = self._counts()
+        return {
+            name: _ratio(2 * tp[i], 2 * tp[i] + fp[i] + fn[i])
+            for i, name in enumerate(LABEL_NAMES)
+        }
 
     def macro_f1(self) -> float:
-        from sklearn.metrics import f1_score
-
-        return float(
-            f1_score(self.y_true, self.y_pred, average="macro", labels=[0, 1, 2]),
-        )
+        """Return the mean of the three classes' F1."""
+        f1s = self.f1_per_class()
+        return sum(f1s.values()) / len(f1s)
 
     def precision_recall_per_class(self) -> dict[str, dict[str, float]]:
-        from sklearn.metrics import precision_score, recall_score
-
-        prec = precision_score(self.y_true, self.y_pred, average=None, labels=[0, 1, 2])
-        rec = recall_score(self.y_true, self.y_pred, average=None, labels=[0, 1, 2])
+        """Return each class's precision and recall; 0.0 when undefined."""
+        tp, fp, fn = self._counts()
         return {
-            name: {"precision": float(prec[i]), "recall": float(rec[i])}
+            name: {
+                "precision": _ratio(tp[i], tp[i] + fp[i]),
+                "recall": _ratio(tp[i], tp[i] + fn[i]),
+            }
             for i, name in enumerate(LABEL_NAMES)
         }
 
@@ -144,7 +183,8 @@ class NLIMetrics:
             return 0.0
         return float(np.percentile(self.inference_times, 95)) * 1000
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, object]:
+        """Return the metrics as JSON-safe data."""
         per_class = self.f1_per_class()
         pr = self.precision_recall_per_class()
         return {
@@ -245,7 +285,8 @@ def print_nli_metrics(metrics: NLIMetrics, benchmark_name: str) -> None:
     print(f"{'=' * 65}")
 
 
-def save_results(data: dict, filename: str) -> Path:
+def save_results(data: Mapping[str, object], filename: str) -> Path:
+    """Write ``data`` as JSON under ``benchmarks/results`` and return the path."""
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     path = RESULTS_DIR / filename
     # Trailing newline so committed artefacts satisfy the end-of-file-fixer
@@ -256,7 +297,7 @@ def save_results(data: dict, filename: str) -> Path:
     return path
 
 
-def add_common_args(parser) -> None:
+def add_common_args(parser: argparse.ArgumentParser) -> None:
     """Add --model and --max-samples to an argparse parser."""
     parser.add_argument(
         "max_samples",

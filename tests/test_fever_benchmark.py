@@ -18,7 +18,6 @@ never the 2-class FactCG production default.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 
@@ -31,14 +30,6 @@ from director_ai.core.model_revisions import DEFAULT_NLI_MODEL
 
 _FEVER_MODEL = "training/output/deberta-v3-large-hallucination"
 _model_ok = Path(_FEVER_MODEL).is_dir()
-# NLIMetrics.to_dict() computes P/R/F1 via a lazy sklearn import, and sklearn is
-# a benchmark-only dependency absent from the core CI test extras. Tests that
-# build the artefact (which calls to_dict) skip there; the label-space guard
-# test needs neither sklearn nor datasets and always runs.
-_has_sklearn = importlib.util.find_spec("sklearn") is not None
-_needs_sklearn = pytest.mark.skipif(
-    not _has_sklearn, reason="sklearn (benchmark dep) not in core CI extras"
-)
 
 
 class _FakePredictor:
@@ -50,7 +41,6 @@ class _FakePredictor:
         self.model = type("Model", (), {"config": config})()
 
 
-@_needs_sklearn
 def test_build_fever_artefact_carries_rows_model_and_provenance() -> None:
     """The artefact names the benchmark and model, lists each row and its provenance."""
     metrics = NLIMetrics()
@@ -79,7 +69,6 @@ def test_run_fever_benchmark_rejects_non_3class_model(
         run_fever_benchmark(max_samples=1, model_name="some/2class-model")
 
 
-@_needs_sklearn
 def test_main_writes_artefact_with_model_and_provenance(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -102,7 +91,6 @@ def test_main_writes_artefact_with_model_and_provenance(
     assert payload["provenance"]["git_sha"] == "b" * 40
 
 
-@_needs_sklearn
 def test_main_default_records_default_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

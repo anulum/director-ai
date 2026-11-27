@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Run All Benchmarks & Generate Comparison Table
 
-"""Run the complete held-out benchmark suite and produce a comparison table.
+r"""Run the complete held-out benchmark suite and produce a comparison table.
 
 Runs each model against: MNLI, ANLI R1/R2/R3, FEVER dev, VitaminC dev,
 PAWS, and false-positive rate on clean RAG data.
@@ -14,9 +14,9 @@ PAWS, and false-positive rate on clean RAG data.
 Usage::
 
     # Compare baseline vs fine-tuned
-    python -m benchmarks.run_all \\
-        --models baseline=MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli \\
-                 finetuned=training/output/deberta-v3-base-hallucination \\
+    python -m benchmarks.run_all \
+        --models baseline=MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli \
+                 finetuned=training/output/deberta-v3-base-hallucination \
         --max-samples 500
 
     # Single model, all benchmarks
@@ -28,14 +28,15 @@ from __future__ import annotations
 import logging
 import os
 import time
+from collections.abc import Mapping
 
 from benchmarks._common import save_results
 
 logger = logging.getLogger("DirectorAI.Benchmark.RunAll")
 
 
-def _run_suite(model_name: str | None, max_samples: int | None) -> dict:
-    """Run all benchmarks for a single model. Returns results dict."""
+def _run_suite(model_name: str | None, max_samples: int | None) -> dict[str, object]:
+    """Run every benchmark for one model and return its results by benchmark."""
     from benchmarks.anli_eval import run_anli_benchmark
     from benchmarks.falsepositive_eval import run_falsepositive_benchmark
     from benchmarks.fever_eval import run_fever_benchmark
@@ -43,7 +44,7 @@ def _run_suite(model_name: str | None, max_samples: int | None) -> dict:
     from benchmarks.paws_eval import run_paws_benchmark
     from benchmarks.vitaminc_eval import run_vitaminc_benchmark
 
-    results = {"model": model_name or "default"}
+    results: dict[str, object] = {"model": model_name or "default"}
     t_total = time.time()
 
     # MNLI matched + mismatched
@@ -81,8 +82,8 @@ def _run_suite(model_name: str | None, max_samples: int | None) -> dict:
 
     # PAWS
     logger.info("=== paws ===")
-    m = run_paws_benchmark(max_samples=max_samples, model_name=model_name)
-    results["paws"] = m.to_dict()
+    paws = run_paws_benchmark(max_samples=max_samples, model_name=model_name)
+    results["paws"] = paws.to_dict()
 
     # False-positive rate
     logger.info("=== false_positive ===")
@@ -133,8 +134,43 @@ def _run_suite(model_name: str | None, max_samples: int | None) -> dict:
     return results
 
 
-def _print_comparison_table(all_results: dict[str, dict]) -> None:
-    """Print markdown comparison table across models."""
+def _metric(results: Mapping[str, object], benchmark: str, metric: str) -> float | None:
+    """Return one benchmark metric from a model's results, or None when absent.
+
+    Parameters
+    ----------
+    results : Mapping[str, object]
+        One model's results, as :func:`_run_suite` returns them.
+    benchmark : str
+        The benchmark's key, such as ``"fever_dev"``.
+    metric : str
+        The metric's key in that benchmark's entry, such as ``"macro_f1"``.
+
+    Returns
+    -------
+    float or None
+        The metric, or None when the benchmark or the metric is missing.
+
+    Raises
+    ------
+    TypeError
+        If the benchmark's entry is not a mapping, or the metric is not a number.
+    """
+    entry = results.get(benchmark)
+    if entry is None:
+        return None
+    if not isinstance(entry, Mapping):
+        raise TypeError(f"{benchmark} results are not a mapping: {entry!r}")
+    value = entry.get(metric)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise TypeError(f"{benchmark}.{metric} is not a number: {value!r}")
+    return float(value)
+
+
+def _print_comparison_table(all_results: Mapping[str, Mapping[str, object]]) -> None:
+    """Print a markdown table of each benchmark metric, one column per model."""
     benchmarks = [
         ("mnli_matched", "accuracy", "MNLI Matched Acc"),
         ("mnli_mismatched", "accuracy", "MNLI Mismatched Acc"),
@@ -170,8 +206,7 @@ def _print_comparison_table(all_results: dict[str, dict]) -> None:
     for bm_key, metric_key, display_name in benchmarks:
         row = f"| {display_name:<25} |"
         for model in models:
-            result = all_results[model].get(bm_key, {})
-            val = result.get(metric_key)
+            val = _metric(all_results[model], bm_key, metric_key)
             if val is not None:
                 if metric_key == "false_positive_rate":
                     row += f" {val:>14.2%} |"

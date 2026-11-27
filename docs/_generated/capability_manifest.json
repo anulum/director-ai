@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 940
+    "test_files": 943
   },
   "documentation": {
     "public_pages": [
@@ -6799,6 +6799,7 @@
       "tests/test_minicheck_variants.py",
       "tests/test_miscoverage.py",
       "tests/test_ml_bom.py",
+      "tests/test_mnli_eval_rows.py",
       "tests/test_model_benchmark_packages.py",
       "tests/test_model_lifecycle_architecture.py",
       "tests/test_model_lifecycle_datasets.py",
@@ -6845,6 +6846,7 @@
       "tests/test_nli_accel.py",
       "tests/test_nli_backend_contracts.py",
       "tests/test_nli_backend_contracts_real_surface.py",
+      "tests/test_nli_benchmark_metrics.py",
       "tests/test_nli_chunking_mixin.py",
       "tests/test_nli_claims_mixin.py",
       "tests/test_nli_export.py",
@@ -7035,6 +7037,7 @@
       "tests/test_root_cause.py",
       "tests/test_router_streaming_real_surface.py",
       "tests/test_rules_scorer.py",
+      "tests/test_run_all_comparison_table.py",
       "tests/test_run_claim_decomp_benchmark.py",
       "tests/test_run_judge_benchmark.py",
       "tests/test_run_judge_benchmark_real_surface.py",

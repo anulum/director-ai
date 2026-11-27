@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Mapping
 
 import pytest
 from datasets import load_dataset
@@ -43,7 +44,7 @@ logger = logging.getLogger("DirectorAI.Benchmark.MNLI")
 _LABEL_MAP = {"entailment": 0, "neutral": 1, "contradiction": 2}
 
 
-def _load_mnli_split(split_name: str) -> list[dict]:
+def _load_mnli_split(split_name: str) -> list[Mapping[str, object]]:
     """Load MNLI validation split from HuggingFace."""
     logger.info("Loading MNLI %s ...", split_name)
     ds = load_dataset("nyu-mll/multi_nli", split=split_name)
@@ -55,6 +56,11 @@ def run_mnli_benchmark(
     max_samples: int | None = None,
     model_name: str | None = None,
 ) -> NLIMetrics:
+    """Score the NLI model on an MNLI split and return its metrics.
+
+    Rows without a premise, a hypothesis or a non-negative integer label are
+    skipped.
+    """
     predictor = NLIPredictor(model_name=model_name)
     rows = _load_mnli_split(split)
     if max_samples:
@@ -65,13 +71,20 @@ def run_mnli_benchmark(
         premise = row.get("premise", "")
         hypothesis = row.get("hypothesis", "")
         label = row.get("label")
-        if label is None or label < 0 or not premise or not hypothesis:
+        if (
+            not isinstance(label, int)
+            or label < 0
+            or not isinstance(premise, str)
+            or not isinstance(hypothesis, str)
+            or not premise
+            or not hypothesis
+        ):
             continue
 
         t0 = time.perf_counter()
         pred = predictor.predict(premise, hypothesis)
         metrics.inference_times.append(time.perf_counter() - t0)
-        metrics.y_true.append(int(label))
+        metrics.y_true.append(label)
         metrics.y_pred.append(pred)
 
     return metrics
@@ -81,7 +94,8 @@ def run_mnli_benchmark(
 
 
 @pytest.mark.slow
-def test_mnli_matched_sample():
+def test_mnli_matched_sample() -> None:
+    """Matched accuracy on 200 samples stays above 60%."""
     m = run_mnli_benchmark("validation_matched", max_samples=200)
     print_nli_metrics(m, "MNLI Matched (200 sample)")
     assert m.accuracy > 0.60, (
@@ -90,7 +104,8 @@ def test_mnli_matched_sample():
 
 
 @pytest.mark.slow
-def test_mnli_mismatched_sample():
+def test_mnli_mismatched_sample() -> None:
+    """Mismatched accuracy on 200 samples stays above 60%."""
     m = run_mnli_benchmark("validation_mismatched", max_samples=200)
     print_nli_metrics(m, "MNLI Mismatched (200 sample)")
     assert m.accuracy > 0.60
@@ -111,7 +126,7 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
 
-    results = {"benchmark": "MNLI"}
+    results: dict[str, object] = {"benchmark": "MNLI"}
     splits = (
         ["validation_matched", "validation_mismatched"]
         if args.split == "both"

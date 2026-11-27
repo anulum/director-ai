@@ -204,6 +204,15 @@ the old behaviour can be had back.
 
 #### Other changes
 
+- The NLI benchmarks' per-class precision, recall and F1 are counted
+  directly instead of through scikit-learn, which the core test environment
+  lacks. The semantics are scikit-learn's with `labels=[0, 1, 2]`: a
+  prediction outside the labels is a false negative for its true class, an
+  undefined ratio is 0.0, and an empty or uneven run is refused. The values
+  agree with scikit-learn 1.8 to 2.2e-16. The FEVER artefact tests no longer
+  skip when scikit-learn is missing. The benchmark comparison table
+  (`python -m benchmarks.run_all`) refuses an entry that is not a mapping, or
+  a metric that is text or a flag, with a `TypeError`.
 - The regression suite's scorer check now calls the scorer. Its "pipeline
   consistency" test never did: it applied a local 0.46 to 55 cached AggreFact
   scores, and printed SKIP and passed when the file was missing. A new
