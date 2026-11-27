@@ -193,6 +193,7 @@ test("custom transport performs HTTP at the configured review path", { timeout: 
 /** @type {[string, unknown, {status?: number, raw?: string}][]} Review failure carriers. */
 const failures = [
   ["HTTP failure", { approved: true, coherence: 1 }, { status: 503 }],
+  ["unrecorded review (audit 503)", { detail: { error: "audit_unavailable", sink: "PostgresAuditSink", reason: "write_failed" } }, { status: 503 }],
   ["invalid JSON", null, { raw: '{"SENSITIVE_PROVIDER_DETAIL":' }],
   ["null JSON", null, {}],
   ["primitive JSON", true, {}],

@@ -304,6 +304,9 @@ class DirectorConfig:
     # Audit
     audit_log_path: str = ""
     audit_postgres_url: str = ""
+    # In production a required audit sink that cannot record a review fails
+    # that review with 503; only an explicit False makes this sink optional.
+    audit_postgres_required: bool = True
 
     # EU AI Act compliance
     compliance_db_path: str = ""

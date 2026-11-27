@@ -9,7 +9,12 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from fastapi import HTTPException
+
+    from .core.safety.audit import AuditSinkError
 
 
 def halt_evidence_to_dict(halt_ev: Any) -> dict[str, Any] | None:
@@ -102,3 +107,17 @@ def evidence_to_dict(evidence: Any) -> dict[str, Any] | None:
         d["token_count"] = evidence.token_count
         d["estimated_cost_usd"] = evidence.estimated_cost_usd
     return d
+
+
+def audit_unavailable(exc: AuditSinkError) -> HTTPException:
+    """Return the 503 a review answers when its audit record was not written.
+
+    The body names the sink and the reason and carries no verdict, so a caller
+    can never read the unrecorded review as approved.
+    """
+    from fastapi import HTTPException
+
+    return HTTPException(
+        status_code=503,
+        detail={"error": "audit_unavailable", "sink": exc.sink, "reason": exc.reason},
+    )

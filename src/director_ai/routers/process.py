@@ -21,6 +21,7 @@ from typing import Any
 
 from ..core.exceptions import DomainRefusalError
 from ..core.metrics import metrics
+from ..core.safety.audit import AuditSinkError
 from ..server_support import (
     _can_suppress_batcher_metrics,
     _record_sector_policy_findings,
@@ -32,6 +33,7 @@ try:
     from fastapi import APIRouter, HTTPException, Request
     from fastapi.responses import PlainTextResponse
 
+    from .._server_helpers import audit_unavailable
     from .._server_helpers import evidence_to_dict as _evidence_to_dict
     from .._server_helpers import halt_evidence_to_dict as _halt_evidence_to_dict
     from .._server_models import (
@@ -104,6 +106,27 @@ def create_process_router() -> APIRouter:
             ) from e
         latency_ms = (time.monotonic() - start) * 1000
 
+        # The audit record is written before anything else claims the review,
+        # so a review the audit sink could not record answers 503, no output.
+        audit = request.app.state._state.get("audit")
+        if audit:
+            try:
+                audit.log_review(
+                    query=req.prompt,
+                    response=result.output,
+                    approved=not result.halted,
+                    score=result.coherence.score if result.coherence else 0.0,
+                    h_logical=(result.coherence.h_logical if result.coherence else 0.0),
+                    h_factual=(result.coherence.h_factual if result.coherence else 0.0),
+                    halt_reason=(
+                        result.halt_evidence.reason if result.halt_evidence else ""
+                    ),
+                    tenant_id=tenant_id,
+                    latency_ms=latency_ms,
+                )
+            except AuditSinkError as exc:
+                raise audit_unavailable(exc) from exc
+
         if result.halted:
             metrics.inc("reviews_rejected")
             metrics.inc("halts_total")
@@ -111,22 +134,6 @@ def create_process_router() -> APIRouter:
             metrics.inc("reviews_approved")
             if result.coherence:  # pragma: no branch
                 metrics.observe("coherence_score", result.coherence.score)
-
-        audit = request.app.state._state.get("audit")
-        if audit:
-            audit.log_review(
-                query=req.prompt,
-                response=result.output,
-                approved=not result.halted,
-                score=result.coherence.score if result.coherence else 0.0,
-                h_logical=result.coherence.h_logical if result.coherence else 0.0,
-                h_factual=result.coherence.h_factual if result.coherence else 0.0,
-                halt_reason=(
-                    result.halt_evidence.reason if result.halt_evidence else ""
-                ),
-                tenant_id=tenant_id,
-                latency_ms=latency_ms,
-            )
 
         output_text = result.output
         if redactor and hasattr(redactor, "enabled") and redactor.enabled:

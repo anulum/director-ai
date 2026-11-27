@@ -513,6 +513,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Audit records are never lost silently, and never in production. With
+  `production_mode`, the Postgres audit sink refuses to start when it cannot
+  connect or migrate, and a review or process call whose audit record could
+  not be written answers 503 with no verdict; the TypeScript middleware
+  already treats that as not approved. In production the JSONL file and the
+  hash chain take a record only after every required sink has it, so a
+  refused review is in neither and no later entry links to it. Its
+  sector-policy findings are not counted either. Outside production the call still
+  answers, and every failure is counted
+  (`audit_write_failures_total{sink,reason}`), logged with the entry's hash,
+  and reported as `degraded` by `/v1/health`. One lost connection is retried
+  once on a fresh connection. Every configured sink is required unless
+  `audit_postgres_required` is False. Schema versions are now kept per table,
+  so a second audit table is migrated too; each migration takes a
+  transaction-scoped advisory lock before it reads its version, and every
+  step is idempotent, so a migration interrupted halfway completes on re-run.
 - The commitment backend refuses a random source that would weaken its
   blinds. Each 16-byte blind must come back as exactly 16 bytes of `bytes`,
   and `CommitmentBackend` refuses a source without a callable `token_bytes`

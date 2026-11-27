@@ -449,6 +449,15 @@ Before going live, verify each item:
 - [ ] **Persistent vector store** — configure ChromaDB or Qdrant (`vector_backend="chroma"`, `chroma_persist_dir="/data/chroma"`)
 - [ ] **Score caching** — set `cache_size` and `cache_ttl` to reduce NLI inference load
 - [ ] **Audit logging** — set `audit_log_path="audit.jsonl"` to enable `AuditLogger`
+- [ ] **Audit database** — with `audit_postgres_url`, production starts only when the sink can connect and
+  migrate, and a review whose record cannot be written answers `503` with no verdict (callers treat it as
+  not approved). Set `audit_postgres_required=False` only for a sink you accept losing records in; every
+  failure is still counted (`audit_write_failures_total{sink,reason}`) and `/v1/health` reports `degraded`.
+  In production a review's record reaches every required sink before the JSONL file or the hash chain
+  takes it. Outside production the review still answers when a sink fails and the JSONL keeps the entry,
+  so that sink's own chain has a gap, which its chain verification reports.
+  The schema migration locks each table while its indexes build; on a large existing table create them first
+  with `CREATE INDEX CONCURRENTLY IF NOT EXISTS` (see `director_ai.enterprise.audit_pg`).
 - [ ] **Prometheus scraping** — configure your monitoring to scrape `/v1/metrics/prometheus`
 - [ ] **CORS origins** — set `cors_origins` to exact browser origins and mirror them in the reverse proxy
 - [ ] **Rate limiting** — set `rate_limit_rpm=60` (or appropriate limit) to prevent abuse

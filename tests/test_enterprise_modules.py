@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 
-from director_ai.core.safety.audit import AuditEntry
+from director_ai.core.safety.audit import AuditEntry, AuditSinkError
 from director_ai.enterprise.audit_pg import SCHEMA_VERSION, PostgresAuditSink
 
 if TYPE_CHECKING:
@@ -174,7 +174,7 @@ class TestPostgresAuditSinkWrite:
     def test_cursor_failure_does_not_mask_original_error_or_leak_connection(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A cursor failure rolls back and returns the connection."""
+        """A cursor failure is raised with its cause, rolled back, and not retried."""
 
         class BrokenConnection:
             rolled_back = False
@@ -191,8 +191,10 @@ class TestPostgresAuditSinkWrite:
         monkeypatch.setattr(sink, "_get_conn", lambda: conn)
         monkeypatch.setattr(sink, "_put_conn", returned.append)
 
-        sink.write(_make_entry())
+        with pytest.raises(AuditSinkError, match="write_failed") as caught:
+            sink.write(_make_entry())
 
+        assert isinstance(caught.value.__cause__, RuntimeError)
         assert conn.rolled_back is True
         assert returned == [conn]
 
@@ -236,12 +238,13 @@ class TestPostgresAuditSinkQuery:
         assert sink.count() == 3
 
     def test_no_connection_returns_empty(self) -> None:
-        """Without a connection, queries return nothing."""
+        """Without a connection, queries return nothing and a write is refused."""
         sink = PostgresAuditSink("sqlite://")
         sink._conn = None
         assert sink.query() == []
         assert sink.count() == 0
-        sink.write(_make_entry())  # no-op, no crash
+        with pytest.raises(AuditSinkError, match="disconnected"):
+            sink.write(_make_entry())
 
     def test_query_and_count_cursor_failures_return_connection(
         self, monkeypatch: pytest.MonkeyPatch

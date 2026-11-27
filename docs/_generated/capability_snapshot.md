@@ -8,11 +8,11 @@
 | Package version | 3.21.0 |
 | Public API exports | 227 |
 | Python capability source modules | 624 |
-| Python capability classes | 1229 |
+| Python capability classes | 1231 |
 | API documentation pages | 90 |
 | Rust PyO3 bindings | 83 |
 | Optional extras | 62 |
-| Python test files | 919 |
+| Python test files | 920 |
 | Public documentation pages | 209 |
 | GitHub Actions workflows | 30 |
 

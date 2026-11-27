@@ -654,11 +654,13 @@ class TestServerCoverageGaps:
         """Connect the configured PostgreSQL sink to the application audit logger."""
         import director_ai.enterprise.audit_pg as audit_pg_mod
 
-        sinks: list[str] = []
+        sinks: list[tuple[str, bool, bool]] = []
 
         class FakePostgresAuditSink:
-            def __init__(self, db_url: str) -> None:
-                sinks.append(db_url)
+            def __init__(
+                self, db_url: str, *, production_mode: bool, required: bool
+            ) -> None:
+                sinks.append((db_url, production_mode, required))
 
         monkeypatch.setattr(audit_pg_mod, "PostgresAuditSink", FakePostgresAuditSink)
         cfg = self._fast_config()
@@ -668,7 +670,7 @@ class TestServerCoverageGaps:
         with TestClient(app):
             audit_logger = app.state._state["audit"]
 
-        assert sinks == ["postgresql://audit.example/db"]
+        assert sinks == [("postgresql://audit.example/db", False, True)]
         assert audit_logger is not None
 
     def test_create_app_rejects_too_many_cors_origins(self) -> None:

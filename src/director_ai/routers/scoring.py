@@ -23,6 +23,7 @@ from typing import Any
 
 from ..core.exceptions import DomainRefusalError
 from ..core.metrics import metrics
+from ..core.safety.audit import AuditSinkError
 from ..server_support import _record_sector_policy_findings
 
 logger = logging.getLogger("DirectorAI.Server")
@@ -30,6 +31,7 @@ logger = logging.getLogger("DirectorAI.Server")
 try:
     from fastapi import APIRouter, HTTPException, Request
 
+    from .._server_helpers import audit_unavailable
     from .._server_helpers import evidence_to_dict as _evidence_to_dict
     from .._server_models import (
         InjectionRequest,
@@ -155,12 +157,31 @@ def create_scoring_router() -> APIRouter:
                 human_review_acknowledged=req.human_review_acknowledged,
             )
             approved = approved and sector_policy_report.approved
+
+        # The audit record is written before anything else claims the review,
+        # so a review the audit sink could not record answers 503, no verdict.
+        audit = request.app.state._state.get("audit")
+        if audit:
+            try:
+                audit.log_review(
+                    query=req.prompt,
+                    response=req.response,
+                    approved=approved,
+                    score=score.score,
+                    h_logical=score.h_logical,
+                    h_factual=score.h_factual,
+                    tenant_id=tenant_id,
+                    latency_ms=latency_ms,
+                )
+            except AuditSinkError as exc:
+                raise audit_unavailable(exc) from exc
+
+        if req.sector_policy and sector_policy_report is not None:
             _record_sector_policy_findings(
                 policy=req.sector_policy,
                 report=sector_policy_report,
                 source="review",
             )
-
         if approved:
             metrics.inc("reviews_approved")
         else:
@@ -174,19 +195,6 @@ def create_scoring_router() -> APIRouter:
                 score=score.score,
                 h_logical=score.h_logical,
                 h_factual=score.h_factual,
-            )
-
-        audit = request.app.state._state.get("audit")
-        if audit:
-            audit.log_review(
-                query=req.prompt,
-                response=req.response,
-                approved=approved,
-                score=score.score,
-                h_logical=score.h_logical,
-                h_factual=score.h_factual,
-                tenant_id=tenant_id,
-                latency_ms=latency_ms,
             )
 
         c_log = request.app.state._state.get("compliance_log")

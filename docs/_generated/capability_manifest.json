@@ -6,10 +6,10 @@
     "optional_extras": 62,
     "public_api_exports": 227,
     "public_documentation_pages": 209,
-    "python_model_classes": 1229,
+    "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 919
+    "test_files": 920
   },
   "documentation": {
     "public_pages": [
@@ -625,6 +625,10 @@
       },
       {
         "name": "AuditLogger",
+        "path": "src/director_ai/core/safety/audit.py"
+      },
+      {
+        "name": "AuditSinkError",
         "path": "src/director_ai/core/safety/audit.py"
       },
       {
@@ -4372,6 +4376,10 @@
         "path": "src/director_ai/core/cyber_physical/kinematics.py"
       },
       {
+        "name": "SinkHealth",
+        "path": "src/director_ai/core/safety/audit.py"
+      },
+      {
         "name": "SkillEdge",
         "path": "src/director_ai/core/knowledge_graph/graph.py"
       },
@@ -6354,6 +6362,7 @@
       "tests/test_audit_pg_sql_safety.py",
       "tests/test_audit_salt.py",
       "tests/test_audit_salt_real_surface.py",
+      "tests/test_audit_sink_failures.py",
       "tests/test_auto_redteam_defence_evidence.py",
       "tests/test_auto_redteam_defence_loop.py",
       "tests/test_autogen_swarm.py",

@@ -247,11 +247,19 @@ async def server_lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
 
     if cfg.audit_log_path or cfg.audit_postgres_url:
-        audit_logger = AuditLogger(path=cfg.audit_log_path)
+        audit_logger = AuditLogger(
+            path=cfg.audit_log_path, production_mode=cfg.production_mode
+        )
         if cfg.audit_postgres_url:
             from .enterprise.audit_pg import PostgresAuditSink
 
-            audit_logger.add_sink(PostgresAuditSink(db_url=cfg.audit_postgres_url))
+            audit_logger.add_sink(
+                PostgresAuditSink(
+                    db_url=cfg.audit_postgres_url,
+                    production_mode=cfg.production_mode,
+                    required=cfg.audit_postgres_required,
+                )
+            )
 
         app.state._state["audit"] = audit_logger
         logger.info(

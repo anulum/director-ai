@@ -32,9 +32,12 @@ import json
 import logging
 import os
 import threading
+import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
+
+from ..metrics import metrics
 
 _ZERO_HASH = "0" * 64
 # Fields that carry the tamper-evident chain itself, excluded from the content
@@ -79,6 +82,48 @@ class AuditEntry:
         return json.dumps(asdict(self), separators=(",", ":"))
 
 
+class AuditSinkError(RuntimeError):
+    """An audit sink could not be built or could not record an entry.
+
+    Parameters
+    ----------
+    sink : str
+        The sink's name.
+    reason : str
+        A short machine-readable reason, such as ``connect_failed``,
+        ``migration_failed``, ``disconnected`` or ``write_failed``.
+    detail : str
+        The underlying error, for the log.
+    config_key : str
+        The configuration key to fix, when one is responsible.
+    """
+
+    def __init__(
+        self, sink: str, reason: str, detail: str = "", config_key: str = ""
+    ) -> None:
+        """Keep the sink, the reason and the key beside the message."""
+        message = f"audit sink {sink} failed: {reason}"
+        if detail:
+            message += f" ({detail})"
+        if config_key:
+            message += f"; check {config_key}"
+        super().__init__(message)
+        self.sink = sink
+        self.reason = reason
+        self.config_key = config_key
+
+
+@dataclass
+class SinkHealth:
+    """One sink's state as the audit logger saw it."""
+
+    sink: str
+    status: str = "ok"
+    reason: str = ""
+    failures: int = 0
+    last_success_unix: float | None = None
+
+
 class AuditLogger:
     """Structured audit logger with file and logging sinks.
 
@@ -86,6 +131,27 @@ class AuditLogger:
     ----------
     path : str | Path | None — JSONL file path. None = logging-only.
     logger_name : str — Python logger name for audit events.
+    hmac_secret : str | None — key for stable query hashes and chain tags.
+    production_mode : bool — when True, a required sink that cannot record an
+        entry fails the call with :class:`AuditSinkError` instead of being
+        logged and skipped, so no verdict is returned unrecorded. A sink is
+        required unless it sets ``required = False``.
+
+    Every sink failure, in any mode, is counted
+    (``audit_write_failures_total{sink,reason}``), logged at error with the
+    entry's hash as its correlation id, and reported by :meth:`health` as
+    ``degraded`` until the sink records an entry again.
+
+    In production the required sinks are written first, under the chain
+    lock: the chain head moves and the JSONL line is appended only after
+    every required sink recorded the entry, so a failed review is in
+    neither, and the next entry links to the last recorded one. Required
+    writes therefore serialise. With several required sinks, one that
+    recorded the entry before another failed keeps it; its next row then
+    repeats that row's ``prev_hash``, which its chain verification reports.
+    Outside production the JSONL line is appended first and the sinks are
+    written after it, so a sink that misses an entry has a gap that its
+    chain verification reports at its next row.
 
     """
 
@@ -94,8 +160,11 @@ class AuditLogger:
         path: str | Path | None = None,
         logger_name: str = "DirectorAI.Audit",
         hmac_secret: str | None = None,
+        production_mode: bool = False,
     ) -> None:
         self._path = Path(path) if path else None
+        self._production_mode = production_mode
+        self._sink_health: dict[str, SinkHealth] = {}
         self._logger = logging.getLogger(logger_name)
         explicit = hmac_secret or os.environ.get("DIRECTOR_AUDIT_HMAC_SECRET") or ""
         if explicit:
@@ -171,8 +240,22 @@ class AuditLogger:
             entry.prev_hash = self._prev_hash
             entry.entry_hash = self._content_hash(entry)
             entry.chain_tag = self._chain_tag(entry.prev_hash, entry.entry_hash)
-            self._prev_hash = entry.entry_hash
             line = entry.to_json()
+            if self._production_mode:
+                # Audit first: every required sink records the entry before the
+                # chain head moves or the line is appended. On a failure nothing
+                # is appended and the head stays, so the JSONL never claims a
+                # review that answered 503. Required writes serialise here.
+                for sink in self._sinks:
+                    if self._is_required(sink):
+                        failure = self._write_sink(sink, entry)
+                        if isinstance(failure, AuditSinkError):
+                            raise failure
+                        if failure is not None:
+                            raise AuditSinkError(
+                                type(sink).__name__, "write_failed", str(failure)
+                            ) from failure
+            self._prev_hash = entry.entry_hash
             if self._path:
                 with open(self._path, "a", encoding="utf-8") as f:
                     f.write(line + "\n")
@@ -180,14 +263,84 @@ class AuditLogger:
         self._logger.info(line)
 
         for sink in self._sinks:
-            try:
-                sink.write(entry)
-            except Exception:
-                self._logger.exception(
-                    "Audit sink %s.write() failed", type(sink).__name__
-                )
+            if self._production_mode and self._is_required(sink):
+                continue  # recorded above, under the chain lock
+            self._write_sink(sink, entry)
 
         return entry
+
+    @staticmethod
+    def _is_required(sink: Any) -> bool:
+        """Return whether ``sink`` is required: it is, unless ``required = False``."""
+        return bool(getattr(sink, "required", True))
+
+    def _write_sink(self, sink: Any, entry: AuditEntry) -> Exception | None:
+        """Write ``entry`` to ``sink``; count, log and return a failure."""
+        name = type(sink).__name__
+        try:
+            sink.write(entry)
+        except Exception as exc:
+            reason = exc.reason if isinstance(exc, AuditSinkError) else "write_failed"
+            self._record_failure(name, reason)
+            self._logger.error(
+                # The ``<sink>.write() failed`` prefix is the message's stable
+                # start since before failures were counted; alerts match it.
+                "Audit sink %s.write() failed: entry %s not recorded (%s): %s",
+                name,
+                entry.entry_hash,
+                reason,
+                exc,
+            )
+            return exc
+        self._record_success(name)
+        return None
+
+    def health(self) -> list[SinkHealth]:
+        """Return each sink's state: ``ok``, or ``degraded`` with its reason.
+
+        A sink that reports its own state (``health() -> SinkHealth``), such as
+        one that could not connect, is asked; otherwise the logger's view of
+        its last write is used.
+        """
+        states: list[SinkHealth] = []
+        for sink in self._sinks:
+            name = type(sink).__name__
+            seen = self._sink_health.get(name, SinkHealth(name))
+            own = getattr(sink, "health", None)
+            reported = own() if callable(own) else None
+            if isinstance(reported, SinkHealth) and reported.status != "ok":
+                seen = SinkHealth(
+                    name,
+                    status=reported.status,
+                    reason=reported.reason,
+                    failures=seen.failures,
+                    last_success_unix=seen.last_success_unix,
+                )
+            states.append(seen)
+        return states
+
+    @property
+    def degraded(self) -> bool:
+        """Return whether any sink is not ``ok``."""
+        return any(state.status != "ok" for state in self.health())
+
+    def _record_failure(self, sink: str, reason: str) -> None:
+        """Count a failed write and mark the sink degraded."""
+        state = self._sink_health.setdefault(sink, SinkHealth(sink))
+        state.status = "degraded"
+        state.reason = reason
+        state.failures += 1
+        metrics.inc_labeled(
+            "audit_write_failures_total", {"sink": sink, "reason": reason}
+        )
+
+    def _record_success(self, sink: str) -> None:
+        """Mark the sink healthy and note the time of its last recorded entry."""
+        state = self._sink_health.setdefault(sink, SinkHealth(sink))
+        state.status = "ok"
+        state.reason = ""
+        state.last_success_unix = time.time()
+        metrics.gauge_set("audit_last_success_unix", state.last_success_unix)
 
     @staticmethod
     def _content_hash(entry: AuditEntry) -> str:

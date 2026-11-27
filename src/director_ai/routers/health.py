@@ -16,6 +16,7 @@ Split out of the ``create_app`` factory. Every handler reads its state from
 from __future__ import annotations
 
 import time
+from dataclasses import asdict
 from typing import Any
 
 from ..core.metrics import metrics
@@ -75,13 +76,20 @@ def create_health_router() -> APIRouter:
         else:
             extra = {"license": "open-core"}
 
+        # An audit sink that cannot record reviews makes the service degraded;
+        # the sink and the reason are part of the authenticated detail.
+        audit = request.app.state._state.get("audit")
+        audit_states = audit.health() if audit else []
+        status = "degraded" if any(s.status != "ok" for s in audit_states) else "ok"
+
         if not _request_authenticated(request):
             # Unauthenticated callers get liveness + licence type only; the
             # detailed build/router/revision payload is gated behind a valid
             # key. Pure liveness probes should use /v1/live.
-            return {"status": "ok", **extra}
+            return {"status": status, **extra}
 
         resp = HealthResponse(
+            status=status,
             version=director_ai.__version__,
             mode=cfg.mode,
             profile=cfg.profile,
@@ -90,7 +98,10 @@ def create_health_router() -> APIRouter:
             routers=dict(request.app.state.router_mounts),
             model_revisions=cfg.model_revision_health(),
         )
-        return {**resp.model_dump(), **extra}
+        detail: dict[str, Any] = {**resp.model_dump(), **extra}
+        if audit_states:
+            detail["audit"] = [asdict(state) for state in audit_states]
+        return detail
 
     @router.get("/v1/ready", response_model=ReadyResponse)
     async def readiness(request: Request) -> dict[str, Any] | JSONResponse:
