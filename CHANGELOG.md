@@ -204,6 +204,14 @@ the old behaviour can be had back.
 
 #### Other changes
 
+- The HalluHard benchmark no longer rewards silence. An answer without
+  claims scored a vacuous 1.0 grounded and 1.0 covered, and a pool
+  without claims reported a `grounded_rate` of 1.0. Such an answer now
+  scores 0.0 for both and is counted in a new `answers_without_claims`,
+  and a pool without claims reports 0.0. The result file states the
+  convention under `metadata.no_claims_convention`, since older results
+  are not comparable. The library's `GroundingReport` keeps its vacuous
+  1.0, and its docstring now says that a gate must also check `total`.
 - A customer benchmark result whose `latency_p95_ms` is negative, NaN or
   infinite now has a `latency_out_of_range` finding and is not ready.
   The latency was never checked, and it now decides the `low_latency`

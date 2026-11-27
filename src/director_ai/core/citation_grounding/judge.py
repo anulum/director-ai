@@ -85,14 +85,23 @@ class GroundingReport:
 
     @property
     def grounded_fraction(self) -> float:
-        """Fraction of assertions that are cited *and* supported."""
+        """Fraction of assertions that are cited *and* supported.
+
+        An answer without assertions returns 1.0: vacuously, none of its
+        assertions is ungrounded. That says nothing about the answer's quality,
+        so a gate or a benchmark on this value must also check :attr:`total`.
+        """
         if not self.claims:
             return 1.0
         return sum(1 for c in self.claims if c.grounded) / len(self.claims)
 
     @property
     def citation_coverage(self) -> float:
-        """Fraction of assertions that carry at least one citation."""
+        """Fraction of assertions that carry at least one citation.
+
+        Like :attr:`grounded_fraction`, this is a vacuous 1.0 for an answer
+        without assertions; check :attr:`total` before relying on it.
+        """
         if not self.claims:
             return 1.0
         return sum(1 for c in self.claims if c.has_citation) / len(self.claims)

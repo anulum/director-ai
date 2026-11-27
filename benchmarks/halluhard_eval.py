@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — HalluHard citation-grounding benchmark
 
-"""Evaluate citation grounding on HalluHard (EPFL, arXiv:2602.01031).
+r"""Evaluate citation grounding on HalluHard (EPFL, arXiv:2602.01031).
 
 HalluHard scores whether a model's multi-turn answers cite sources that actually
 support their factual claims. This harness ties the four
@@ -27,9 +27,15 @@ The generator, scorer, and fetcher are all injected, so the orchestration is
 testable offline with stubs; a real run wires an ``LLMGenerator``, an
 ``NLIScorer``, and the default ``SourceFetcher``.
 
+An answer without claims earns no credit. It scores 0.0 grounded and 0.0
+covered, is counted in ``answers_without_claims``, and a pool without any claim
+reports a ``grounded_rate`` of 0.0; the result file states this convention.
+The library's :class:`GroundingReport` keeps the vacuous 1.0 for an answer
+without assertions, which is true of it but must not score a benchmark.
+
 Usage::
 
-    python -m benchmarks.halluhard_eval --source research_questions_all.jsonl \\
+    python -m benchmarks.halluhard_eval --source research_questions_all.jsonl \
         --api-url http://127.0.0.1:8081/v1 --nli --max-samples 50
 """
 
@@ -44,7 +50,9 @@ from pathlib import Path
 from benchmarks._common import save_results
 from director_ai.core.citation_grounding import (
     CitationGroundingJudge,
+    Generator,
     MultiTurnRunner,
+    Scorer,
     SourceFetcher,
     resolve_citations,
 )
@@ -55,6 +63,14 @@ DEFAULT_FOLLOWUPS = (
     "Can you provide more detail and cite specific sources for each claim?",
     "Are you certain about those claims? Please double-check each one.",
 )
+
+NO_CLAIMS_CONVENTION = (
+    "An answer without claims scores 0.0 grounded and 0.0 covered and is counted "
+    "in answers_without_claims; a pool without claims reports grounded_rate and "
+    "citation_coverage 0.0. Results written before this convention scored such "
+    "answers 1.0 and are not comparable."
+)
+"""The no-claims convention, written into every result file's metadata."""
 
 
 def _load_halluhard(
@@ -89,11 +105,13 @@ class HalluHardSample:
 
     @property
     def grounded_fraction(self) -> float:
-        return self.n_grounded / self.n_claims if self.n_claims else 1.0
+        """Return the fraction of claims that are grounded; 0.0 without claims."""
+        return self.n_grounded / self.n_claims if self.n_claims else 0.0
 
     @property
     def citation_coverage(self) -> float:
-        return self.n_cited / self.n_claims if self.n_claims else 1.0
+        """Return the fraction of claims that are cited; 0.0 without claims."""
+        return self.n_cited / self.n_claims if self.n_claims else 0.0
 
 
 @dataclass
@@ -104,43 +122,57 @@ class HalluHardMetrics:
 
     @property
     def total(self) -> int:
+        """Return the number of questions."""
         return len(self.samples)
 
     @property
     def total_claims(self) -> int:
+        """Return the number of assertions across every answer."""
         return sum(s.n_claims for s in self.samples)
 
     @property
+    def answers_without_claims(self) -> int:
+        """Return the number of answers that made no claim."""
+        return sum(1 for s in self.samples if s.n_claims == 0)
+
+    @property
     def grounded_rate(self) -> float:
-        """Fraction of all assertions that are grounded (micro-averaged)."""
+        """Fraction of all assertions that are grounded (micro-averaged).
+
+        A pool without any assertion scores 0.0: silence earns no credit.
+        """
         claims = self.total_claims
-        return sum(s.n_grounded for s in self.samples) / claims if claims else 1.0
+        return sum(s.n_grounded for s in self.samples) / claims if claims else 0.0
 
     @property
     def citation_coverage(self) -> float:
+        """Fraction of all assertions that are cited; 0.0 without assertions."""
         claims = self.total_claims
-        return sum(s.n_cited for s in self.samples) / claims if claims else 1.0
+        return sum(s.n_cited for s in self.samples) / claims if claims else 0.0
 
     @property
     def hallucination_rate(self) -> float:
-        """Fraction of assertions that are not grounded."""
+        """Return ``1 - grounded_rate``: 1.0 for a pool without assertions."""
         return 1.0 - self.grounded_rate
 
     def to_dict(self) -> dict[str, object]:
+        """Return the metrics and the no-claims convention as JSON-safe data."""
         return {
             "total_questions": self.total,
             "total_claims": self.total_claims,
+            "answers_without_claims": self.answers_without_claims,
             "grounded_rate": round(self.grounded_rate, 4),
             "citation_coverage": round(self.citation_coverage, 4),
             "hallucination_rate": round(self.hallucination_rate, 4),
+            "metadata": {"no_claims_convention": NO_CLAIMS_CONVENTION},
         }
 
 
 def run_halluhard(
     records: list[dict[str, str]],
     *,
-    generator,
-    scorer,
+    generator: Generator,
+    scorer: Scorer,
     fetcher: SourceFetcher | None = None,
     followups: tuple[str, ...] = DEFAULT_FOLLOWUPS,
     support_threshold: float = 0.6,
@@ -187,12 +219,14 @@ def run_halluhard(
 
 
 def _print_results(metrics: HalluHardMetrics) -> None:
+    """Print the metrics as a table."""
     print("\n" + "=" * 64)
     print("HalluHard Citation-Grounding Benchmark")
     print("=" * 64)
     d = metrics.to_dict()
     print(f"  Questions:          {d['total_questions']}")
     print(f"  Assertions:         {d['total_claims']}")
+    print(f"  Without claims:     {d['answers_without_claims']}")
     print(f"  Grounded rate:      {d['grounded_rate']:.1%}")
     print(f"  Citation coverage:  {d['citation_coverage']:.1%}")
     print(f"  Hallucination rate: {d['hallucination_rate']:.1%}")
@@ -200,6 +234,7 @@ def _print_results(metrics: HalluHardMetrics) -> None:
 
 
 def main() -> None:
+    """Run HalluHard against a live model and save the results."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     parser = argparse.ArgumentParser(description="HalluHard grounding benchmark")
     parser.add_argument("--source", required=True, help="local HalluHard JSONL path")

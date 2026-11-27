@@ -386,7 +386,7 @@ The composite decision is dominated by logical divergence, so a model-backed run
 
 ### HalluHard (citation grounding)
 
-[HalluHard](https://arxiv.org/abs/2602.01031) (EPFL) scores whether a model's multi-turn answers cite sources that actually support their factual claims. The `benchmarks/halluhard_eval.py` harness ties together the four `core.citation_grounding` components: for each seed question it runs a model through a short conversation (asking for inline citations), resolves the citations in the transcript, fetches the cited sources (arXiv API / Crossref / URL), and judges each assertion grounded only when its cited source entails it. It reports grounded-rate, citation-coverage, and hallucination-rate.
+[HalluHard](https://arxiv.org/abs/2602.01031) (EPFL) scores whether a model's multi-turn answers cite sources that actually support their factual claims. The `benchmarks/halluhard_eval.py` harness ties together the four `core.citation_grounding` components: for each seed question it runs a model through a short conversation (asking for inline citations), resolves the citations in the transcript, fetches the cited sources (arXiv API / Crossref / URL), and judges each assertion grounded only when its cited source entails it. It reports grounded-rate, citation-coverage, and hallucination-rate. An answer without claims earns no credit: it scores 0.0 grounded and 0.0 covered and is counted in `answers_without_claims`, reported beside the rates, and a pool without claims reports a grounded-rate of 0.0. The result file states this convention in its metadata.
 
 ```bash
 # Needs a model under test (OpenAI-style endpoint) + a local HalluHard JSONL
