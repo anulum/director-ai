@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -37,20 +38,37 @@ type Scorer interface {
 	) (*directorv1.CoherenceVerdict, int64, error)
 }
 
+// UnscoredHeader marks a response the gateway forwarded without scoring;
+// its value says why ("stream").
+const UnscoredHeader = "X-Coherence-Unscored"
+
 // Middleware runs ScoreClaim against the assistant response once the
 // upstream handler returns. The verdict is attached to the response
-// headers; requests with “Accept: text/event-stream“ bypass scoring
-// because SSE output is not buffered here (streaming mode is a
-// future-phase concern).
+// headers. A streamed response cannot be scored here, so by default it
+// is refused with 406; a scoring failure is refused with 503 unless
+// FailOpen is set.
 type Middleware struct {
 	// Scorer scores each claim; nil turns the middleware off.
 	Scorer Scorer
 	// Timeout bounds each scoring call; zero or less means 2 s.
 	Timeout time.Duration
-	// ThresholdHeader, when set, lets clients tune the threshold per
-	// request via an HTTP header (e.g. "X-Coherence-Threshold"). An
-	// empty string keeps the server default.
+	// ThresholdHeader, when set, lets clients send a threshold per
+	// request in this HTTP header (e.g. "X-Coherence-Threshold"). The
+	// scoring server applies the stricter of it and its own, so a client
+	// can only tighten. A value that is not a number in (0, 1] is
+	// refused with 400 bad_threshold. An empty string reads no header.
 	ThresholdHeader string
+	// PassthroughStreams forwards a streamed response unscored, stamped
+	// with UnscoredHeader. When false, the default, it is refused with
+	// 406 stream_scoring_unavailable.
+	PassthroughStreams bool
+	// FailOpen forwards the unscored response with X-Coherence-Error when
+	// scoring fails. When false, the default, the gateway answers 503
+	// scoring_unavailable and sends none of the upstream body.
+	FailOpen bool
+	// Outcomes counts each refusal and each unscored forward by reason.
+	// Nil counts nothing.
+	Outcomes *Outcomes
 	// Tenant returns the tenant the request's API key is bound to, which
 	// is sent with the claim. The client's ``X-Tenant-ID`` header is never
 	// sent: authentication has already refused one it cannot confirm. Nil
@@ -59,16 +77,22 @@ type Middleware struct {
 }
 
 // Handler wraps next with post-response scoring. The middleware
-// buffers non-streaming responses so it can read the assistant
-// message, calls ScoreClaim with it, and either:
+// buffers the upstream response so it can read the assistant message,
+// calls ScoreClaim with it, and either:
 //
-//   - adds “X-Coherence-Score“ and “X-Coherence-Halted“ headers
-//     and forwards the body unchanged (halted=false), or
-//   - rewrites the response as 422 JSON (halted=true, default),
-//     signalling a hallucination.
+//   - adds X-Coherence-Score and X-Coherence-Halted headers and
+//     forwards the body unchanged (halted=false), or
+//   - rewrites the response as 422 JSON (halted=true), signalling a
+//     hallucination.
 //
-// A zero-value Middleware returns next unchanged. Use “Enabled“ to
-// check that a scorer was supplied before wiring.
+// A malformed threshold header gets 400 before the upstream is called.
+// A stream, asked for by the Accept header or answered as
+// text/event-stream, gets 406 or is forwarded unscored, by
+// PassthroughStreams. A scoring failure gets 503 or is forwarded
+// unscored, by FailOpen.
+//
+// A zero-value Middleware returns next unchanged. Use Enabled to check
+// that a scorer was supplied before wiring.
 func (m *Middleware) Handler(next http.Handler) http.Handler {
 	if !m.Enabled() {
 		return next
@@ -78,12 +102,37 @@ func (m *Middleware) Handler(next http.Handler) http.Handler {
 		timeout = 2 * time.Second
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		threshold, ok := parseThresholdHeader(r, m.ThresholdHeader)
+		if !ok {
+			m.refuse(w, http.StatusBadRequest, ReasonBadThreshold,
+				m.ThresholdHeader+" must be a number in (0, 1]")
+			return
+		}
 		if wantsStream(r) {
+			if !m.PassthroughStreams {
+				m.refuse(w, http.StatusNotAcceptable, ReasonStreamRefused, streamRefusal)
+				return
+			}
+			m.Outcomes.Inc(ReasonStreamPassthrough)
+			w.Header().Set(UnscoredHeader, "stream")
 			next.ServeHTTP(w, r)
 			return
 		}
 		rec := &bufferRecorder{header: http.Header{}}
 		next.ServeHTTP(rec, r)
+		// A body that asked for "stream": true is answered as an event
+		// stream even without the Accept header; it cannot be scored
+		// either, and its body is never forwarded when refused.
+		if rec.status < 400 && isEventStream(rec.header) {
+			if !m.PassthroughStreams {
+				m.refuse(w, http.StatusNotAcceptable, ReasonStreamRefused, streamRefusal)
+				return
+			}
+			m.Outcomes.Inc(ReasonStreamPassthrough)
+			w.Header().Set(UnscoredHeader, "stream")
+			rec.flushTo(w)
+			return
+		}
 		// Surface the upstream body verbatim whenever we cannot
 		// inspect it — e.g. an error status or an unexpected
 		// content type.
@@ -96,7 +145,6 @@ func (m *Middleware) Handler(next http.Handler) http.Handler {
 			rec.flushTo(w)
 			return
 		}
-		threshold := parseThresholdHeader(r, m.ThresholdHeader)
 		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
 		verdict, _, err := m.Scorer.ScoreClaim(
@@ -108,10 +156,14 @@ func (m *Middleware) Handler(next http.Handler) http.Handler {
 			threshold,
 		)
 		if err != nil {
-			// Scoring is an optional augmentation. If it fails the
-			// gateway still forwards the response; clients relying
-			// on halt behaviour must observe ``X-Coherence-Error``.
 			log.Printf("scoring request failed: %v", err)
+			if !m.FailOpen {
+				m.refuse(w, http.StatusServiceUnavailable, ReasonScoringRefused, "scoring unavailable")
+				return
+			}
+			// Fail-open was chosen explicitly: forward the unscored
+			// response; a client must observe X-Coherence-Error.
+			m.Outcomes.Inc(ReasonScoringFailOpen)
 			w.Header().Set("X-Coherence-Error", "scoring unavailable")
 			rec.flushTo(w)
 			return
@@ -144,6 +196,20 @@ func (m *Middleware) tenantOf(r *http.Request) string {
 		return ""
 	}
 	return m.Tenant(r)
+}
+
+// streamRefusal is the message of a refused stream.
+const streamRefusal = "a streamed response cannot be scored by this gateway"
+
+// refuse answers the request with status and a JSON error of type reason,
+// and counts the refusal.
+func (m *Middleware) refuse(w http.ResponseWriter, status int, reason, message string) {
+	m.Outcomes.Inc(reason)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"error": map[string]any{"type": reason, "message": message},
+	})
 }
 
 // Enabled reports whether the middleware is wired to a real scorer.
@@ -203,6 +269,11 @@ func wantsStream(r *http.Request) bool {
 	return strings.Contains(strings.ToLower(accept), "text/event-stream")
 }
 
+// isEventStream reports whether the response is an event stream.
+func isEventStream(header http.Header) bool {
+	return strings.Contains(strings.ToLower(header.Get("Content-Type")), "text/event-stream")
+}
+
 // looksLikeChatCompletion reports whether the response is JSON.
 func looksLikeChatCompletion(header http.Header) bool {
 	return strings.Contains(strings.ToLower(header.Get("Content-Type")), "application/json")
@@ -235,21 +306,23 @@ func extractAssistantContent(body []byte) string {
 	return ""
 }
 
-// parseThresholdHeader returns the threshold the request asks for in
-// headerName, or 0 (none) when the header is unset or not in (0, 1).
-func parseThresholdHeader(r *http.Request, headerName string) float32 {
+// parseThresholdHeader returns the threshold the request asks for, 0 when
+// it asks for none, and false when the header is not a number in (0, 1].
+func parseThresholdHeader(r *http.Request, headerName string) (float32, bool) {
 	if headerName == "" {
-		return 0
+		return 0, true
 	}
 	raw := r.Header.Get(headerName)
 	if raw == "" {
-		return 0
+		return 0, true
 	}
-	f, err := strconv.ParseFloat(raw, 32)
-	if err != nil || f <= 0 || f >= 1 {
-		return 0
+	f, err := strconv.ParseFloat(raw, 64)
+	// NaN fails every comparison, so it is refused by name; an infinity is
+	// out of range.
+	if err != nil || math.IsNaN(f) || f <= 0 || f > 1 {
+		return 0, false
 	}
-	return float32(f)
+	return float32(f), true
 }
 
 // firstNonEmpty returns the first non-empty value, or "".

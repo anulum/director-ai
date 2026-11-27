@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The Go gateway serves `/metrics`: `director_gateway_scoring_outcomes_total`,
+  labelled by reason, counts each refusal (`bad_threshold`,
+  `stream_scoring_unavailable`, `scoring_unavailable`) and each unscored
+  forward (`stream_passthrough_unscored`, `scoring_failed_open`).
 - Add `SOURCE_CLUSTER_METADATA_KEY`, `FeedbackEvent.source_cluster`,
   `ConformalCalibrator.target_coverage` and
   `ConformalCalibrator.minimum_calibration_size` so callers can record each
@@ -193,6 +197,9 @@ the old behaviour can be had back.
 | Before | Now | Old behaviour |
 | --- | --- | --- |
 | The Go gateway sent a client's `X-Tenant-ID` header to the scorer as the request's tenant. | The tenant comes from the API key, through `DIRECTOR_API_KEY_TENANT_MAP`. A header naming another tenant gets 403; without a map, any non-empty header gets 403. | Not restorable, by design. |
+| A caller's threshold replaced the configured one, a laxer one included: the gateway's `X-Coherence-Threshold` header and gRPC `ScoreClaimRequest.threshold`. A malformed header was ignored. | The stricter of the two applies. A header or request threshold that is not a number in (0, 1] is refused with 400 (gRPC: `INVALID_ARGUMENT`) `bad_threshold`. | Not restorable, by design. |
+| With scoring enabled, the gateway forwarded a streamed response unscored and unmarked. | It answers 406 `stream_scoring_unavailable`, whether the stream was asked for by `Accept: text/event-stream` or by the request body. | `DIRECTOR_STREAM_POLICY=passthrough_unscored` forwards streams unscored, stamped `X-Coherence-Unscored: stream`. |
+| When scoring failed, the gateway forwarded the unscored response with `X-Coherence-Error`. | It answers 503 `scoring_unavailable` and sends none of the upstream body. | `DIRECTOR_SCORING_FAILURE=fail_open`. |
 
 #### Other changes
 

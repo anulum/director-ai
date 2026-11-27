@@ -58,6 +58,14 @@ type Config struct {
 	ScoringAddr string
 	// ScoringTimeout bounds each scoring call (DIRECTOR_SCORING_TIMEOUT_MS).
 	ScoringTimeout time.Duration
+	// StreamPolicy says what the scoring middleware does with a streamed
+	// response it cannot score (DIRECTOR_STREAM_POLICY): StreamRefuse
+	// (the default) or StreamPassthroughUnscored.
+	StreamPolicy string
+	// ScoringFailure says what it does when scoring fails
+	// (DIRECTOR_SCORING_FAILURE): ScoringFailClosed (the default) or
+	// ScoringFailOpen.
+	ScoringFailure string
 	// RiskEnabled turns the risk budget middleware on
 	// (DIRECTOR_RISK_ENABLED).
 	RiskEnabled bool
@@ -67,6 +75,21 @@ type Config struct {
 	// (DIRECTOR_RISK_WINDOW_SECONDS).
 	RiskWindowSeconds float64
 }
+
+// The stream policies and scoring-failure modes Load accepts.
+const (
+	// StreamRefuse answers a stream the gateway cannot score with 406.
+	StreamRefuse = "refuse"
+	// StreamPassthroughUnscored forwards it unscored, stamped
+	// X-Coherence-Unscored: stream.
+	StreamPassthroughUnscored = "passthrough_unscored"
+	// ScoringFailClosed answers a scoring failure with 503 and no upstream
+	// body.
+	ScoringFailClosed = "fail_closed"
+	// ScoringFailOpen forwards the unscored response with
+	// X-Coherence-Error.
+	ScoringFailOpen = "fail_open"
+)
 
 const (
 	// defaultListenAddr is the listen address when DIRECTOR_LISTEN_ADDR is
@@ -102,6 +125,8 @@ func Load() (*Config, error) {
 		AuditLogPath:      os.Getenv("DIRECTOR_AUDIT_LOG"),
 		ScoringAddr:       os.Getenv("DIRECTOR_SCORING_ADDR"),
 		ScoringTimeout:    defaultScoringTimeout,
+		StreamPolicy:      StreamRefuse,
+		ScoringFailure:    ScoringFailClosed,
 		RiskEnabled:       envBool("DIRECTOR_RISK_ENABLED"),
 		RiskAllowance:     10.0,
 		RiskWindowSeconds: 60.0,
@@ -120,6 +145,25 @@ func Load() (*Config, error) {
 			return nil, fmt.Errorf("DIRECTOR_RISK_WINDOW_SECONDS: %q", raw)
 		}
 		cfg.RiskWindowSeconds = v
+	}
+
+	if raw := os.Getenv("DIRECTOR_STREAM_POLICY"); raw != "" {
+		if raw != StreamRefuse && raw != StreamPassthroughUnscored {
+			return nil, fmt.Errorf(
+				"DIRECTOR_STREAM_POLICY: %q is not %s or %s",
+				raw, StreamRefuse, StreamPassthroughUnscored,
+			)
+		}
+		cfg.StreamPolicy = raw
+	}
+	if raw := os.Getenv("DIRECTOR_SCORING_FAILURE"); raw != "" {
+		if raw != ScoringFailClosed && raw != ScoringFailOpen {
+			return nil, fmt.Errorf(
+				"DIRECTOR_SCORING_FAILURE: %q is not %s or %s",
+				raw, ScoringFailClosed, ScoringFailOpen,
+			)
+		}
+		cfg.ScoringFailure = raw
 	}
 
 	if raw := os.Getenv("DIRECTOR_SCORING_TIMEOUT_MS"); raw != "" {

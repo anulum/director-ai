@@ -79,6 +79,7 @@ bind, gets 403. Without a map, any non-empty `X-Tenant-ID` gets 403.
 | --- | --- |
 | `GET /health`, `/healthz`, `/ready` | returns `{"status":"ok"}` |
 | `/v1/*` | passthrough to `DIRECTOR_UPSTREAM_URL` |
+| `GET /metrics` | scoring outcomes by reason, Prometheus text format |
 
 ## Request pipeline
 
@@ -201,8 +202,7 @@ scope for this phase.
 When `DIRECTOR_SCORING_ADDR` is set, the gateway wraps the proxy
 with a scoring middleware that:
 
-1. buffers the upstream response (chat-completion JSON only;
-   `text/event-stream` is passed through untouched for now),
+1. buffers the upstream response (chat-completion JSON only),
 2. extracts the assistant message,
 3. calls `director.v1.CoherenceScoring/ScoreClaim` over gRPC,
 4. stamps `X-Coherence-Score` + `X-Coherence-Halted` response
@@ -215,9 +215,27 @@ Additional env vars:
 | --- | --- | --- |
 | `DIRECTOR_SCORING_ADDR` | *(empty)* | `host:port` of the gRPC scoring server |
 | `DIRECTOR_SCORING_TIMEOUT_MS` | `2000` | per-RPC timeout |
+| `DIRECTOR_STREAM_POLICY` | `refuse` | `refuse` or `passthrough_unscored` |
+| `DIRECTOR_SCORING_FAILURE` | `fail_closed` | `fail_closed` or `fail_open` |
 
-Clients may override the server threshold per request with
-`X-Coherence-Threshold: 0.72`.
+Clients may tighten the scoring server's threshold per request with
+`X-Coherence-Threshold: 0.72`, never loosen it: the server applies the
+stricter of the two. A value that is not a number in (0, 1] gets 400
+`bad_threshold`, before the upstream is called.
+
+A streamed response cannot be scored here. By default it gets 406
+`stream_scoring_unavailable`, whether `Accept: text/event-stream` or the
+request body asked for it. `DIRECTOR_STREAM_POLICY=passthrough_unscored`
+forwards it unscored, stamped `X-Coherence-Unscored: stream`.
+
+When scoring fails, the gateway answers 503 `scoring_unavailable` and sends
+none of the upstream body. `DIRECTOR_SCORING_FAILURE=fail_open` forwards the
+unscored response with `X-Coherence-Error: scoring unavailable` instead.
+
+`/metrics` counts each refusal and each unscored forward by reason in
+`director_gateway_scoring_outcomes_total`: `bad_threshold`,
+`stream_scoring_unavailable`, `stream_passthrough_unscored`,
+`scoring_unavailable` and `scoring_failed_open`.
 
 The Python-side server lives in `src/director_ai/grpc_scoring.py`;
 run it with `make grpc-scoring` or `python -m

@@ -39,6 +39,9 @@ type Components struct {
 	Audit *audit.Logger
 	// Scoring is the gRPC scoring client; nil when scoring is off.
 	Scoring *scoring.Client
+	// Outcomes counts the scoring middleware's refusals and unscored
+	// forwards; /metrics serves them.
+	Outcomes *scoring.Outcomes
 	// Risk is the risk budget middleware; nil when it is off.
 	Risk *risk.Middleware
 	// Handler is the assembled middleware chain.
@@ -57,6 +60,7 @@ func Build(cfg *config.Config, auditLogger *audit.Logger) (*Components, error) {
 	authMW.SetTenantMap(cfg.TenantMap)
 	rate := ratelimit.New(cfg.RateLimitRPM, cfg.RateLimitBurst)
 
+	outcomes := scoring.NewOutcomes()
 	var scoringClient *scoring.Client
 	var scoringMW *scoring.Middleware
 	if cfg.ScoringAddr != "" {
@@ -69,6 +73,11 @@ func Build(cfg *config.Config, auditLogger *audit.Logger) (*Components, error) {
 			Timeout:         cfg.ScoringTimeout,
 			ThresholdHeader: "X-Coherence-Threshold",
 			Tenant:          auth.TenantFromContext,
+			// The zero values refuse streams and fail closed; only an
+			// explicit setting restores either old behaviour.
+			PassthroughStreams: cfg.StreamPolicy == config.StreamPassthroughUnscored,
+			FailOpen:           cfg.ScoringFailure == config.ScoringFailOpen,
+			Outcomes:           outcomes,
 		}
 	}
 
@@ -87,6 +96,7 @@ func Build(cfg *config.Config, auditLogger *audit.Logger) (*Components, error) {
 	mux.HandleFunc("/health", health)
 	mux.HandleFunc("/healthz", health)
 	mux.HandleFunc("/ready", health)
+	mux.Handle("/metrics", metrics(outcomes))
 	mux.Handle("/v1/", http.HandlerFunc(prx.Forward))
 
 	// Middleware order: outer → inner. Request flows from the
@@ -112,14 +122,15 @@ func Build(cfg *config.Config, auditLogger *audit.Logger) (*Components, error) {
 	handler = requestIDMiddleware(handler)
 
 	return &Components{
-		Config:  cfg,
-		Auth:    authMW,
-		Rate:    rate,
-		Proxy:   prx,
-		Audit:   auditLogger,
-		Scoring: scoringClient,
-		Risk:    riskMW,
-		Handler: handler,
+		Config:   cfg,
+		Auth:     authMW,
+		Rate:     rate,
+		Proxy:    prx,
+		Audit:    auditLogger,
+		Scoring:  scoringClient,
+		Outcomes: outcomes,
+		Risk:     riskMW,
+		Handler:  handler,
 	}, nil
 }
 
@@ -139,6 +150,17 @@ func Run(cfg *config.Config, auditLogger *audit.Logger) error {
 		IdleTimeout:       120 * time.Second,
 	}
 	return srv.ListenAndServe()
+}
+
+// metrics serves the scoring outcomes in the Prometheus text format. The
+// path is open, like the health endpoints: the counts carry no tenant,
+// key or request data.
+func metrics(outcomes *scoring.Outcomes) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_ = outcomes.WritePrometheus(w)
+	})
 }
 
 // health answers the health endpoints with {"status":"ok"}.

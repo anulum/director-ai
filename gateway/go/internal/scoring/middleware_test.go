@@ -25,6 +25,8 @@ import (
 	directorv1 "github.com/anulum/director-ai/gateway/proto/director/v1"
 )
 
+// TestHandler_RealGRPCFailureUsesFixedHeader checks that, failing open, a real
+// gRPC error reaches the client only as the fixed X-Coherence-Error value.
 func TestHandler_RealGRPCFailureUsesFixedHeader(t *testing.T) {
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -39,7 +41,7 @@ func TestHandler_RealGRPCFailureUsesFixedHeader(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = c.Close() })
-	m := Middleware{Scorer: c, Timeout: time.Second}
+	m := Middleware{Scorer: c, Timeout: time.Second, FailOpen: true}
 	server := httptest.NewServer(m.Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		chatResponse(w, http.StatusOK, "The sky is blue.")
 	})))
@@ -64,12 +66,14 @@ func TestHandler_RealGRPCFailureUsesFixedHeader(t *testing.T) {
 	}
 }
 
+// stubScorer returns a fixed verdict or error and records the last claim.
 type stubScorer struct {
 	verdict   *directorv1.CoherenceVerdict
 	err       error
 	lastClaim string
 }
 
+// ScoreClaim records claim and returns the fixed verdict or error.
 func (s *stubScorer) ScoreClaim(
 	_ context.Context, claim string, _ []string, _, _ string, _ float32,
 ) (*directorv1.CoherenceVerdict, int64, error) {
@@ -77,6 +81,7 @@ func (s *stubScorer) ScoreClaim(
 	return s.verdict, 3, s.err
 }
 
+// chatResponse writes a chat completion whose assistant message is content.
 func chatResponse(w http.ResponseWriter, status int, content string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -87,6 +92,8 @@ func chatResponse(w http.ResponseWriter, status int, content string) {
 	})
 }
 
+// TestHandler_PassesWhenNotHalted checks that an approved answer is forwarded
+// with its score headers.
 func TestHandler_PassesWhenNotHalted(t *testing.T) {
 	upstream := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		chatResponse(w, 200, "Paris is the capital of France.")
@@ -114,6 +121,8 @@ func TestHandler_PassesWhenNotHalted(t *testing.T) {
 	}
 }
 
+// TestHandler_Halts422WhenVerdictHalted checks that a halted answer becomes a
+// 422 hallucination_detected error.
 func TestHandler_Halts422WhenVerdictHalted(t *testing.T) {
 	upstream := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		chatResponse(w, 200, "Fictional claim.")
@@ -148,12 +157,14 @@ func TestHandler_Halts422WhenVerdictHalted(t *testing.T) {
 	}
 }
 
-func TestHandler_PassesThroughOnScorerError(t *testing.T) {
+// TestHandler_FailOpenPassesThroughOnScorerError checks that, failing open, a
+// scoring error forwards the answer with X-Coherence-Error.
+func TestHandler_FailOpenPassesThroughOnScorerError(t *testing.T) {
 	upstream := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		chatResponse(w, 200, "ok")
 	})
 	scorer := &stubScorer{err: errors.New("network blip")}
-	mw := (&Middleware{Scorer: scorer}).Handler(upstream)
+	mw := (&Middleware{Scorer: scorer, FailOpen: true}).Handler(upstream)
 	r := httptest.NewRequest("POST", "/v1/chat/completions", nil)
 	w := httptest.NewRecorder()
 	mw.ServeHTTP(w, r)
@@ -165,13 +176,15 @@ func TestHandler_PassesThroughOnScorerError(t *testing.T) {
 	}
 }
 
-func TestHandler_BypassesStreamingRequests(t *testing.T) {
+// TestHandler_PassthroughStreamsAreNotScored checks that, with passthrough
+// set, a stream is forwarded unscored and stamped.
+func TestHandler_PassthroughStreamsAreNotScored(t *testing.T) {
 	upstream := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = w.Write([]byte("data: one\n\n"))
 	})
 	scorer := &stubScorer{verdict: &directorv1.CoherenceVerdict{Score: 0.9, Halted: false}}
-	mw := (&Middleware{Scorer: scorer}).Handler(upstream)
+	mw := (&Middleware{Scorer: scorer, PassthroughStreams: true}).Handler(upstream)
 	r := httptest.NewRequest("POST", "/v1/chat/completions", nil)
 	r.Header.Set("Accept", "text/event-stream")
 	w := httptest.NewRecorder()
@@ -179,8 +192,13 @@ func TestHandler_BypassesStreamingRequests(t *testing.T) {
 	if scorer.lastClaim != "" {
 		t.Errorf("scoring should be skipped for SSE; claim=%q", scorer.lastClaim)
 	}
+	if got := w.Header().Get(UnscoredHeader); got != "stream" {
+		t.Errorf("%s = %q; want stream", UnscoredHeader, got)
+	}
 }
 
+// TestHandler_PassesThrough5xx checks that an upstream error is forwarded
+// unscored.
 func TestHandler_PassesThrough5xx(t *testing.T) {
 	upstream := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -200,6 +218,8 @@ func TestHandler_PassesThrough5xx(t *testing.T) {
 	}
 }
 
+// TestHandler_SkipsNonJSONContentType checks that a body that is not JSON is
+// forwarded unscored.
 func TestHandler_SkipsNonJSONContentType(t *testing.T) {
 	upstream := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
@@ -219,6 +239,8 @@ func TestHandler_SkipsNonJSONContentType(t *testing.T) {
 	}
 }
 
+// TestHandler_ParsesThresholdHeader checks that the header's threshold is
+// sent to the scorer.
 func TestHandler_ParsesThresholdHeader(t *testing.T) {
 	upstream := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		chatResponse(w, 200, "Some claim.")
@@ -238,6 +260,7 @@ func TestHandler_ParsesThresholdHeader(t *testing.T) {
 	}
 }
 
+// TestEnabled checks that only a middleware with a scorer is enabled.
 func TestEnabled(t *testing.T) {
 	var nilM *Middleware
 	if nilM.Enabled() {
@@ -251,6 +274,8 @@ func TestEnabled(t *testing.T) {
 	}
 }
 
+// TestHandler_NilMiddlewareIsPassthrough checks that a middleware without a
+// scorer returns next unchanged.
 func TestHandler_NilMiddlewareIsPassthrough(t *testing.T) {
 	upstream := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(204)
@@ -271,6 +296,7 @@ type thresholdRecorder struct {
 	captured *struct{ threshold float32 }
 }
 
+// ScoreClaim records threshold and returns the fixed verdict.
 func (r *thresholdRecorder) ScoreClaim(
 	_ context.Context, _ string, _ []string, _, _ string, threshold float32,
 ) (*directorv1.CoherenceVerdict, int64, error) {
