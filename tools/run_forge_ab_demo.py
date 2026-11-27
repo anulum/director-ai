@@ -38,6 +38,7 @@ from transformers import (
     TrainingArguments,
 )
 
+from tools.climate_fever_labels import binary_claim_label
 from tools.forge import ForgeConfig, ForgeTrainer
 from tools.sieving import SievingCollator
 
@@ -99,8 +100,7 @@ def load_climatefever(
     """Tokenize ClimateFEVER's claims with their evidence; split 70/30."""
     ds = load_dataset("climate_fever")
     train_raw = ds["test"]  # ClimateFEVER only has test split; we split it
-
-    label_map = {"SUPPORTS": 1, "REFUTES": 0, "NOT_ENOUGH_INFO": 0, "DISPUTED": 0}
+    names = list(train_raw.features["claim_label"].names)
 
     def preprocess(example: Mapping[str, object]) -> BatchEncoding:
         """Tokenize one claim with its evidence and attach its binary label."""
@@ -114,10 +114,7 @@ def load_climatefever(
             max_length=max_len,
             padding="max_length",
         )
-        claim_label = example["claim_label"]
-        tok["labels"] = (
-            label_map.get(claim_label, 0) if isinstance(claim_label, str) else 0
-        )
+        tok["labels"] = binary_claim_label(example["claim_label"], names)
         return tok
 
     processed = train_raw.map(preprocess, remove_columns=train_raw.column_names)

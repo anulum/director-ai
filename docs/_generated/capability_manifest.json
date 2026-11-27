@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 953
+    "test_files": 954
   },
   "documentation": {
     "public_pages": [
@@ -6612,6 +6612,7 @@
       "tests/test_finetune_validator.py",
       "tests/test_finetune_worker.py",
       "tests/test_forge.py",
+      "tests/test_forge_demo_claim_labels.py",
       "tests/test_formal_code_adapter.py",
       "tests/test_formal_symbolic_evidence.py",
       "tests/test_formal_verification.py",
