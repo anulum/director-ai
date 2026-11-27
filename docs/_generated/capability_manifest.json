@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 955
+    "test_files": 956
   },
   "documentation": {
     "public_pages": [
@@ -6469,6 +6469,7 @@
       "tests/test_core_moved_imports.py",
       "tests/test_core_release_supply_chain.py",
       "tests/test_correction_loop.py",
+      "tests/test_cors_is_the_outermost_layer.py",
       "tests/test_cors_reverse_proxy_policy.py",
       "tests/test_cost_analyser.py",
       "tests/test_cost_analyser_currency.py",

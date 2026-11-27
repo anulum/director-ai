@@ -310,24 +310,6 @@ def create_app(config: DirectorConfig | None = None) -> FastAPI:
                 "production_mode requires the knowledge API router to load"
             ) from exc
 
-    _origins = [o.strip() for o in cfg.cors_origins.split(",") if o.strip()]
-    if len(_origins) > 100:
-        raise ValueError(f"Too many CORS origins: {len(_origins)} (max 100)")
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=_origins,
-        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=[
-            "Authorization",
-            "Content-Type",
-            "X-API-Key",
-            "X-Request-ID",
-            "X-Tenant-ID",
-            "X-KB-Key-ID",
-            "X-KB-Signature",
-        ],
-    )
-
     # ── Rate limiting ─────────────────────────────────────────────────
 
     _rate_str = f"{cfg.rate_limit_rpm}/minute" if cfg.rate_limit_rpm > 0 else ""
@@ -372,6 +354,29 @@ def create_app(config: DirectorConfig | None = None) -> FastAPI:
     # _server_auth_middleware.py; this wires app.state auth surfaces and
     # installs the HTTP middleware.
     install_auth_middleware(app, cfg)
+
+    # CORS is added last so that it is the outermost layer: a browser's
+    # preflight is answered before authentication, and the 401 or 403 the
+    # auth layer returns still carries the CORS headers the browser needs to
+    # read it. Added first, the auth layer would wrap it and answer a preflight
+    # with a bare 401.
+    _origins = [o.strip() for o in cfg.cors_origins.split(",") if o.strip()]
+    if len(_origins) > 100:
+        raise ValueError(f"Too many CORS origins: {len(_origins)} (max 100)")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_origins,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-API-Key",
+            "X-Request-ID",
+            "X-Tenant-ID",
+            "X-KB-Key-ID",
+            "X-KB-Signature",
+        ],
+    )
 
     # ── Health ────────────────────────────────────────────────────────
 

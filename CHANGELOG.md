@@ -437,6 +437,9 @@ the old behaviour can be had back.
 
 ### Fixed
 
+- The server answers a browser's CORS preflight before authentication, and
+  its 401 and 403 refusals carry the CORS headers. With API keys configured,
+  the authentication layer used to wrap CORS, so a preflight got a bare 401.
 - `tools/run_forge_ab_demo.py` labels supported ClimateFEVER claims 1. It
   used to look the dataset's class index up in a map keyed by class names,
   so every claim was labelled 0 and the demo trained on one class.
