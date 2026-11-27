@@ -18,7 +18,6 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-from typing import Any
 
 import pytest
 
@@ -39,7 +38,7 @@ from director_ai.core.customer_model_factory.training_manifest import (
 )
 
 
-def _row(trace_id: str, split: str) -> dict[str, Any]:
+def _row(trace_id: str, split: str) -> dict[str, object]:
     """Return one customer trace row of ``split``."""
     return {
         "trace_id": trace_id,
@@ -131,7 +130,21 @@ def _result(
     )
 
 
-def _rehash(payload: dict[str, Any]) -> str:
+def _payload_object(value: object) -> dict[str, object]:
+    """Expose a nested JSON object for an intentional mutation."""
+    assert isinstance(value, dict)
+    assert all(isinstance(key, str) for key in value)
+    return value
+
+
+def _candidates(payload: dict[str, object]) -> list[object]:
+    """Read the candidate array from the serialized selection."""
+    items = payload["candidates"]
+    assert isinstance(items, list)
+    return items
+
+
+def _rehash(payload: dict[str, object]) -> str:
     """Recompute a selection payload's hash the way an editor covering tracks would."""
     canonical = json.dumps(
         {
@@ -139,7 +152,9 @@ def _rehash(payload: dict[str, Any]) -> str:
             "objective_profile": payload["objective_profile"],
             "selected_benchmark_id": payload["selected_benchmark_id"],
             "selected_model_artifact_uri": payload["selected_model_artifact_uri"],
-            "candidates": [c["result_hash"] for c in payload["candidates"]],
+            "candidates": [
+                _payload_object(item)["result_hash"] for item in _candidates(payload)
+            ],
             "findings": payload["findings"],
         },
         sort_keys=True,
@@ -149,7 +164,7 @@ def _rehash(payload: dict[str, Any]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-def _selection_payload() -> dict[str, Any]:
+def _selection_payload() -> dict[str, object]:
     """Return a two-candidate selection's payload; the accurate one is selected."""
     report = select_customer_model(
         selection_id="customer-alpha-selection-20260518",
@@ -170,8 +185,8 @@ def test_an_untouched_result_and_selection_read_back_equal() -> None:
 
 def test_an_edited_metric_is_refused_by_the_result_hash() -> None:
     """Raising F1 after the fact breaks the hash."""
-    payload = _result("candidate-b", f1=0.70).to_dict()
-    payload["metrics"]["f1"] = 0.99
+    payload: dict[str, object] = _result("candidate-b", f1=0.70).to_dict()
+    _payload_object(payload["metrics"])["f1"] = 0.99
 
     with pytest.raises(ValueError, match="result_hash does not match"):
         CustomerBenchmarkResult.from_dict(payload)
@@ -189,7 +204,8 @@ def test_a_result_cannot_claim_readiness_it_lacks() -> None:
 def test_an_edited_candidate_inside_a_selection_is_refused() -> None:
     """A selection is refused when one of its candidates was edited."""
     payload = _selection_payload()
-    payload["candidates"][1]["metrics"]["f1"] = 0.99
+    candidate = _payload_object(_candidates(payload)[1])
+    _payload_object(candidate["metrics"])["f1"] = 0.99
 
     with pytest.raises(ValueError, match="result_hash does not match"):
         CustomerModelSelectionReport.from_dict(payload)
@@ -198,7 +214,7 @@ def test_an_edited_candidate_inside_a_selection_is_refused() -> None:
 def test_a_swapped_selection_is_refused_even_with_its_hash_recomputed() -> None:
     """Pointing the report at the weaker candidate fails, though the hash was redone."""
     payload = copy.deepcopy(_selection_payload())
-    weaker = payload["candidates"][1]
+    weaker = _payload_object(_candidates(payload)[1])
     payload["selected_benchmark_id"] = weaker["benchmark_id"]
     payload["selected_model_artifact_uri"] = weaker["model_artifact_uri"]
     payload["selection_hash"] = _rehash(payload)

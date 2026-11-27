@@ -153,7 +153,9 @@ def test_the_competitor_benchmark_reports_an_unconfigured_venv() -> None:
     """With no competitor Python, each competitor stage says how to configure it."""
     for stage in (time_guardrails_ai(1, None), time_nemo(1, None)):
         assert stage["available"] is False
-        assert "DIRECTOR_COMPETITOR_PYTHON" in stage["reason"]
+        reason = stage["reason"]
+        assert isinstance(reason, str)
+        assert "DIRECTOR_COMPETITOR_PYTHON" in reason
 
 
 def test_the_pre_push_hook_honours_python_then_falls_back_to_python3() -> None:

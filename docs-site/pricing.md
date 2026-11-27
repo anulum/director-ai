@@ -197,18 +197,16 @@ The measured differences, from the committed
 |---|:---:|:---:|:---:|:---:|
 | **Opt-in streaming contradiction halt** | :material-check: | :material-close: | :material-close: | :material-close: |
 | **GPU NLI latency / pair** | **~14.6 ms** (ONNX GPU) | LLM-bound | LLM-bound | 5–10 s |
-| **Local guard benchmark p50 / p95** | **0.124 / 0.200 ms** | 0.818 / 1.418 ms config-load + LLM | 0.659 / 0.996 ms parse + LLM | not run in this harness |
+| **Local guard benchmark p50 / p95** | **0.411 / 0.578 ms** | 0.467 / 0.479 ms local config load | 1.520 / 1.544 ms local parse | not run in this harness |
 | **Offline / local** | :material-check: | :material-close: | :material-close: | :material-close: |
 | **Self-hosted core price** | **USD 0** | free | free | free |
 | **AggreFact balanced acc.** | 75.6 % (0.4 B) | N/A | N/A | N/A |
 
-The local guard benchmark was produced on 2026-06-18 on host `aaarthuus`
-(Ubuntu 24.04.4, Linux 6.17, ASRock H510 Pro BTC+, 11th Gen Intel Core
-i5-11600K, 12 logical CPUs) and is stored in
+The local guard benchmark ran on 2026-11-27 on host `god-of-the-math` and is stored in
 `benchmarks/results/competitor_guard_latency.json` with
-`non_isolated_local_regression` metadata. The local path runs on a 0.4 B model
-on commodity hardware. Response-level scoring is the production gate; streaming
-contradiction halt is an opt-in interlock for grounded streaming deployments.
+`non_isolated_local_regression` metadata. The benchmark exercises the local
+heuristic grounding decision. Response-level scoring is the production gate.
+Streaming contradiction halt is an opt-in interlock for grounded deployments.
 
 ---
 

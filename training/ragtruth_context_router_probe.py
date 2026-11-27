@@ -231,7 +231,7 @@ def _rank_variants(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _review_candidates(
     noise_audit_path: Path | None, limit: int
-) -> list[dict[str, Any]]:
+) -> list[dict[str, object]]:
     if noise_audit_path is None or not noise_audit_path.is_file():
         return []
     packet = _load_json(noise_audit_path)

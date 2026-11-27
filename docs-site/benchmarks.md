@@ -412,7 +412,7 @@ Unlike the NLI benchmarks, this is a standalone tool (it generates fresh transcr
 |---------|-------------|----------------|------|-------------|-------------|
 | **Approach** | NLI + RAG + hybrid judge | LLM self-consistency | Fine-tuned LLM | LLM-as-judge | Multi-call LLM |
 | **Model size** | 0.4B + optional LLM | LLM-dependent | 8–70B | LLM-dependent | LLM-dependent |
-| **Latency** | 0.5 ms (L40S FP16); 0.124 / 0.200 ms p50/p95 local guard on i5-11600K | 0.818 / 1.418 ms config-load + LLM round trip | 1–10 s | 0.659 / 0.996 ms parse overhead + LLM round trip | 5–10 s |
+| **Latency** | 0.5 ms (L40S FP16); 0.411 / 0.578 ms p50/p95 local guard | 0.467 / 0.479 ms local config load | 1–10 s | 1.520 / 1.544 ms local parse | 5–10 s |
 | **Streaming contradiction halt** | Opt-in | No | No | No | No |
 | **Offline/local** | Yes (NLI mode) | No | Yes (GPU) | No | No |
 | **AggreFact BA** | 75.6% (0.4B) | N/A | N/A | N/A | N/A |
@@ -421,13 +421,13 @@ Unlike the NLI benchmarks, this is a standalone tool (it generates fresh transcr
 | **License** | Apache-2.0 / LicenseRef-BUSL-1.1-ANULUM-TDM | Apache 2.0 | Apache 2.0 | Apache 2.0 | MIT |
 
 Local competitor-latency evidence is committed at
-`benchmarks/results/competitor_guard_latency.json`. The 2026-06-18 run used
-`benchmarks.competitor_latency_bench --repeats 200` on host `aaarthuus`
-(Ubuntu 24.04.4, Linux 6.17, ASRock H510 Pro BTC+, 11th Gen Intel Core
-i5-11600K, 12 logical CPUs) and is labelled
-`non_isolated_local_regression` with load-average metadata. The NeMo Guardrails
-and Guardrails AI numbers above are local framework probes; their comparable
-production grounding paths still add the configured LLM round trip.
+`benchmarks/results/competitor_guard_latency.json`. The 2026-11-27 run used
+`benchmarks.competitor_latency_bench --repeats 200` on host `god-of-the-math`
+(Intel(R) Xeon(R) CPU E5-2640 0 @ 2.50GHz, 24 logical CPUs) with 5 workload pairs. It is labelled
+`non_isolated_local_regression` and records the host load. Director-AI
+ran its local heuristic grounding decision. Guardrails AI 0.11.0 measured
+local parsing and NeMo Guardrails 0.25.0 measured configuration loading.
+Their production grounding paths add the configured LLM round trip.
 
 ### Other Systems (Different Benchmarks)
 

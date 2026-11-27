@@ -49,7 +49,7 @@ import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
 RESULTS_DIR = Path(__file__).parent / "results"
 
@@ -81,7 +81,7 @@ WORKLOAD: list[tuple[str, str]] = [
 ]
 
 
-def summarise(samples_ms: list[float]) -> dict[str, Any]:
+def summarise(samples_ms: list[float]) -> dict[str, object]:
     """p50 / p95 / mean / min / max for a list of per-call millisecond timings."""
     if not samples_ms:
         return {"n": 0}
@@ -96,7 +96,7 @@ def summarise(samples_ms: list[float]) -> dict[str, Any]:
     }
 
 
-def time_director_ai(repeats: int) -> dict[str, Any]:
+def time_director_ai(repeats: int) -> dict[str, object]:
     """Time the local heuristic guard decision (no NLI model, no LLM, no network)."""
     from director_ai.core import CoherenceScorer, GroundTruthStore
 
@@ -184,7 +184,7 @@ print(json.dumps({{
 """
 
 
-def _run_competitor(python_exe: str | None, snippet: str) -> dict[str, Any]:
+def _run_competitor(python_exe: str | None, snippet: str) -> dict[str, object]:
     """Run a self-contained timing snippet in the competitor venv; parse its JSON."""
     if python_exe is None:
         return {
@@ -234,7 +234,7 @@ def _run_competitor(python_exe: str | None, snippet: str) -> dict[str, Any]:
     return payload
 
 
-def time_guardrails_ai(repeats: int, python_exe: str | None) -> dict[str, Any]:
+def time_guardrails_ai(repeats: int, python_exe: str | None) -> dict[str, object]:
     """Time Guardrails AI's parse overhead in the competitor venv."""
     payload = _run_competitor(
         python_exe,
@@ -248,7 +248,7 @@ def time_guardrails_ai(repeats: int, python_exe: str | None) -> dict[str, Any]:
     }
 
 
-def time_nemo(repeats: int, python_exe: str | None) -> dict[str, Any]:
+def time_nemo(repeats: int, python_exe: str | None) -> dict[str, object]:
     """Time NeMo Guardrails' config-load overhead in the competitor venv."""
     payload = _run_competitor(python_exe, _NEMO_SNIPPET.format(repeats=repeats))
     return {
@@ -294,7 +294,7 @@ def _cpu_model() -> str | None:
     return None
 
 
-def _runtime_metadata(repeats: int, competitor_python: str | None) -> dict[str, Any]:
+def _runtime_metadata(repeats: int, competitor_python: str | None) -> dict[str, object]:
     """Return reproducibility metadata for the current local benchmark run."""
     return {
         "generated_at_utc": datetime.now(tz=UTC).isoformat(),
@@ -323,7 +323,20 @@ def _runtime_metadata(repeats: int, competitor_python: str | None) -> dict[str, 
     }
 
 
-def run_benchmark(repeats: int, competitor_python: str | None) -> dict[str, Any]:
+class _BenchmarkResult(TypedDict):
+    """Top-level fields in the competitor latency JSON report."""
+
+    benchmark: str
+    schema_version: int
+    workload_pairs: int
+    repeats: int
+    metadata: dict[str, object]
+    workload: list[dict[str, str]]
+    frameworks: list[dict[str, object]]
+    caveat: str
+
+
+def run_benchmark(repeats: int, competitor_python: str | None) -> _BenchmarkResult:
     """Time all three frameworks and return the result record."""
     return {
         "benchmark": "competitor_guard_latency",
@@ -359,20 +372,27 @@ def main() -> None:
     args = parser.parse_args()
 
     result = run_benchmark(args.repeats, args.competitor_python)
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    out = RESULTS_DIR / "competitor_guard_latency.json"
-    out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-
     print(f"\nGuard-decision latency ({args.repeats} repeats x {len(WORKLOAD)} pairs):")
     for fw in result["frameworks"]:
         if fw.get("available"):
+            p50, p95, mean = fw["p50_ms"], fw["p95_ms"], fw["mean_ms"]
+            if not (
+                isinstance(p50, (int, float))
+                and isinstance(p95, (int, float))
+                and isinstance(mean, (int, float))
+            ):
+                raise TypeError(f"Invalid latency metrics from {fw['framework']}")
             print(
-                f"  {fw['framework']:<16} p50={fw['p50_ms']:>8.3f}ms  "
-                f"p95={fw['p95_ms']:>8.3f}ms  mean={fw['mean_ms']:>8.3f}ms  "
+                f"  {fw['framework']:<16} p50={p50:>8.3f}ms  "
+                f"p95={p95:>8.3f}ms  mean={mean:>8.3f}ms  "
                 f"local_decision={fw['makes_local_grounding_decision']}"
             )
         else:
             print(f"  {fw['framework']:<16} unavailable: {fw.get('reason', '?')}")
+
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    out = RESULTS_DIR / "competitor_guard_latency.json"
+    out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(f"\n  {result['caveat']}")
     print(f"  saved -> {out}")
     sys.stdout.flush()
