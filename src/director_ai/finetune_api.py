@@ -54,6 +54,7 @@ from director_ai.finetune_jobs import ManagedTrainingRecord as ManagedTrainingRe
 from director_ai.finetune_jobs import _JobStore as _JobStore
 from director_ai.finetune_jobs import _ManagedJobStore as _ManagedJobStore
 
+from . import finetune_jobs
 from ._finetune_managed import _managed_record_to_dict as _managed_record_to_dict
 from ._finetune_managed import register_managed_routes as register_managed_routes
 from ._finetune_operator_benchmark import operator_benchmark
@@ -146,9 +147,7 @@ def create_finetune_router(
         raise ImportError("pip install director-ai[server]")
 
     general_benchmark = operator_benchmark(general_benchmark_path)
-    if models_dir is None:
-        models_dir = _DEFAULT_MODELS_DIR
-    models_dir = Path(models_dir).resolve()
+    models_dir = finetune_jobs._resolve_models_dir(models_dir, _DEFAULT_MODELS_DIR)
     try:
         models_dir.mkdir(parents=True, exist_ok=True)
     except PermissionError:

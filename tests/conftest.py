@@ -13,7 +13,9 @@ import logging
 import os
 import sys
 import types
+import uuid
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
@@ -23,6 +25,7 @@ for import_path in (SRC, ROOT):
     if import_path not in sys.path:
         sys.path.insert(0, import_path)
 
+from director_ai import finetune_jobs
 from director_ai.core import (
     CoherenceAgent,
     CoherenceScorer,
@@ -194,6 +197,29 @@ def _isolate_missing_dependency_sentinels() -> Iterator[None]:
     _remove_missing_dependency_sentinels()
     yield
     _remove_missing_dependency_sentinels()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _isolated_finetune_models(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[Path]:
+    """Keep implicit fine-tune stores in temporary storage per test module."""
+    resolve_models_dir = finetune_jobs._resolve_models_dir
+    checkout = Path(ROOT).resolve()
+    temporary_root = tmp_path_factory.getbasetemp().resolve()
+    isolated = temporary_root / "finetune-models" / uuid.uuid4().hex
+
+    def resolve_for_test(models_dir: Path | None, default: Path) -> Path:
+        """Preserve explicit paths and the real default in disposable CWDs."""
+        if models_dir is None and not default.is_absolute():
+            cwd = Path.cwd()
+            if cwd.is_relative_to(checkout) and not cwd.is_relative_to(temporary_root):
+                return resolve_models_dir(isolated, default)
+        return resolve_models_dir(models_dir, default)
+
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(finetune_jobs, "_resolve_models_dir", resolve_for_test)
+        yield isolated
 
 
 @pytest.fixture(autouse=False)

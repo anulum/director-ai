@@ -47,6 +47,11 @@ _TERMINAL_STATES = ("completed", "failed")
 _INTERRUPTED_ERROR = "interrupted by restart"
 
 
+def _resolve_models_dir(models_dir: Path | None, default: Path) -> Path:
+    """Anchor the selected model directory for job and artifact storage."""
+    return Path(default if models_dir is None else models_dir).resolve()
+
+
 @dataclass
 class FinetuneJob:
     """In-process state for one local fine-tuning job."""
