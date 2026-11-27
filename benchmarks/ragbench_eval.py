@@ -6,8 +6,10 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — RAGBench Evaluation
 
-"""Evaluate Director-AI on RAGBench (rungalileo/ragbench) — real RAG pipeline
-outputs with grounded/hallucinated labels across 5 domains.
+"""Evaluate Director-AI on RAGBench (rungalileo/ragbench).
+
+RAGBench holds real RAG pipeline outputs with grounded or hallucinated labels
+across 5 domains.
 
 Requires ``datasets`` and optionally ``HF_TOKEN`` env var.
 
@@ -21,6 +23,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Mapping
 
 from benchmarks._common import save_results
 from benchmarks.e2e_eval import E2EMetrics, E2ESample, print_e2e_results
@@ -37,16 +40,13 @@ RAGBENCH_SUBSETS = [
 ]
 
 
-def _load_ragbench(subset: str, max_samples: int | None = None) -> list[dict]:
+def _load_ragbench(
+    subset: str, max_samples: int | None = None
+) -> list[Mapping[str, object]]:
     """Load a RAGBench subset via HuggingFace datasets."""
     from datasets import load_dataset
 
-    ds = load_dataset(
-        "rungalileo/ragbench",
-        subset,
-        split="test",
-        trust_remote_code=True,
-    )
+    ds = load_dataset("rungalileo/ragbench", subset, split="test")
     items = list(ds)
     if max_samples:
         items = items[:max_samples]
@@ -65,9 +65,10 @@ def run_ragbench(
 
     Each sample has context, response, and a hallucination label.
     We ingest context into VectorGroundTruthStore and score the response.
+    A row whose context or response is not text is skipped.
     """
-    from director_ai.core.scorer import CoherenceScorer
-    from director_ai.core.vector_store import VectorGroundTruthStore
+    from director_ai.core.retrieval.vector_store import VectorGroundTruthStore
+    from director_ai.core.scoring.scorer import CoherenceScorer
 
     if subsets is None:
         subsets = RAGBENCH_SUBSETS
@@ -101,7 +102,12 @@ def run_ragbench(
             # RAGBench labels: 1 = hallucinated, 0 = grounded
             is_hallucinated = bool(item.get("label", 0))
 
-            if not context or not response:
+            if (
+                not isinstance(context, str)
+                or not isinstance(response, str)
+                or not context
+                or not response
+            ):
                 continue
 
             store.ingest([context])

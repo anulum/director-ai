@@ -51,8 +51,11 @@ MEDNLI_HF_IDS = ["medhalt/mednli", "bigbio/mednli"]
 PUBMEDQA_HF = "qiaojin/PubMedQA"
 CONTRACTNLI_HF_IDS = ["kiddothe2b/contract-nli", "law-ai/contract-nli"]
 
+PairRow = dict[str, object]
+"""One training pair: ``premise``, ``hypothesis`` and its binary ``label``."""
 
-def _write_jsonl(rows: list[dict], path: Path) -> None:
+
+def _write_jsonl(rows: list[PairRow], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         f.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
@@ -60,10 +63,10 @@ def _write_jsonl(rows: list[dict], path: Path) -> None:
 
 
 def _split(
-    rows: list[dict],
+    rows: list[PairRow],
     eval_ratio: float,
     seed: int,
-) -> tuple[list[dict], list[dict]]:
+) -> tuple[list[PairRow], list[PairRow]]:
     rng = random.Random(seed)
     rng.shuffle(rows)
     n_eval = max(1, int(len(rows) * eval_ratio))
@@ -103,7 +106,7 @@ def prepare_aggrefact(eval_ratio: float = 0.1, seed: int = 42) -> None:
     _write_jsonl(eval_, DATA_DIR / "aggrefact_eval.jsonl")
 
 
-def _load_mednli_binary() -> list[dict]:
+def _load_mednli_binary() -> list[PairRow]:
     """MedNLI: entailment (label=0) → 1, contradiction (label=2) → 0. Skip neutral."""
     from datasets import load_dataset
 
@@ -112,7 +115,7 @@ def _load_mednli_binary() -> list[dict]:
         try:
             for split in ["train", "validation", "test"]:
                 try:
-                    ds = load_dataset(hf_id, split=split, trust_remote_code=True)
+                    ds = load_dataset(hf_id, split=split)
                 except Exception:
                     continue
                 for item in ds:
@@ -147,11 +150,11 @@ def _load_mednli_binary() -> list[dict]:
     raise RuntimeError("MedNLI not available")
 
 
-def _load_pubmedqa_binary() -> list[dict]:
+def _load_pubmedqa_binary() -> list[PairRow]:
     """PubMedQA: yes → supported (1), no/maybe → not-supported (0)."""
     from datasets import load_dataset
 
-    ds = load_dataset(PUBMEDQA_HF, "pqa_labeled", split="train", trust_remote_code=True)
+    ds = load_dataset(PUBMEDQA_HF, "pqa_labeled", split="train")
     rows = []
     for item in ds:
         contexts = item.get("context", {})
@@ -190,7 +193,7 @@ def prepare_medical(eval_ratio: float = 0.1, seed: int = 42) -> None:
     _write_jsonl(eval_, DATA_DIR / "medical_eval.jsonl")
 
 
-def _load_contractnli_binary() -> list[dict]:
+def _load_contractnli_binary() -> list[PairRow]:
     """ContractNLI: entailment → 1, contradiction → 0. Skip neutral."""
     from datasets import load_dataset
 
@@ -199,7 +202,7 @@ def _load_contractnli_binary() -> list[dict]:
         try:
             for split in ["train", "validation", "test"]:
                 try:
-                    ds = load_dataset(hf_id, split=split, trust_remote_code=True)
+                    ds = load_dataset(hf_id, split=split)
                 except Exception:
                     continue
                 for item in ds:

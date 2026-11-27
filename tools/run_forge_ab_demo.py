@@ -12,6 +12,9 @@ Experiments:
   B — Full stack (Forge + Sieving noise=0.10)
 
 Compares against sieving_ab_results.json baseline (standard=78.87%, sieving=80.90%).
+
+Run it from the repository root as ``python -m tools.run_forge_ab_demo``; it
+imports the Forge trainer and the sieving collator from the ``tools`` package.
 """
 
 from __future__ import annotations
@@ -19,18 +22,24 @@ from __future__ import annotations
 import json
 import os
 import time
+from collections.abc import Mapping
+from typing import Protocol, TypedDict
 
 import numpy as np
 import torch
-from datasets import load_dataset
-from forge import ForgeConfig, ForgeTrainer
-from sieving import SievingCollator
+from datasets import Dataset, load_dataset
 from sklearn.metrics import balanced_accuracy_score
 from transformers import (
     AutoModelForSequenceClassification,
     AutoTokenizer,
+    BatchEncoding,
+    EvalPrediction,
+    PreTrainedTokenizerBase,
     TrainingArguments,
 )
+
+from tools.forge import ForgeConfig, ForgeTrainer
+from tools.sieving import SievingCollator
 
 MODEL = "microsoft/deberta-v3-large"
 MAX_LEN = 512
@@ -38,25 +47,65 @@ SEED = 42
 OUTPUT_BASE = "/home/director-ai/models"
 
 
-def load_climatefever(tokenizer, max_len=MAX_LEN):
-    ds = load_dataset("climate_fever", trust_remote_code=True)
+class _Evaluator(Protocol):
+    """The evaluation call of a trainer, typed where the trainer is not."""
+
+    def evaluate(self, eval_dataset: Dataset) -> dict[str, float]:
+        """Evaluate on ``eval_dataset`` and return its metrics by name."""
+
+
+class ExperimentResult(TypedDict):
+    """One experiment's balanced accuracies, robustness gap and training time."""
+
+    name: str
+    clean_bal_acc: float
+    noisy_bal_acc: float
+    robustness_gap: float
+    training_minutes: float
+
+
+def _evidence_text(evidences: object) -> str:
+    """Join the evidence sentences of a claim's first three evidence entries.
+
+    An entry is a mapping with an ``evidence`` sentence, or a list of such
+    mappings. Other shapes give no text; a malformed entry is refused.
+    """
+    if not isinstance(evidences, list) or not evidences:
+        return ""
+    if isinstance(evidences[0], dict):
+        items: list[object] = list(evidences[:3])
+    elif isinstance(evidences[0], list):
+        items = [
+            entry
+            for sublist in evidences[:3]
+            for entry in (sublist if isinstance(sublist, list) else [sublist])
+        ]
+    else:
+        return ""
+    sentences = []
+    for item in items:
+        if not isinstance(item, dict):
+            raise TypeError(f"ClimateFEVER evidence {item!r} is not a mapping")
+        sentence = item.get("evidence", "")
+        if not isinstance(sentence, str):
+            raise TypeError(f"ClimateFEVER evidence sentence {sentence!r} is not text")
+        sentences.append(sentence)
+    return " ".join(sentences)
+
+
+def load_climatefever(
+    tokenizer: PreTrainedTokenizerBase, max_len: int = MAX_LEN
+) -> tuple[Dataset, Dataset]:
+    """Tokenize ClimateFEVER's claims with their evidence; split 70/30."""
+    ds = load_dataset("climate_fever")
     train_raw = ds["test"]  # ClimateFEVER only has test split; we split it
 
     label_map = {"SUPPORTS": 1, "REFUTES": 0, "NOT_ENOUGH_INFO": 0, "DISPUTED": 0}
 
-    def preprocess(example):
+    def preprocess(example: Mapping[str, object]) -> BatchEncoding:
+        """Tokenize one claim with its evidence and attach its binary label."""
         claim = example["claim"]
-        evidences = example.get("evidences", [])
-        if evidences and isinstance(evidences[0], dict):
-            evidence_text = " ".join(e.get("evidence", "") for e in evidences[:3])
-        elif evidences and isinstance(evidences[0], list):
-            evidence_text = " ".join(
-                e.get("evidence", "")
-                for sublist in evidences[:3]
-                for e in (sublist if isinstance(sublist, list) else [sublist])
-            )
-        else:
-            evidence_text = ""
+        evidence_text = _evidence_text(example.get("evidences", []))
 
         tok = tokenizer(
             claim,
@@ -65,7 +114,10 @@ def load_climatefever(tokenizer, max_len=MAX_LEN):
             max_length=max_len,
             padding="max_length",
         )
-        tok["labels"] = label_map.get(example["claim_label"], 0)
+        claim_label = example["claim_label"]
+        tok["labels"] = (
+            label_map.get(claim_label, 0) if isinstance(claim_label, str) else 0
+        )
         return tok
 
     processed = train_raw.map(preprocess, remove_columns=train_raw.column_names)
@@ -75,7 +127,9 @@ def load_climatefever(tokenizer, max_len=MAX_LEN):
     return split["train"], split["test"]
 
 
-def add_noise_to_dataset(dataset, tokenizer, noise_ratio=0.15):
+def add_noise_to_dataset(
+    dataset: Dataset, tokenizer: PreTrainedTokenizerBase, noise_ratio: float = 0.15
+) -> Dataset:
     """Corrupt tokens to test robustness (same as sieving demo)."""
     vocab_size = tokenizer.vocab_size
     noisy = dataset.map(
@@ -92,13 +146,22 @@ def add_noise_to_dataset(dataset, tokenizer, noise_ratio=0.15):
     return noisy
 
 
-def compute_metrics(eval_pred):
+def compute_metrics(eval_pred: EvalPrediction) -> dict[str, float]:
+    """Return the balanced accuracy of an evaluation."""
     logits, labels = eval_pred
     preds = np.argmax(logits, axis=-1)
     return {"balanced_accuracy": balanced_accuracy_score(labels, preds)}
 
 
-def run_experiment(name, train_ds, eval_ds, tokenizer, forge_cfg, use_sieving=False):
+def run_experiment(
+    name: str,
+    train_ds: Dataset,
+    eval_ds: Dataset,
+    tokenizer: PreTrainedTokenizerBase,
+    forge_cfg: ForgeConfig,
+    use_sieving: bool = False,
+) -> ExperimentResult:
+    """Train one configuration and measure it on clean and token-noised data."""
     print(f"\n{'=' * 60}")
     print(f"  Experiment: {name}")
     print(f"  Forge: {forge_cfg.active_techniques() or ['none']}")
@@ -112,7 +175,7 @@ def run_experiment(name, train_ds, eval_ds, tokenizer, forge_cfg, use_sieving=Fa
         num_labels=2,
     )
 
-    collator = None
+    collator: SievingCollator | None = None
     if use_sieving:
         collator = SievingCollator(tokenizer, noise_ratio=0.10)
 
@@ -152,14 +215,15 @@ def run_experiment(name, train_ds, eval_ds, tokenizer, forge_cfg, use_sieving=Fa
     trainer.train()
     train_min = (time.time() - t0) / 60
 
-    clean_metrics = trainer.evaluate(eval_ds)
+    evaluator: _Evaluator = trainer
+    clean_metrics = evaluator.evaluate(eval_ds)
     clean_acc = clean_metrics["eval_balanced_accuracy"]
 
     noisy_ds = add_noise_to_dataset(eval_ds, tokenizer, noise_ratio=0.15)
-    noisy_metrics = trainer.evaluate(noisy_ds)
+    noisy_metrics = evaluator.evaluate(noisy_ds)
     noisy_acc = noisy_metrics["eval_balanced_accuracy"]
 
-    result = {
+    result: ExperimentResult = {
         "name": name,
         "clean_bal_acc": round(clean_acc, 4),
         "noisy_bal_acc": round(noisy_acc, 4),
@@ -177,7 +241,8 @@ def run_experiment(name, train_ds, eval_ds, tokenizer, forge_cfg, use_sieving=Fa
     return result
 
 
-def main():
+def main() -> None:
+    """Run both experiments and save the comparison with earlier results."""
     print(f"Loading tokenizer: {MODEL}")
     tokenizer = AutoTokenizer.from_pretrained(MODEL)
 
@@ -207,13 +272,13 @@ def main():
     )
 
     # Load previous sieving-only results for comparison
-    prev = {}
+    prev: dict[str, dict[str, float]] = {}
     prev_path = "/home/director-ai/sieving_ab_results.json"
     if os.path.exists(prev_path):
         with open(prev_path) as f:
             prev = json.load(f)
 
-    summary = {
+    summary: dict[str, object] = {
         "model": MODEL,
         "dataset": "climate_fever",
         "epochs": 10,

@@ -34,7 +34,7 @@ def _load_freshqa(max_samples: int | None = None) -> list[Mapping[str, object]]:
     """Load FreshQA dataset via HuggingFace datasets."""
     from datasets import load_dataset
 
-    ds = load_dataset("freshllms/freshqa", split="train", trust_remote_code=True)
+    ds = load_dataset("freshllms/freshqa", split="train")
     items = list(ds)
     if max_samples:
         items = items[:max_samples]

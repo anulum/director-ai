@@ -739,6 +739,12 @@ the old behaviour can be had back.
 
 ### Security
 
+- No benchmark or tool passes `trust_remote_code=True` to
+  `datasets.load_dataset` any more (eleven loads in `tools/`, two in
+  `benchmarks/`). The pinned `datasets` ignored the flag, but an older release
+  would have run the dataset's loading script. `tools/run_forge_ab_demo.py`
+  now imports its trainer and collator from the `tools` package and runs as
+  `python -m tools.run_forge_ab_demo`.
 - `tools/train_meta_classifier.py`: `MetaClassifier(path, sha256)` unpickles a
   bundle only when its bytes have the recorded SHA-256; a replaced file is
   refused before any of its code runs. The trainers save through

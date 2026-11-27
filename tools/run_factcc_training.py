@@ -21,13 +21,17 @@ import argparse
 import json
 import os
 import time
+from collections.abc import Callable, Mapping
 
 import numpy as np
-from datasets import load_dataset
+from datasets import Dataset, load_dataset
 from sklearn.metrics import balanced_accuracy_score
 from transformers import (
     AutoModelForSequenceClassification,
     AutoTokenizer,
+    BatchEncoding,
+    EvalPrediction,
+    PreTrainedTokenizerBase,
     Trainer,
     TrainingArguments,
 )
@@ -41,18 +45,22 @@ TEMPLATE = (
 )
 
 
-def load_factcc():
-    ds = load_dataset("gfhayworth/factcc", trust_remote_code=True)
+def load_factcc() -> tuple[Dataset, Dataset, Dataset]:
+    """Load FactCC as prompts with binary labels, split three ways."""
+    ds = load_dataset("gfhayworth/factcc")
 
-    def convert(example):
-        doc = example.get("text", "") or example.get("document", "") or ""
-        claim = example.get("claim", "") or example.get("summary", "") or ""
+    def convert(example: Mapping[str, object]) -> dict[str, str | int]:
+        """Turn one FactCC row into a prompt and a binary label."""
+        doc = str(example.get("text") or example.get("document") or "")
+        claim = str(example.get("claim") or example.get("summary") or "")
         label_raw = example.get("label", 0)
         # FactCC: CORRECT=1, INCORRECT=0 (or similar)
         if isinstance(label_raw, str):
             label = 1 if label_raw.upper() in ("CORRECT", "CONSISTENT", "1") else 0
-        else:
+        elif isinstance(label_raw, (bool, int, float)):
             label = int(label_raw)
+        else:
+            raise TypeError(f"FactCC label {label_raw!r} is not a number or text")
         doc_trunc = doc[:2000]
         text = TEMPLATE.format(text_a=doc_trunc, text_b=claim)
         return {"text": text, "label": label}
@@ -82,8 +90,13 @@ def load_factcc():
     return train, val, test
 
 
-def tokenize_fn(tokenizer, max_length=512):
-    def _tok(batch):
+def tokenize_fn(
+    tokenizer: PreTrainedTokenizerBase, max_length: int = 512
+) -> Callable[[Mapping[str, list[str]]], BatchEncoding]:
+    """Return a batched tokenizer of the ``text`` column."""
+
+    def _tok(batch: Mapping[str, list[str]]) -> BatchEncoding:
+        """Tokenize one batch of prompts."""
         return tokenizer(
             batch["text"],
             truncation=True,
@@ -94,7 +107,8 @@ def tokenize_fn(tokenizer, max_length=512):
     return _tok
 
 
-def compute_metrics(pred):
+def compute_metrics(pred: EvalPrediction) -> dict[str, float]:
+    """Return the accuracy and balanced accuracy of an evaluation."""
     labels = pred.label_ids
     preds = np.argmax(pred.predictions, axis=1)
     return {
@@ -103,7 +117,8 @@ def compute_metrics(pred):
     }
 
 
-def main():
+def main() -> None:
+    """Fine-tune the base model on FactCC and record its test result."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()

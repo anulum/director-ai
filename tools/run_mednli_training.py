@@ -21,14 +21,18 @@ import argparse
 import json
 import os
 import time
+from collections.abc import Callable, Mapping
 
 import numpy as np
 import torch
-from datasets import load_dataset
+from datasets import Dataset, load_dataset
 from sklearn.metrics import balanced_accuracy_score
 from transformers import (
     AutoModelForSequenceClassification,
     AutoTokenizer,
+    BatchEncoding,
+    EvalPrediction,
+    PreTrainedTokenizerBase,
     Trainer,
     TrainingArguments,
 )
@@ -42,11 +46,12 @@ TEMPLATE = (
 )
 
 
-def load_mednli():
+def load_mednli() -> tuple[Dataset, Dataset, Dataset]:
     """Load MedNLI and convert to binary NLI format."""
-    ds = load_dataset("bigbio/mednli", "mednli_bigbio_te", trust_remote_code=True)
+    ds = load_dataset("bigbio/mednli", "mednli_bigbio_te")
 
-    def convert(example):
+    def convert(example: Mapping[str, object]) -> dict[str, str | int]:
+        """Turn one MedNLI pair into a prompt and entailment-or-not."""
         premise = example["premise"]
         hypothesis = example["hypothesis"]
         # bigbio_te format: 0=entailment, 1=neutral, 2=contradiction
@@ -61,8 +66,13 @@ def load_mednli():
     return train, val, test
 
 
-def tokenize_fn(tokenizer, max_length=512):
-    def _tok(batch):
+def tokenize_fn(
+    tokenizer: PreTrainedTokenizerBase, max_length: int = 512
+) -> Callable[[Mapping[str, list[str]]], BatchEncoding]:
+    """Return a batched tokenizer of the ``text`` column."""
+
+    def _tok(batch: Mapping[str, list[str]]) -> BatchEncoding:
+        """Tokenize one batch of prompts."""
         return tokenizer(
             batch["text"],
             truncation=True,
@@ -73,7 +83,8 @@ def tokenize_fn(tokenizer, max_length=512):
     return _tok
 
 
-def compute_metrics(pred):
+def compute_metrics(pred: EvalPrediction) -> dict[str, float]:
+    """Return the accuracy and balanced accuracy of an evaluation."""
     labels = pred.label_ids
     preds = np.argmax(pred.predictions, axis=1)
     bal_acc = balanced_accuracy_score(labels, preds)
@@ -81,7 +92,8 @@ def compute_metrics(pred):
     return {"accuracy": float(acc), "balanced_accuracy": float(bal_acc)}
 
 
-def main():
+def main() -> None:
+    """Fine-tune the base model on MedNLI and record its test result."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()

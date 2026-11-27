@@ -25,6 +25,7 @@ import os
 import random
 import subprocess
 import time
+from collections.abc import Mapping
 from pathlib import Path
 
 import numpy as np
@@ -34,6 +35,9 @@ from sklearn.metrics import balanced_accuracy_score, f1_score
 from transformers import (
     AutoModelForSequenceClassification,
     AutoTokenizer,
+    BatchEncoding,
+    EvalPrediction,
+    PreTrainedTokenizerBase,
     Trainer,
     TrainingArguments,
 )
@@ -51,9 +55,12 @@ DATA_DIR = Path("/home/director-ai/data")
 MODELS_DIR = Path("/home/director-ai/models")
 OUTPUT_DIR = MODELS_DIR / "factcg-snli"
 MAX_SAMPLES = 9_999_999
+Row = dict[str, str | int]
+"""One prepared pair: ``premise``, ``hypothesis`` and its binary ``label``."""
 
 
-def nli_to_binary(label_raw):
+def nli_to_binary(label_raw: object) -> int | None:
+    """Map an NLI label to 1 (entailment), 0 (contradiction) or None (neutral)."""
     if isinstance(label_raw, str):
         low = label_raw.lower()
         if low in ("entailment", "supports"):
@@ -61,6 +68,8 @@ def nli_to_binary(label_raw):
         if low in ("contradiction", "refutes"):
             return 0
         return None
+    if not isinstance(label_raw, (int, float)):
+        raise TypeError(f"SNLI label {label_raw!r} is not a number or text")
     label_int = int(label_raw)
     if label_int == 0:
         return 1
@@ -69,11 +78,12 @@ def nli_to_binary(label_raw):
     return None
 
 
-def prepare_snli():
+def prepare_snli() -> tuple[int, int]:
+    """Write SNLI's binary pairs as train and eval JSONL; return both sizes."""
     logger.info("Loading SNLI...")
-    rows = []
+    rows: list[Row] = []
     for split in ["train", "validation", "test"]:
-        ds = load_dataset("snli", split=split, trust_remote_code=True)
+        ds = load_dataset("snli", split=split)
         for item in ds:
             premise = item.get("premise", "")
             hypothesis = item.get("hypothesis", "")
@@ -104,8 +114,9 @@ def prepare_snli():
     return len(train), len(eval_)
 
 
-def load_jsonl(path):
-    rows = []
+def load_jsonl(path: Path) -> list[Row]:
+    """Read the prepared pairs of one JSONL file."""
+    rows: list[Row] = []
     with open(path) as f:
         for line in f:
             line = line.strip()
@@ -114,7 +125,10 @@ def load_jsonl(path):
     return rows
 
 
-def tokenize_dataset(rows, tokenizer, max_length=512):
+def tokenize_dataset(
+    rows: list[Row], tokenizer: PreTrainedTokenizerBase, max_length: int = 512
+) -> Dataset:
+    """Return the pairs as prompts, tokenized to ``max_length`` for torch."""
     texts = [
         FACTCG_TEMPLATE.format(premise=r["premise"], hypothesis=r["hypothesis"])
         for r in rows
@@ -123,7 +137,8 @@ def tokenize_dataset(rows, tokenizer, max_length=512):
     labels = [r["label"] for r in rows if r["premise"] and r["hypothesis"]]
     ds = Dataset.from_dict({"text": texts, "labels": labels})
 
-    def _tokenize(batch):
+    def _tokenize(batch: Mapping[str, list[str]]) -> BatchEncoding:
+        """Tokenize one batch of prompts."""
         return tokenizer(
             batch["text"],
             truncation=True,
@@ -136,7 +151,8 @@ def tokenize_dataset(rows, tokenizer, max_length=512):
     return ds
 
 
-def compute_metrics(eval_pred):
+def compute_metrics(eval_pred: EvalPrediction) -> dict[str, float]:
+    """Return the balanced accuracy and F1 of an evaluation."""
     logits, labels = eval_pred
     preds = np.argmax(logits, axis=-1)
     return {
@@ -145,7 +161,8 @@ def compute_metrics(eval_pred):
     }
 
 
-def train_snli(resume_from_checkpoint=False):
+def train_snli(resume_from_checkpoint: bool = False) -> dict[str, object]:
+    """Fine-tune on the prepared SNLI pairs, save the model and return its result."""
     train_path = DATA_DIR / "snli_train.jsonl"
     eval_path = DATA_DIR / "snli_eval.jsonl"
 

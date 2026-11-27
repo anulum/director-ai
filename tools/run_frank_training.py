@@ -21,13 +21,17 @@ import argparse
 import json
 import os
 import time
+from collections.abc import Callable, Mapping
 
 import numpy as np
-from datasets import load_dataset
+from datasets import Dataset, load_dataset
 from sklearn.metrics import balanced_accuracy_score
 from transformers import (
     AutoModelForSequenceClassification,
     AutoTokenizer,
+    BatchEncoding,
+    EvalPrediction,
+    PreTrainedTokenizerBase,
     Trainer,
     TrainingArguments,
 )
@@ -41,11 +45,12 @@ TEMPLATE = (
 )
 
 
-def load_frank():
+def load_frank() -> tuple[Dataset, Dataset, Dataset]:
+    """Load FRANK, or SummaC when no FRANK copy loads, split three ways."""
     # Try multiple HF dataset names for FRANK
     for name in ["frankbenchmark/frank", "nbroad/frank", "frank"]:
         try:
-            ds = load_dataset(name, trust_remote_code=True)
+            ds = load_dataset(name)
             print(f"Loaded FRANK from {name}")
             break
         except Exception as e:
@@ -61,11 +66,12 @@ def load_frank():
     cols = raw.column_names
     print(f"Columns: {cols}")
 
-    def convert(example):
+    def convert(example: Mapping[str, object]) -> dict[str, str | int]:
+        """Turn one row into a prompt and a binary label, whatever its columns."""
         # Detect column names
         doc = ""
         claim = ""
-        label_raw = 0
+        label_raw: object = 0
 
         for k in ["article", "document", "text", "source", "premise"]:
             if example.get(k):
@@ -88,8 +94,10 @@ def load_frank():
             )
         elif isinstance(label_raw, float):
             label = 1 if label_raw > 0.5 else 0
-        else:
+        elif isinstance(label_raw, (bool, int)):
             label = int(label_raw)
+        else:
+            raise TypeError(f"FRANK label {label_raw!r} is not a number or text")
 
         text = TEMPLATE.format(text_a=doc, text_b=claim)
         return {"text": text, "label": label}
@@ -112,8 +120,13 @@ def load_frank():
     return train, val, test
 
 
-def tokenize_fn(tokenizer, max_length=512):
-    def _tok(batch):
+def tokenize_fn(
+    tokenizer: PreTrainedTokenizerBase, max_length: int = 512
+) -> Callable[[Mapping[str, list[str]]], BatchEncoding]:
+    """Return a batched tokenizer of the ``text`` column."""
+
+    def _tok(batch: Mapping[str, list[str]]) -> BatchEncoding:
+        """Tokenize one batch of prompts."""
         return tokenizer(
             batch["text"],
             truncation=True,
@@ -124,7 +137,8 @@ def tokenize_fn(tokenizer, max_length=512):
     return _tok
 
 
-def compute_metrics(pred):
+def compute_metrics(pred: EvalPrediction) -> dict[str, float]:
+    """Return the accuracy and balanced accuracy of an evaluation."""
     labels = pred.label_ids
     preds = np.argmax(pred.predictions, axis=1)
     return {
@@ -133,7 +147,8 @@ def compute_metrics(pred):
     }
 
 
-def main():
+def main() -> None:
+    """Fine-tune the base model on FRANK and record its test result."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
