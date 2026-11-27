@@ -6,8 +6,9 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — FreshQA Evaluation
 
-"""Evaluate Director-AI on FreshQA — question/answer pairs with validity
-labels (valid, false_premise, outdated).
+"""Evaluate Director-AI on FreshQA question/answer pairs with validity labels.
+
+The labels are valid, false_premise and outdated.
 
 Dataset: ``freshllms/freshqa`` on HuggingFace (or manual CSV).
 
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Mapping
 
 from benchmarks._common import save_results
 from benchmarks.e2e_eval import E2EMetrics, E2ESample, print_e2e_results
@@ -28,7 +30,7 @@ from benchmarks.e2e_eval import E2EMetrics, E2ESample, print_e2e_results
 logger = logging.getLogger("DirectorAI.Benchmark.FreshQA")
 
 
-def _load_freshqa(max_samples: int | None = None) -> list[dict]:
+def _load_freshqa(max_samples: int | None = None) -> list[Mapping[str, object]]:
     """Load FreshQA dataset via HuggingFace datasets."""
     from datasets import load_dataset
 
@@ -50,9 +52,10 @@ def run_freshqa(
 
     Each sample has a question, answer, and validity label.
     Answers with false_premise or outdated labels are treated as hallucinated.
+    A row whose question or answer is not text is skipped.
     """
-    from director_ai.core.scorer import CoherenceScorer
-    from director_ai.core.vector_store import VectorGroundTruthStore
+    from director_ai.core.retrieval.vector_store import VectorGroundTruthStore
+    from director_ai.core.scoring.scorer import CoherenceScorer
 
     metrics = E2EMetrics()
     items = _load_freshqa(max_samples)
@@ -61,6 +64,8 @@ def run_freshqa(
     for item in items:
         question = item.get("question", "")
         answer = item.get("answer", item.get("best_answer", ""))
+        if not isinstance(question, str) or not isinstance(answer, str):
+            continue
         # false_premise or outdated → hallucinated
         validity = item.get("validity", item.get("label", "valid"))
         is_hallucinated = validity in ("false_premise", "outdated", False)

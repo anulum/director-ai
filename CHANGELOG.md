@@ -204,6 +204,9 @@ the old behaviour can be had back.
 
 #### Other changes
 
+- The FreshQA benchmark (`python -m benchmarks.freshqa_eval`) imports the
+  scorer and the vector store from the modules that define them, and skips a
+  row whose question or answer is not text.
 - The Phase-1 ensemble analysis runs as `python -m benchmarks.post_phase1_analysis`:
   it imports `benchmarks._analysis_common` instead of a bare `_analysis_common`,
   which failed unless `benchmarks/` was on `sys.path`, and it configures logging
