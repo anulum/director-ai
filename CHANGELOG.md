@@ -200,9 +200,14 @@ the old behaviour can be had back.
 | A caller's threshold replaced the configured one, a laxer one included: the gateway's `X-Coherence-Threshold` header and gRPC `ScoreClaimRequest.threshold`. A malformed header was ignored. | The stricter of the two applies. A header or request threshold that is not a number in (0, 1] is refused with 400 (gRPC: `INVALID_ARGUMENT`) `bad_threshold`. | Not restorable, by design. |
 | With scoring enabled, the gateway forwarded a streamed response unscored and unmarked. | It answers 406 `stream_scoring_unavailable`, whether the stream was asked for by `Accept: text/event-stream` or by the request body. | `DIRECTOR_STREAM_POLICY=passthrough_unscored` forwards streams unscored, stamped `X-Coherence-Unscored: stream`. |
 | When scoring failed, the gateway forwarded the unscored response with `X-Coherence-Error`. | It answers 503 `scoring_unavailable` and sends none of the upstream body. | `DIRECTOR_SCORING_FAILURE=fail_open`. |
+| Customer model selection with `low_latency` scored `1 / latency_ms + f1 / 100`, so a 1 ms model with F1 0.01 beat a 2 ms model with F1 0.99, and an exact tie went to whichever candidate came first. | Among ready candidates within 1000 ms p95, a model is eligible when its F1 is at least `LOW_LATENCY_MIN_F1` (0.5) and within `LOW_LATENCY_F1_MARGIN` (0.05) of the best F1 among them. The fastest eligible model wins, then the higher F1, then the lower benchmark id. When none is eligible, nothing is selected, and the `no_candidate_satisfies_objective` finding says why; the fastest model is never taken as a fallback. | Not restorable, by design. |
 
 #### Other changes
 
+- A customer benchmark result whose `latency_p95_ms` is negative, NaN or
+  infinite now has a `latency_out_of_range` finding and is not ready.
+  The latency was never checked, and it now decides the `low_latency`
+  winner.
 - The record-keeping control GOV-LOG-01 now requires a durable chain key.
   An audit log opened without `hmac_secret` or `DIRECTOR_AUDIT_HMAC_SECRET`
   keys its chain with a per-process random key, which only the process that

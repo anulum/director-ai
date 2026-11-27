@@ -25,6 +25,11 @@ that is a scoped package control, not a universal accuracy claim.
 3. **Benchmark selection** records severity-aware metrics, raw result URI,
    claim boundary, selected benchmark, selected model artefact, and deterministic
    selection hash.
+   The `low_latency` profile considers ready models within 1000 ms p95. Of
+   those, a model is eligible when its F1 is at least 0.5 and within 0.05 of
+   the best F1 among them. The fastest eligible model wins, then the higher F1,
+   then the lower benchmark id. If none is eligible, nothing is selected and
+   the report says why; it never falls back to the fastest model.
 4. **Deployment manifest** binds the selected model to thresholds, abstention
    and escalation policy, audit log URI, evidence URI, rollback URI, retention,
    telemetry mode, and environment.

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,18 @@ from typing import Any
 from .training_manifest import OBJECTIVE_PROFILES, CustomerTrainingManifest
 
 SCHEMA_VERSION = "1.0.0"
+
+LOW_LATENCY_MAX_P95_MS = 1000.0
+"""The p95 latency, in milliseconds, a ``low_latency`` candidate may not exceed."""
+
+LOW_LATENCY_F1_MARGIN = 0.05
+"""How far a ``low_latency`` candidate's F1 may fall below the best eligible F1."""
+
+LOW_LATENCY_MIN_F1 = 0.5
+"""The F1 every ``low_latency`` candidate must reach, whatever the others score."""
+
+_F1_TOLERANCE = 1e-9
+"""Slack on the F1 margin, so an F1 exactly at it is not lost to binary rounding."""
 
 
 @dataclass(frozen=True)
@@ -311,26 +324,48 @@ def select_customer_model(
     objective_profile: str,
     candidates: list[CustomerBenchmarkResult],
 ) -> CustomerModelSelectionReport:
-    """Select a deployable customer model according to an objective profile."""
+    """Select a deployable customer model according to an objective profile.
+
+    Only ready candidates are considered. ``low_latency`` takes the fastest
+    candidate whose F1 is near the best, as :func:`_select_low_latency`
+    describes; every other profile takes the highest objective score among the
+    candidates that satisfy it. When none qualifies, nothing is selected and a
+    ``no_candidate_satisfies_objective`` finding says why.
+
+    Parameters
+    ----------
+    selection_id : str
+        The selection's identifier.
+    objective_profile : str
+        One of ``OBJECTIVE_PROFILES``.
+    candidates : list[CustomerBenchmarkResult]
+        The benchmark results to choose from.
+
+    Returns
+    -------
+    CustomerModelSelectionReport
+        The selection, ready only when a candidate was selected and there are
+        no findings.
+    """
     findings = _selection_findings(selection_id, objective_profile, candidates)
-    eligible = [
-        candidate
-        for candidate in candidates
-        if candidate.ready
-        and _candidate_satisfies_objective(candidate, objective_profile)
-    ]
-    selected = max(
-        eligible,
-        key=lambda candidate: _objective_score(candidate, objective_profile),
-        default=None,
-    )
-    if selected is None and candidates and objective_profile in OBJECTIVE_PROFILES:
-        findings.append(
-            _finding(
-                "no_candidate_satisfies_objective",
-                "no ready benchmark candidate satisfies the requested objective",
-            )
+    selected: CustomerBenchmarkResult | None
+    if objective_profile == "low_latency":
+        selected, reason = _select_low_latency(candidates)
+    else:
+        eligible = [
+            candidate
+            for candidate in candidates
+            if candidate.ready
+            and _candidate_satisfies_objective(candidate, objective_profile)
+        ]
+        selected = max(
+            eligible,
+            key=lambda candidate: _objective_score(candidate, objective_profile),
+            default=None,
         )
+        reason = "no ready benchmark candidate satisfies the requested objective"
+    if selected is None and candidates and objective_profile in OBJECTIVE_PROFILES:
+        findings.append(_finding("no_candidate_satisfies_objective", reason))
     selected_benchmark_id = selected.benchmark_id if selected else ""
     selected_model_artifact_uri = selected.model_artifact_uri if selected else ""
     selection_hash = _stable_hash(
@@ -395,6 +430,13 @@ def _benchmark_findings(
             findings.append(
                 _finding("metric_out_of_range", f"{name} must be between 0 and 1")
             )
+    if not (math.isfinite(metrics.latency_p95_ms) and metrics.latency_p95_ms >= 0.0):
+        findings.append(
+            _finding(
+                "latency_out_of_range",
+                "latency_p95_ms must be a finite number of milliseconds, zero or more",
+            )
+        )
     return findings
 
 
@@ -429,8 +471,6 @@ def _candidate_satisfies_objective(
         return metrics.high_risk_false_negative_rate == 0.0
     if objective_profile == "high_recall":
         return metrics.recall >= 0.90
-    if objective_profile == "low_latency":
-        return metrics.latency_p95_ms <= 1000.0
     if objective_profile in {"balanced", "conservative"}:
         return metrics.total_samples > 0
     return False
@@ -440,8 +480,6 @@ def _objective_score(
     candidate: CustomerBenchmarkResult, objective_profile: str
 ) -> float:
     metrics = candidate.metrics
-    if objective_profile == "low_latency":
-        return (1.0 / max(metrics.latency_p95_ms, 1.0)) + (metrics.f1 / 100.0)
     if objective_profile == "high_recall":
         return metrics.recall - metrics.false_negative_rate
     if objective_profile == "zero_silent_unsafe_pass":
@@ -449,6 +487,67 @@ def _objective_score(
     if objective_profile == "conservative":
         return metrics.recall - metrics.false_positive_rate
     return metrics.f1
+
+
+def _select_low_latency(
+    candidates: list[CustomerBenchmarkResult],
+) -> tuple[CustomerBenchmarkResult | None, str]:
+    """Select the fastest ready candidate whose F1 is near the best, or none.
+
+    A ready candidate with ``latency_p95_ms`` at most ``LOW_LATENCY_MAX_P95_MS``
+    is eligible when its F1 is at least ``LOW_LATENCY_MIN_F1`` and within
+    ``LOW_LATENCY_F1_MARGIN`` of the best F1 among such candidates. The lowest
+    latency wins, then the higher F1, then the lower benchmark id and result
+    hash, so the choice never depends on the candidates' order. When no
+    candidate is eligible, none is selected: the fastest model is never taken
+    as a fallback.
+
+    Parameters
+    ----------
+    candidates : list[CustomerBenchmarkResult]
+        The benchmark results to choose from.
+
+    Returns
+    -------
+    tuple[CustomerBenchmarkResult | None, str]
+        The selected candidate and an empty reason, or ``None`` and the reason
+        no candidate is eligible.
+    """
+    fast = [
+        candidate
+        for candidate in candidates
+        if candidate.ready
+        and candidate.metrics.latency_p95_ms <= LOW_LATENCY_MAX_P95_MS
+    ]
+    if not fast:
+        return None, (
+            "no ready benchmark candidate has latency_p95_ms at most "
+            f"{LOW_LATENCY_MAX_P95_MS:g} ms; low_latency selects nothing and never "
+            "falls back to the fastest model"
+        )
+    best_f1 = max(candidate.metrics.f1 for candidate in fast)
+    eligible = [
+        candidate
+        for candidate in fast
+        if candidate.metrics.f1 >= LOW_LATENCY_MIN_F1
+        and best_f1 - candidate.metrics.f1 <= LOW_LATENCY_F1_MARGIN + _F1_TOLERANCE
+    ]
+    if not eligible:
+        return None, (
+            f"no ready benchmark candidate within {LOW_LATENCY_MAX_P95_MS:g} ms has "
+            f"F1 at least {LOW_LATENCY_MIN_F1:g}; the best F1 is {best_f1:g}. "
+            "low_latency selects nothing and never falls back to the fastest model"
+        )
+    selected = min(
+        eligible,
+        key=lambda candidate: (
+            candidate.metrics.latency_p95_ms,
+            -candidate.metrics.f1,
+            candidate.benchmark_id,
+            candidate.result_hash,
+        ),
+    )
+    return selected, ""
 
 
 def _finding(code: str, message: str) -> dict[str, str]:
