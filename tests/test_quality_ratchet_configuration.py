@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import dataclasses
 import fnmatch
+import json
+import tomllib
+from pathlib import Path
 from typing import cast
 
 import pytest
@@ -24,6 +27,7 @@ from tests.quality_ratchet_configuration_support import (
 from tools.quality_ratchet_baseline import BASELINE_PATH
 from tools.quality_ratchet_configuration import (
     CONFIGURATION_FIELDS,
+    COVERAGE_EXCLUSIONS_POINTER,
     EXCLUDE_POINTER,
     INFLUENCING,
     NON_INFLUENCING,
@@ -93,7 +97,9 @@ def mutated(path: tuple[str, ...], value: object) -> dict[str, object]:
 
 def test_the_reviewed_lists_are_pinned_and_cover_the_same_files() -> None:
     """Give each mapped profile both lists, over a file its identity binds."""
-    reviewed = {p: {PYPROJECT: (EXCLUDE_POINTER,)} for p in PROFILES}
+    reviewed = {
+        p: {PYPROJECT: (EXCLUDE_POINTER, COVERAGE_EXCLUSIONS_POINTER)} for p in PROFILES
+    }
     assert reviewed == NON_INFLUENCING
     assert INFLUENCING == {
         "python-docs": {PYPROJECT: ("/project/requires-python", "/tool/ruff")},
@@ -473,3 +479,65 @@ def test_only_the_named_profiles_identity_lines_may_change() -> None:
     assert baseline_delta_refusals(fewer, candidate, named) == (
         "A configuration transition changes the profile set: go-docs",
     )
+
+
+def coverage_document(patterns: list[str], fail_under: int = 97) -> dict[str, object]:
+    """Return the base document with a coverage report table.
+
+    Parameters
+    ----------
+    patterns : list[str]
+        The report's ``exclude_lines``.
+    fail_under : int
+        The report's threshold.
+
+    Returns
+    -------
+    dict[str, object]
+        The parsed document.
+    """
+    table = (
+        "[tool.coverage.report]\n"
+        f"fail_under = {fail_under}\n"
+        f"exclude_lines = {json.dumps(patterns)}\n"
+    )
+    return parse(pyproject(extra=table))
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_anchoring_a_coverage_exclusion_is_raw_only_for_each_python_profile(
+    profile: str,
+) -> None:
+    """Pass the anchored ``pass`` pattern, which only a coverage report reads."""
+    base = coverage_document(["if TYPE_CHECKING:", "pass"])
+    candidate = coverage_document(["if TYPE_CHECKING:", r"^\s*pass\s*$"])
+    assert (
+        raw_only_refusals(
+            profile, PYPROJECT, base, candidate, (COVERAGE_EXCLUSIONS_POINTER,)
+        )
+        == ()
+    )
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_another_coverage_setting_stays_refused(profile: str) -> None:
+    """Refuse a coverage threshold change: only the exclusion patterns were reviewed."""
+    base = coverage_document(["pass"])
+    candidate = coverage_document(["pass"], fail_under=90)
+    pointer = "/tool/coverage/report/fail_under"
+    assert raw_only_refusals(profile, PYPROJECT, base, candidate, (pointer,)) == (
+        f"{EFFECTIVE} {pointer}",
+    )
+
+
+def test_the_reviewed_coverage_pointer_names_the_repository_setting() -> None:
+    """The repository's own ``pyproject.toml`` lists its exclusions at that pointer."""
+    root = Path(__file__).resolve().parents[1]
+    document = tomllib.loads((root / PYPROJECT).read_text(encoding="utf-8"))
+    node: object = document
+    for token in COVERAGE_EXCLUSIONS_POINTER.split("/")[1:]:
+        assert isinstance(node, dict)
+        node = node[token]
+    assert isinstance(node, list)
+    assert node
+    assert all(isinstance(pattern, str) for pattern in node)

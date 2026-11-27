@@ -63,8 +63,16 @@ INFLUENCING: dict[str, dict[str, tuple[str, ...]]] = {
 }
 """Per profile and file, the configuration a profile's tools read; must stay equal."""
 
+COVERAGE_EXCLUSIONS_POINTER = "/tool/coverage/report/exclude_lines"
+"""Where ``pyproject.toml`` lists the lines a coverage report leaves out."""
+
 NON_INFLUENCING: dict[str, dict[str, tuple[str, ...]]] = {
-    profile: {PYPROJECT: ("/tool/setuptools/packages/find/exclude",)}
+    profile: {
+        PYPROJECT: (
+            "/tool/setuptools/packages/find/exclude",
+            COVERAGE_EXCLUSIONS_POINTER,
+        )
+    }
     for profile in ("python-docs", "python-types", "notebook-types")
 }
 """Per profile and file, the reviewed pointers no tool of the profile reads.
@@ -76,6 +84,16 @@ or built, and (b) MyPy resolves project imports from the source tree
 (``mypy_path`` and ``explicit_package_bases``). An install would change the
 bound environment, a field outside :data:`CONFIGURATION_FIELDS`, and both MyPy
 settings lie under the influencing ``/tool/mypy``; both are therefore refused.
+
+The coverage report's exclusion patterns were reviewed as non-influencing for
+the same three profiles:
+- Only coverage.py reads ``[tool.coverage]``. The profiles run Ruff and MyPy,
+  which read the influencing ``/tool/ruff`` and ``/tool/mypy``, and no profile
+  runs coverage.py.
+- The patterns decide which lines a coverage report leaves out. They never
+  decide a finding of these profiles.
+- Only that one key was reviewed. Every other coverage setting, such as
+  ``fail_under``, ``omit`` or ``source``, stays unlisted and is refused.
 """
 
 PACKAGING_METADATA = (
