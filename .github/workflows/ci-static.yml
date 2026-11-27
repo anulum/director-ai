@@ -163,6 +163,24 @@ jobs:
       - name: Run mypy
         run: mypy src/director_ai/
 
+      - name: Install the pinned Helm
+        env:
+          HELM_ARCHIVE_SHA256: "896cf63684a42a723d61c980369d6e588330927deb13676ca0d85006dd6da0ea"
+        run: |
+          archive="$RUNNER_TEMP/helm-v3.22.1-linux-amd64.tar.gz"
+          install_dir="$RUNNER_TEMP/director-helm"
+          mkdir -p "$install_dir"
+          curl --fail --show-error --location --retry 3 \
+            https://get.helm.sh/helm-v3.22.1-linux-amd64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' "$HELM_ARCHIVE_SHA256" "$archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$install_dir" --strip-components=1 linux-amd64/helm
+          "$install_dir/helm" version --short
+          echo "DIRECTOR_HELM=$install_dir/helm" >> "$GITHUB_ENV"
+
+      - name: Helm chart contract with the server it deploys
+        run: pytest tests/helm_chart_contract.py -q
+
 
       - name: Install workflow syntax validator
         env:

@@ -13,7 +13,7 @@ Gates (must match the distributed CI ownership inventory):
   2. ruff-check         — src/ tests/ examples/
   3. mojibake           — src/ tools/ tests/
   4. capability-matrix  — generated matrix current + gap ratchet (WCC-1)
-  5. version-sync       — root, tier, citation, and archive metadata agree
+  5. version-sync       — root, tier, citation, archive and Helm chart versions agree
   6. mypy               — src/director_ai/
   7. bandit             — src/director_ai/
   8. spdx-guard         — all .py files in src/ tests/
@@ -157,7 +157,10 @@ WARN_ONLY = {"spdx-guard"}
 
 
 def check_version_sync() -> bool:
-    """Return True when all release-version declarations are identical."""
+    """Return True when all release-version declarations are identical.
+
+    The Helm chart's ``appVersion`` is one of them: it is the default image tag.
+    """
     root = pathlib.Path()
     try:
         import tomllib
@@ -221,6 +224,14 @@ def check_version_sync() -> bool:
         print("  Cannot read Director-Lite __init__.py version")
         return False
 
+    try:
+        chart = (root / "deploy" / "helm" / "director-ai" / "Chart.yaml").read_text()
+        m = re.search(r'^appVersion:\s*"?([^"\n]+)"?', chart, re.MULTILINE)
+        v_chart = m.group(1).strip() if m else ""
+    except Exception:
+        print("  Cannot read the Helm chart's appVersion")
+        return False
+
     declared = {
         "pyproject.toml": v_toml,
         "__init__.py": v_init,
@@ -230,6 +241,7 @@ def check_version_sync() -> bool:
         "lite __init__": v_lite_init,
         "pro pyproject": tier_versions["pro"],
         "full pyproject": tier_versions["full"],
+        "helm appVersion": v_chart,
     }
     print("  " + "  ".join(f"{name}={version}" for name, version in declared.items()))
     if set(declared.values()) == {v_toml}:

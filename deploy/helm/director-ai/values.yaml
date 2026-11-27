@@ -10,7 +10,7 @@ replicaCount: 1
 
 image:
   repository: ghcr.io/anulum/director-ai
-  tag: ""  # defaults to Chart.appVersion
+  tag: ""  # defaults to Chart.appVersion, which the release keeps equal to the package version
   pullPolicy: IfNotPresent
 
 service:
@@ -21,7 +21,37 @@ server:
   port: 8080
   workers: 2
   profile: "fast"
-  apiKeySecret: ""  # k8s secret name containing DIRECTOR_API_KEY
+  # Start with --production. The chart refuses to render production unless each
+  # variable production needs is set, from secret and secretKeys or through
+  # extraEnv: DIRECTOR_API_KEYS, DIRECTOR_KNOWLEDGE_WRITE_HMAC_KEYS,
+  # DIRECTOR_AUDIT_SALT and DIRECTOR_AUDIT_HMAC_SECRET, and with the
+  # production profile, which routes by tenant, DIRECTOR_API_KEY_TENANT_MAP.
+  production: false
+  # Name of one Secret holding the server's secret variables. secretKeys maps
+  # each variable to its key in that Secret; an empty key leaves the variable
+  # out. DIRECTOR_API_KEYS holds the API keys, a comma list or a JSON array.
+  secret: ""
+  secretKeys:
+    DIRECTOR_API_KEYS: "api-keys"
+    DIRECTOR_API_KEY_TENANT_MAP: ""
+    DIRECTOR_KNOWLEDGE_WRITE_HMAC_KEYS: ""
+    DIRECTOR_AUDIT_SALT: ""
+    DIRECTOR_AUDIT_HMAC_SECRET: ""
+  # Further container environment variables (a list of EnvVar objects).
+  extraEnv: []
+
+# Probe timing; the paths are fixed: liveness /v1/live, readiness /v1/ready.
+probes:
+  liveness:
+    initialDelaySeconds: 10
+    periodSeconds: 30
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readiness:
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
 
 resources:
   requests:
@@ -33,9 +63,48 @@ resources:
 
 gpu:
   enabled: false
+  # Merged into resources.limits, so the CPU and memory limits stay.
   resources:
     limits:
       nvidia.com/gpu: 1
+
+# The root filesystem is read-only; these volumes are the writable paths:
+# temporary files, the model download cache, the fine-tuning model directory
+# (/app/director-models, the server's ./director-models), and the stores a
+# profile writes under the working directory /app: its audit log and its
+# compliance, feedback and stats databases (./audit), and the vector store
+# (./chroma). Each is an emptyDir unless existingClaim names a
+# PersistentVolumeClaim; give the audit volume one in production, or the
+# audit trail is lost with the pod.
+writableVolumes:
+  tmp:
+    mountPath: /tmp
+    sizeLimit: 1Gi
+  cache:
+    mountPath: /home/appuser/.cache
+    sizeLimit: 10Gi
+  models:
+    mountPath: /app/director-models
+    sizeLimit: 10Gi
+  audit:
+    mountPath: /app/audit
+    sizeLimit: 1Gi
+    existingClaim: ""
+  chroma:
+    mountPath: /app/chroma
+    sizeLimit: 5Gi
+    existingClaim: ""
+
+# Rolling updates never take a ready pod away before its replacement is ready.
+rollout:
+  maxUnavailable: 0
+  maxSurge: 1
+  terminationGracePeriodSeconds: 30
+  preStopSleepSeconds: 5
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
 
 autoscaling:
   enabled: false

@@ -278,6 +278,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Helm chart deploys a server that passes its probes and honours its
+  values:
+  - liveness and readiness probe `/v1/live` and `/v1/ready`, which the
+    server serves without a key (it never served `/health`, so every pod
+    failed its probes);
+  - the port, workers and profile are passed to `serve` as arguments;
+    `DIRECTOR_PORT` and `DIRECTOR_WORKERS` were not configuration fields,
+    and `DIRECTOR_PROFILE` alone never loaded the profile;
+  - `gpu.enabled` adds the GPU to the CPU and memory limits instead of
+    replacing them;
+  - the read-only root filesystem gets emptyDir volumes for `/tmp`, the
+    model cache and `/app/director-models`;
+  - rolling updates keep every ready pod until its replacement is ready,
+    and a pod drains for `rollout.preStopSleepSeconds` before it stops;
+  - `autoscaling`, `ingress` and the new `podDisruptionBudget` values
+    render their objects (the first two had no templates);
+  - the default image tag is the package version: `appVersion` was
+    3.11.0. `tools/preflight.py` now holds it to the release version.
+  `tests/helm_chart_contract.py` renders the chart and checks each of these
+  against the server. CI runs it with a checksum-pinned Helm.
 - Histogram totals no longer fall. Past 100 000 observations a histogram
   dropped the older half of its samples, and its Prometheus `_count`,
   `_sum` and `_bucket` series were computed from what remained, so they
@@ -528,6 +548,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- The Helm chart's key secret now reaches the server. The chart passed it as
+  `DIRECTOR_API_KEY`, a name the configuration never reads, so a chart
+  deployment ran with no key authentication although a key secret was set.
+  `server.secret` now names one Secret, and `server.secretKeys` maps each
+  variable to its key there: `DIRECTOR_API_KEYS` (default key `api-keys`) and,
+  when given a key, `DIRECTOR_API_KEY_TENANT_MAP`,
+  `DIRECTOR_KNOWLEDGE_WRITE_HMAC_KEYS`, `DIRECTOR_AUDIT_SALT` and
+  `DIRECTOR_AUDIT_HMAC_SECRET`. `server.production` starts `serve
+  --production`, and the chart refuses to render it unless each variable
+  production needs is set, from the Secret or `server.extraEnv` (the tenant
+  map with the production profile only). `/app/audit` and `/app/chroma`, where
+  a profile writes its audit log, its compliance, feedback and stats databases
+  and its vector store, are writable volumes, emptyDir unless `existingClaim`
+  names a PersistentVolumeClaim.
 - Audit records are never lost silently, and never in production. With
   `production_mode`, the Postgres audit sink refuses to start when it cannot
   connect or migrate, and a review or process call whose audit record could
