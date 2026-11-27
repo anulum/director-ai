@@ -4,7 +4,7 @@
   "workload_pairs": 5,
   "repeats": 200,
   "metadata": {
-    "generated_at_utc": "2026-11-27T18:23:58.593422+00:00",
+    "generated_at_utc": "2026-11-27T19:55:42.214741+00:00",
     "python_version": "3.12.16",
     "python_executable": "/mnt/data_sas/director-ai-node-gate.VpVgrzQl/landing/venv312/bin/python",
     "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
@@ -17,9 +17,9 @@
     "cpu_model": "Intel(R) Xeon(R) CPU E5-2640 0 @ 2.50GHz",
     "cpu_count": 24,
     "load_average": {
-      "1m": 7.8804,
-      "5m": 8.4209,
-      "15m": 6.7139
+      "1m": 4.4761,
+      "5m": 9.0264,
+      "15m": 10.7378
     },
     "benchmark_isolation": "non_isolated_local_regression",
     "competitor_python": "./competitor-python",
@@ -62,11 +62,11 @@
       "available": true,
       "makes_local_grounding_decision": true,
       "n": 1000,
-      "p50_ms": 0.4114,
-      "p95_ms": 0.5783,
-      "mean_ms": 0.4492,
-      "min_ms": 0.3464,
-      "max_ms": 0.9871
+      "p50_ms": 0.6095,
+      "p95_ms": 0.6652,
+      "mean_ms": 0.6165,
+      "min_ms": 0.5113,
+      "max_ms": 0.9408
     },
     {
       "framework": "guardrails-ai",
@@ -74,11 +74,11 @@
       "makes_local_grounding_decision": false,
       "available": true,
       "n": 1000,
-      "p50_ms": 1.5202,
-      "p95_ms": 1.5441,
-      "mean_ms": 1.528,
-      "min_ms": 1.4995,
-      "max_ms": 2.1897
+      "p50_ms": 2.3819,
+      "p95_ms": 2.4163,
+      "mean_ms": 2.3692,
+      "min_ms": 2.1216,
+      "max_ms": 3.4039
     },
     {
       "framework": "nemo-guardrails",
@@ -87,11 +87,11 @@
       "note": "NeMo rails are LLM-bound: production per-call latency is dominated by an LLM round-trip.",
       "available": true,
       "n": 200,
-      "p50_ms": 0.4666,
+      "p50_ms": 0.4663,
       "p95_ms": 0.479,
-      "mean_ms": 0.4728,
-      "min_ms": 0.4555,
-      "max_ms": 1.4437
+      "mean_ms": 0.4724,
+      "min_ms": 0.4562,
+      "max_ms": 1.3777
     }
   ],
   "caveat": "Measures local framework overhead, not LLM latency. Only Director-AI makes a grounding decision locally; Guardrails AI grounding validators and all NeMo rails require an LLM call, adding its full round-trip on top of the numbers shown."

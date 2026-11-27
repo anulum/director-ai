@@ -28,7 +28,8 @@ shells the competitor timings into that venv (``--competitor-python`` or
 ``DIRECTOR_COMPETITOR_PYTHON``; there is no default location).
 Each competitor stage degrades to ``available: false`` with a reason when no
 venv is configured, or when its library or venv is absent, so the bench never
-fabricates a number.
+fabricates a number. Available timings must use JSON numbers. A boolean or
+other non-numeric timing raises an error and preserves the previous report.
 
 Run::
 
@@ -376,7 +377,7 @@ def main() -> None:
     for fw in result["frameworks"]:
         if fw.get("available"):
             p50, p95, mean = fw["p50_ms"], fw["p95_ms"], fw["mean_ms"]
-            if not (
+            if any(isinstance(value, bool) for value in (p50, p95, mean)) or not (
                 isinstance(p50, (int, float))
                 and isinstance(p95, (int, float))
                 and isinstance(mean, (int, float))

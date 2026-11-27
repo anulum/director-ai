@@ -181,17 +181,34 @@ def test_run_benchmark_degrades_when_competitor_python_absent() -> None:
     assert by["nemo-guardrails"]["makes_local_grounding_decision"] is False
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("p50_ms", True),
+        ("p50_ms", False),
+        ("p95_ms", True),
+        ("p95_ms", False),
+        ("mean_ms", True),
+        ("mean_ms", False),
+        ("p50_ms", "invalid"),
+    ],
+)
 def test_main_keeps_last_report_when_competitor_metrics_are_invalid(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str, value: bool | str
 ) -> None:
     """A malformed competitor subprocess report cannot replace a valid report."""
     report = tmp_path / "competitor_guard_latency.json"
     prior = json.dumps(run_benchmark(repeats=1, competitor_python=None))
     report.write_text(prior, encoding="utf-8")
     monkeypatch.setattr(competitor_latency_bench, "RESULTS_DIR", tmp_path)
-    malformed = json.dumps(
-        {"available": True, "p50_ms": "invalid", "p95_ms": 1.0, "mean_ms": 1.0}
-    )
+    payload: dict[str, object] = {
+        "available": True,
+        "p50_ms": 1.0,
+        "p95_ms": 1.0,
+        "mean_ms": 1.0,
+    }
+    payload[field] = value
+    malformed = json.dumps(payload)
     snippet = f"print({malformed!r})".replace("{", "{{").replace("}", "}}")
     monkeypatch.setattr(competitor_latency_bench, "_GUARDRAILS_SNIPPET", snippet)
     monkeypatch.setattr(

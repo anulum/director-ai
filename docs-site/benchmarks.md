@@ -412,7 +412,7 @@ Unlike the NLI benchmarks, this is a standalone tool (it generates fresh transcr
 |---------|-------------|----------------|------|-------------|-------------|
 | **Approach** | NLI + RAG + hybrid judge | LLM self-consistency | Fine-tuned LLM | LLM-as-judge | Multi-call LLM |
 | **Model size** | 0.4B + optional LLM | LLM-dependent | 8–70B | LLM-dependent | LLM-dependent |
-| **Latency** | 0.5 ms (L40S FP16); 0.411 / 0.578 ms p50/p95 local guard | 0.467 / 0.479 ms local config load | 1–10 s | 1.520 / 1.544 ms local parse | 5–10 s |
+| **Latency** | 0.5 ms (L40S FP16); 0.610 / 0.665 ms p50/p95 local guard | 0.466 / 0.479 ms local config load | 1–10 s | 2.382 / 2.416 ms local parse | 5–10 s |
 | **Streaming contradiction halt** | Opt-in | No | No | No | No |
 | **Offline/local** | Yes (NLI mode) | No | Yes (GPU) | No | No |
 | **AggreFact BA** | 75.6% (0.4B) | N/A | N/A | N/A | N/A |
@@ -423,7 +423,8 @@ Unlike the NLI benchmarks, this is a standalone tool (it generates fresh transcr
 Local competitor-latency evidence is committed at
 `benchmarks/results/competitor_guard_latency.json`. The 2026-11-27 run used
 `benchmarks.competitor_latency_bench --repeats 200` on host `god-of-the-math`
-(Intel(R) Xeon(R) CPU E5-2640 0 @ 2.50GHz, 24 logical CPUs) with 5 workload pairs. It is labelled
+(Intel(R) Xeon(R) CPU E5-2640 0 @ 2.50GHz, 24 logical CPUs) with 5 workload pairs
+and fixed CPU affinity on the shared host. It is labelled
 `non_isolated_local_regression` and records the host load. Director-AI
 ran its local heuristic grounding decision. Guardrails AI 0.11.0 measured
 local parsing and NeMo Guardrails 0.25.0 measured configuration loading.
