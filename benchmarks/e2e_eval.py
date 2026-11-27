@@ -6,8 +6,9 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — End-to-End Guardrail Benchmark
 
-"""End-to-end benchmark measuring Director-AI as a guardrail on real
-hallucination datasets (HaluEval QA/summarization/dialogue, TruthfulQA).
+"""Benchmark Director-AI end to end, as a guardrail on real hallucination datasets.
+
+The datasets are HaluEval QA, summarization and dialogue, and TruthfulQA.
 
 Unlike component-level NLI benchmarks (aggrefact_eval, mnli_eval),
 this evaluates the **full pipeline**: scorer + threshold + evidence +
@@ -35,6 +36,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass, field
+from typing import TypedDict
 
 import numpy as np
 
@@ -42,6 +44,59 @@ from benchmarks._common import save_results
 from benchmarks.halueval_eval import _download_task_data, _extract_pairs
 
 logger = logging.getLogger("DirectorAI.Benchmark.E2E")
+
+
+class TaskReport(TypedDict):
+    """One task's confusion counts, rates and mean latency."""
+
+    total: int
+    tp: int
+    fp: int
+    tn: int
+    fn: int
+    catch_rate: float
+    false_positive_rate: float
+    precision: float
+    f1: float
+    avg_latency_ms: float
+
+
+class E2EReport(TypedDict):
+    """The end-to-end metrics as they are saved and printed."""
+
+    total: int
+    threshold: float
+    soft_limit: float
+    fallback_mode: str | None
+    tp: int
+    fp: int
+    tn: int
+    fn: int
+    catch_rate: float
+    false_positive_rate: float
+    precision: float
+    f1: float
+    accuracy: float
+    warning_rate: float
+    fallback_rate: float
+    evidence_coverage: float
+    avg_latency_ms: float
+    p95_latency_ms: float
+    per_task: dict[str, TaskReport]
+
+
+class SweepPoint(TypedDict):
+    """The guardrail's confusion counts and rates at one threshold."""
+
+    threshold: float
+    catch_rate: float
+    false_positive_rate: float
+    precision: float
+    f1: float
+    tp: int
+    fp: int
+    tn: int
+    fn: int
 
 
 @dataclass
@@ -72,22 +127,27 @@ class E2EMetrics:
 
     @property
     def total(self) -> int:
+        """Return the number of samples."""
         return len(self.samples)
 
     @property
     def tp(self) -> int:
+        """Return the hallucinations that were halted."""
         return sum(1 for s in self.samples if s.is_hallucinated and not s.approved)
 
     @property
     def fp(self) -> int:
+        """Return the correct outputs that were halted."""
         return sum(1 for s in self.samples if not s.is_hallucinated and not s.approved)
 
     @property
     def tn(self) -> int:
+        """Return the correct outputs that were approved."""
         return sum(1 for s in self.samples if not s.is_hallucinated and s.approved)
 
     @property
     def fn(self) -> int:
+        """Return the hallucinations that were approved."""
         return sum(1 for s in self.samples if s.is_hallucinated and s.approved)
 
     @property
@@ -104,20 +164,24 @@ class E2EMetrics:
 
     @property
     def precision(self) -> float:
+        """Return the share of halted outputs that were hallucinations."""
         denom = self.tp + self.fp
         return self.tp / denom if denom > 0 else 0.0
 
     @property
     def f1(self) -> float:
+        """Return the harmonic mean of precision and catch rate."""
         p, r = self.precision, self.catch_rate
         return 2 * p * r / (p + r) if (p + r) > 0 else 0.0
 
     @property
     def accuracy(self) -> float:
+        """Return the share of samples decided correctly."""
         return (self.tp + self.tn) / self.total if self.total > 0 else 0.0
 
     @property
     def warning_rate(self) -> float:
+        """Return the share of approved outputs in the soft warning zone."""
         approved = [s for s in self.samples if s.approved]
         if not approved:
             return 0.0
@@ -125,6 +189,7 @@ class E2EMetrics:
 
     @property
     def fallback_rate(self) -> float:
+        """Return the share of halts that the fallback mode recovered."""
         halted = [s for s in self.samples if not s.approved or s.fallback_used]
         if not halted:
             return 0.0
@@ -132,6 +197,7 @@ class E2EMetrics:
 
     @property
     def evidence_coverage(self) -> float:
+        """Return the share of rejections that carry evidence."""
         rejected = [s for s in self.samples if not s.approved]
         if not rejected:
             return 0.0
@@ -139,21 +205,23 @@ class E2EMetrics:
 
     @property
     def avg_latency_ms(self) -> float:
+        """Return the mean latency per sample, in milliseconds."""
         times = [s.latency_ms for s in self.samples]
         return float(np.mean(times)) if times else 0.0
 
     @property
     def p95_latency_ms(self) -> float:
+        """Return the 95th-percentile latency per sample, in milliseconds."""
         times = [s.latency_ms for s in self.samples]
         return float(np.percentile(times, 95)) if times else 0.0
 
-    def per_task(self) -> dict[str, dict]:
+    def per_task(self) -> dict[str, TaskReport]:
         """Breakdown by task (qa, summarization, dialogue)."""
         tasks: dict[str, list[E2ESample]] = {}
         for s in self.samples:
             tasks.setdefault(s.task, []).append(s)
 
-        result = {}
+        result: dict[str, TaskReport] = {}
         for task_name, task_samples in sorted(tasks.items()):
             tp = sum(1 for s in task_samples if s.is_hallucinated and not s.approved)
             fp = sum(
@@ -182,7 +250,8 @@ class E2EMetrics:
             }
         return result
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> E2EReport:
+        """Return the metrics as they are saved and printed."""
         return {
             "total": self.total,
             "threshold": self.threshold,
@@ -242,8 +311,8 @@ def run_e2e_benchmark(
         overrides so the measured configuration stays explicit.
 
     """
-    from director_ai.core.scorer import CoherenceScorer
-    from director_ai.core.vector_store import VectorGroundTruthStore
+    from director_ai.core.retrieval.vector_store import VectorGroundTruthStore
+    from director_ai.core.scoring.scorer import CoherenceScorer
 
     if tasks is None:
         tasks = ["qa", "summarization", "dialogue"]
@@ -332,14 +401,14 @@ def sweep_thresholds(
     max_samples_per_task: int | None = None,
     use_nli: bool = False,
     nli_model: str | None = None,
-) -> list[dict]:
+) -> list[SweepPoint]:
     """Sweep threshold from 0.3 to 0.8 and report metrics at each point.
 
     Returns a list of dicts with threshold, catch_rate, fpr, precision, f1.
     Useful for plotting ROC-like curves.
     """
-    from director_ai.core.scorer import CoherenceScorer
-    from director_ai.core.vector_store import VectorGroundTruthStore
+    from director_ai.core.retrieval.vector_store import VectorGroundTruthStore
+    from director_ai.core.scoring.scorer import CoherenceScorer
 
     if tasks is None:
         tasks = ["qa", "summarization", "dialogue"]
@@ -374,7 +443,7 @@ def sweep_thresholds(
                 _, score = scorer.review(context, response)
                 raw_scores.append((task, is_hallucinated, score.score))
 
-    results = []
+    results: list[SweepPoint] = []
     for thresh_pct in range(30, 81, 5):
         thresh = thresh_pct / 100.0
         tp = sum(1 for _, h, s in raw_scores if h and s < thresh)

@@ -204,6 +204,8 @@ the old behaviour can be had back.
 
 #### Other changes
 
+- The end-to-end guardrail benchmark imports the scorer and the vector store
+  from the modules that define them, and types its reports.
 - The RAGTruth benchmark imports the scorer and the vector store from the
   modules that define them, skips a row whose response is not text, and takes
   an optional dataset loader.
