@@ -180,12 +180,14 @@ require the result, and the main-branch notification includes it.
 
 A profile's tool identity changes only through a reviewed entry in the
 append-only `tools/quality_ratchet_transitions.json`. The `configuration_change`
-reason covers an edit of `pyproject.toml` that no tool of the three Python
-profiles reads; today that is only the setuptools package exclusion. Such an
-entry runs no canary. It records the TOML keys it changes, and the check
-recomputes them. Every changed key must be on the reviewed list in
-`tools/quality_ratchet_configuration.py`; any other key fails as an effective
-change that needs canaries. The commit that adds the entry may change only that
+reason covers edits in `pyproject.toml` outside the tool inputs of the
+`python-docs`, `python-types` and `notebook-types` profiles. The reviewed
+keys for those profiles are `/tool/setuptools/packages/find/exclude` and
+`/tool/coverage/report/exclude_lines`. Coverage reporting still uses its
+exclusion patterns. Such an entry runs no canary. It records the TOML keys it
+changes, and the check recomputes them. Every changed key must be on the
+reviewed list in `tools/quality_ratchet_configuration.py`. Other keys require
+canaries. The commit that adds the entry may change only the named configuration
 file, the transitions file, the baseline's identity lines, the reviewed
 packaging metadata and one placeholder `README.md` under an excluded package.
 The walk checks that shape at that commit, and the tip check recomputes the
