@@ -6,6 +6,8 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Director-Class AI — scoring response middleware
 
+// Package scoring also holds the middleware that scores each assistant
+// response before the gateway returns it.
 package scoring
 
 import (
@@ -24,6 +26,8 @@ import (
 // Scorer is the subset of Client methods the middleware depends on.
 // Extracted so tests can inject a stub without wiring gRPC.
 type Scorer interface {
+	// ScoreClaim scores claim against documents for tenantID and returns the
+	// verdict and the server's latency in milliseconds.
 	ScoreClaim(
 		ctx context.Context,
 		claim string,
@@ -39,12 +43,19 @@ type Scorer interface {
 // because SSE output is not buffered here (streaming mode is a
 // future-phase concern).
 type Middleware struct {
-	Scorer  Scorer
+	// Scorer scores each claim; nil turns the middleware off.
+	Scorer Scorer
+	// Timeout bounds each scoring call; zero or less means 2 s.
 	Timeout time.Duration
 	// ThresholdHeader, when set, lets clients tune the threshold per
 	// request via an HTTP header (e.g. "X-Coherence-Threshold"). An
 	// empty string keeps the server default.
 	ThresholdHeader string
+	// Tenant returns the tenant the request's API key is bound to, which
+	// is sent with the claim. The client's ``X-Tenant-ID`` header is never
+	// sent: authentication has already refused one it cannot confirm. Nil
+	// sends no tenant.
+	Tenant func(*http.Request) string
 }
 
 // Handler wraps next with post-response scoring. The middleware
@@ -92,7 +103,7 @@ func (m *Middleware) Handler(next http.Handler) http.Handler {
 			ctx,
 			claim,
 			nil,
-			r.Header.Get("X-Tenant-ID"),
+			m.tenantOf(r),
 			r.Header.Get("X-Request-ID"),
 			threshold,
 		)
@@ -127,6 +138,14 @@ func (m *Middleware) Handler(next http.Handler) http.Handler {
 	})
 }
 
+// tenantOf returns the bound tenant of r, or "" without a Tenant function.
+func (m *Middleware) tenantOf(r *http.Request) string {
+	if m.Tenant == nil {
+		return ""
+	}
+	return m.Tenant(r)
+}
+
 // Enabled reports whether the middleware is wired to a real scorer.
 func (m *Middleware) Enabled() bool {
 	return m != nil && m.Scorer != nil
@@ -142,14 +161,17 @@ type bufferRecorder struct {
 	status int
 }
 
+// Header returns the buffered response's header.
 func (r *bufferRecorder) Header() http.Header { return r.header }
 
+// WriteHeader records the first status code written.
 func (r *bufferRecorder) WriteHeader(code int) {
 	if r.status == 0 {
 		r.status = code
 	}
 }
 
+// Write buffers p, recording 200 if no status was written.
 func (r *bufferRecorder) Write(p []byte) (int, error) {
 	if r.status == 0 {
 		r.status = http.StatusOK
@@ -157,6 +179,7 @@ func (r *bufferRecorder) Write(p []byte) (int, error) {
 	return r.body.Write(p)
 }
 
+// flushTo writes the buffered header, status and body to w.
 func (r *bufferRecorder) flushTo(w http.ResponseWriter) {
 	for k, values := range r.header {
 		for _, v := range values {
@@ -170,6 +193,8 @@ func (r *bufferRecorder) flushTo(w http.ResponseWriter) {
 	_, _ = w.Write(r.body.Bytes())
 }
 
+// wantsStream reports whether a POST asks for an event stream in its Accept
+// header.
 func wantsStream(r *http.Request) bool {
 	if r.Method != http.MethodPost {
 		return false
@@ -178,6 +203,7 @@ func wantsStream(r *http.Request) bool {
 	return strings.Contains(strings.ToLower(accept), "text/event-stream")
 }
 
+// looksLikeChatCompletion reports whether the response is JSON.
 func looksLikeChatCompletion(header http.Header) bool {
 	return strings.Contains(strings.ToLower(header.Get("Content-Type")), "application/json")
 }
@@ -185,6 +211,7 @@ func looksLikeChatCompletion(header http.Header) bool {
 // chatCompletion is a minimal subset of the OpenAI response shape —
 // only the fields we need to pull the assistant text out.
 type chatCompletion struct {
+	// Choices are the completion's alternatives; only their messages are read.
 	Choices []struct {
 		Message struct {
 			Role    string `json:"role"`
@@ -193,6 +220,8 @@ type chatCompletion struct {
 	} `json:"choices"`
 }
 
+// extractAssistantContent returns the first non-empty assistant message of a
+// chat completion, or "" when the body is not one.
 func extractAssistantContent(body []byte) string {
 	var payload chatCompletion
 	if err := json.Unmarshal(body, &payload); err != nil {
@@ -206,6 +235,8 @@ func extractAssistantContent(body []byte) string {
 	return ""
 }
 
+// parseThresholdHeader returns the threshold the request asks for in
+// headerName, or 0 (none) when the header is unset or not in (0, 1).
 func parseThresholdHeader(r *http.Request, headerName string) float32 {
 	if headerName == "" {
 		return 0
@@ -221,6 +252,7 @@ func parseThresholdHeader(r *http.Request, headerName string) float32 {
 	return float32(f)
 }
 
+// firstNonEmpty returns the first non-empty value, or "".
 func firstNonEmpty(values ...string) string {
 	for _, v := range values {
 		if v != "" {

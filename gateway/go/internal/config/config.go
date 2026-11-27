@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -23,30 +24,67 @@ import (
 
 // Config is the fully resolved gateway configuration.
 type Config struct {
-	ListenAddr        string
-	UpstreamURL       string
-	UpstreamTimeout   time.Duration
-	APIKeys           []string
-	AuditSalt         []byte
-	AuditLogPath      string
-	RateLimitRPM      int
-	RateLimitBurst    int
+	// ListenAddr is the HTTP listen address (DIRECTOR_LISTEN_ADDR).
+	ListenAddr string
+	// UpstreamURL is the LLM API requests are forwarded to
+	// (DIRECTOR_UPSTREAM_URL).
+	UpstreamURL string
+	// UpstreamTimeout bounds each upstream request
+	// (DIRECTOR_UPSTREAM_TIMEOUT_SECONDS).
+	UpstreamTimeout time.Duration
+	// APIKeys are the keys DIRECTOR_API_KEYS lists. With no TenantMap either,
+	// the gateway authenticates nothing (dev mode).
+	APIKeys []string
+	// TenantMap binds each API key to the one tenant its requests act for
+	// (DIRECTOR_API_KEY_TENANT_MAP, a JSON object). Its keys are API keys
+	// too: see EffectiveAPIKeys.
+	TenantMap map[string]string
+	// AuditSalt salts the audit fingerprints: DIRECTOR_AUDIT_SALT, else
+	// DIRECTOR_AUDIT_SALT_FILE, else the legacy constant.
+	AuditSalt []byte
+	// AuditLogPath is the JSONL audit sink; empty writes to stdout
+	// (DIRECTOR_AUDIT_LOG).
+	AuditLogPath string
+	// RateLimitRPM is each key's request budget per minute
+	// (DIRECTOR_RATE_LIMIT_RPM).
+	RateLimitRPM int
+	// RateLimitBurst is the token bucket's size (DIRECTOR_RATE_LIMIT_BURST).
+	RateLimitBurst int
+	// AllowHTTPUpstream accepts a plain-HTTP upstream
+	// (DIRECTOR_ALLOW_HTTP_UPSTREAM).
 	AllowHTTPUpstream bool
-	ScoringAddr       string
-	ScoringTimeout    time.Duration
-	RiskEnabled       bool
-	RiskAllowance     float64
+	// ScoringAddr is the gRPC scoring server's host:port; empty turns scoring
+	// off (DIRECTOR_SCORING_ADDR).
+	ScoringAddr string
+	// ScoringTimeout bounds each scoring call (DIRECTOR_SCORING_TIMEOUT_MS).
+	ScoringTimeout time.Duration
+	// RiskEnabled turns the risk budget middleware on
+	// (DIRECTOR_RISK_ENABLED).
+	RiskEnabled bool
+	// RiskAllowance is the risk budget per window (DIRECTOR_RISK_ALLOWANCE).
+	RiskAllowance float64
+	// RiskWindowSeconds is the risk budget's window
+	// (DIRECTOR_RISK_WINDOW_SECONDS).
 	RiskWindowSeconds float64
 }
 
 const (
-	defaultListenAddr      = ":8080"
-	defaultUpstreamURL     = "https://api.openai.com"
+	// defaultListenAddr is the listen address when DIRECTOR_LISTEN_ADDR is
+	// unset.
+	defaultListenAddr = ":8080"
+	// defaultUpstreamURL is the upstream when DIRECTOR_UPSTREAM_URL is unset.
+	defaultUpstreamURL = "https://api.openai.com"
+	// defaultUpstreamTimeout bounds an upstream request by default.
 	defaultUpstreamTimeout = 30 * time.Second
-	defaultRateLimitRPM    = 600
-	defaultRateLimitBurst  = 60
-	defaultScoringTimeout  = 2 * time.Second
-	legacyAuditSalt        = "director-ai-audit-v1"
+	// defaultRateLimitRPM is each key's default budget per minute.
+	defaultRateLimitRPM = 600
+	// defaultRateLimitBurst is the default token bucket size.
+	defaultRateLimitBurst = 60
+	// defaultScoringTimeout bounds a scoring call by default.
+	defaultScoringTimeout = 2 * time.Second
+	// legacyAuditSalt is the predictable salt older deployments used; strict
+	// mode refuses it.
+	legacyAuditSalt = "director-ai-audit-v1"
 )
 
 // Load reads the configuration from environment variables and returns
@@ -119,6 +157,13 @@ func Load() (*Config, error) {
 	if raw := os.Getenv("DIRECTOR_API_KEYS"); raw != "" {
 		cfg.APIKeys = splitKeys(raw)
 	}
+	if raw := os.Getenv("DIRECTOR_API_KEY_TENANT_MAP"); raw != "" {
+		tenants, err := ParseTenantMap(raw)
+		if err != nil {
+			return nil, fmt.Errorf("DIRECTOR_API_KEY_TENANT_MAP: %w", err)
+		}
+		cfg.TenantMap = tenants
+	}
 
 	salt, usedLegacy := resolveAuditSalt()
 	if len(salt) == 0 {
@@ -151,6 +196,28 @@ func Load() (*Config, error) {
 	return cfg, nil
 }
 
+// EffectiveAPIKeys returns the keys authentication accepts: APIKeys, then
+// each TenantMap key not among them, in sorted order. A configuration with
+// only a tenant map still requires a key, as the Python server's does;
+// enforcing APIKeys alone would let any request through.
+func (c *Config) EffectiveAPIKeys() []string {
+	keys := append([]string(nil), c.APIKeys...)
+	listed := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		listed[k] = true
+	}
+	bound := make([]string, 0, len(c.TenantMap))
+	for k := range c.TenantMap {
+		if !listed[k] {
+			bound = append(bound, k)
+		}
+	}
+	sort.Strings(bound)
+	return append(keys, bound...)
+}
+
+// splitKeys splits a comma-separated key list, trimming each key and
+// dropping empty ones.
 func splitKeys(raw string) []string {
 	parts := strings.Split(raw, ",")
 	out := make([]string, 0, len(parts))
@@ -193,6 +260,7 @@ func auditSaltStrict() bool {
 	return err == nil && strict
 }
 
+// envOr returns the variable key, or fallback when it is unset or empty.
 func envOr(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -200,6 +268,8 @@ func envOr(key, fallback string) string {
 	return fallback
 }
 
+// envBool reports whether the variable key is 1, true, yes or on, in any
+// case.
 func envBool(key string) bool {
 	switch strings.ToLower(os.Getenv(key)) {
 	case "1", "true", "yes", "on":

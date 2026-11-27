@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 929
+    "test_files": 930
   },
   "documentation": {
     "public_pages": [
@@ -7157,6 +7157,7 @@
       "tests/test_tenant.py",
       "tests/test_tenant_guard.py",
       "tests/test_tenant_guard_real_surface.py",
+      "tests/test_tenant_map_shared_fixture.py",
       "tests/test_tensorrt_export.py",
       "tests/test_tensorrt_export_real_surface.py",
       "tests/test_test_surface_policy.py",

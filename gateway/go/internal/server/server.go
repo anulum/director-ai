@@ -27,25 +27,34 @@ import (
 // Components bundles the wired middleware so callers can assemble a
 // server once and reuse it for tests.
 type Components struct {
-	Config  *config.Config
-	Auth    *auth.Middleware
-	Rate    *ratelimit.Limiter
-	Proxy   *proxy.Client
-	Audit   *audit.Logger
+	// Config is the configuration the gateway was built from.
+	Config *config.Config
+	// Auth authenticates keys and binds tenants.
+	Auth *auth.Middleware
+	// Rate limits each key's requests.
+	Rate *ratelimit.Limiter
+	// Proxy forwards requests to the upstream.
+	Proxy *proxy.Client
+	// Audit records every request.
+	Audit *audit.Logger
+	// Scoring is the gRPC scoring client; nil when scoring is off.
 	Scoring *scoring.Client
-	Risk    *risk.Middleware
+	// Risk is the risk budget middleware; nil when it is off.
+	Risk *risk.Middleware
+	// Handler is the assembled middleware chain.
 	Handler http.Handler
 }
 
 // Build builds the middleware chain from a resolved config.
-// ``auditWriter``, when non-nil, overrides the file sink — useful in
-// tests that capture log output.
+// auditLogger receives every audit record; tests pass one that writes to
+// a buffer so they can read the records back.
 func Build(cfg *config.Config, auditLogger *audit.Logger) (*Components, error) {
 	prx, err := proxy.New(cfg.UpstreamURL, cfg.UpstreamTimeout)
 	if err != nil {
 		return nil, err
 	}
-	authMW := auth.New(cfg.APIKeys, cfg.AuditSalt)
+	authMW := auth.New(cfg.EffectiveAPIKeys(), cfg.AuditSalt)
+	authMW.SetTenantMap(cfg.TenantMap)
 	rate := ratelimit.New(cfg.RateLimitRPM, cfg.RateLimitBurst)
 
 	var scoringClient *scoring.Client
@@ -59,6 +68,7 @@ func Build(cfg *config.Config, auditLogger *audit.Logger) (*Components, error) {
 			Scorer:          scoringClient,
 			Timeout:         cfg.ScoringTimeout,
 			ThresholdHeader: "X-Coherence-Threshold",
+			Tenant:          auth.TenantFromContext,
 		}
 	}
 
@@ -131,6 +141,7 @@ func Run(cfg *config.Config, auditLogger *audit.Logger) error {
 	return srv.ListenAndServe()
 }
 
+// health answers the health endpoints with {"status":"ok"}.
 func health(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

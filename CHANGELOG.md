@@ -185,6 +185,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+#### Changed defaults
+
+These defaults changed on purpose. The last column says whether, and how,
+the old behaviour can be had back.
+
+| Before | Now | Old behaviour |
+| --- | --- | --- |
+| The Go gateway sent a client's `X-Tenant-ID` header to the scorer as the request's tenant. | The tenant comes from the API key, through `DIRECTOR_API_KEY_TENANT_MAP`. A header naming another tenant gets 403; without a map, any non-empty header gets 403. | Not restorable, by design. |
+
+#### Other changes
+
 - No default names a workstation path any more.
   - `recall_ledger.DEFAULT_LEDGER_PATH` is `None`: the ledger is read only
     from `REMANENTIA_RECALL_LEDGER`. `ColdStartSummary.ledger` says
@@ -577,6 +588,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- The Go gateway no longer takes a request's tenant from the client.
+  It sent the `X-Tenant-ID` header to the scorer unchecked, so any key
+  could score as any tenant. The tenant now comes from the key through
+  `DIRECTOR_API_KEY_TENANT_MAP`, validated as the Python server
+  validates `api_key_tenant_map`; both are tested against one shared
+  fixture of maps. The map's keys are API keys too, so a gateway
+  configured with only a map still requires a key. See Changed defaults.
 - The gRPC `ScoreClaim` holds a claim to the stricter of the service's
   threshold and the caller's. A caller's threshold used to replace the
   service's in the reported `hard_limit` while the decision ignored it. Now

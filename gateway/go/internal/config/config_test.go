@@ -32,12 +32,14 @@ func isolateEnv(t *testing.T) {
 		"DIRECTOR_AUDIT_SALT_STRICT",
 		"DIRECTOR_AUDIT_LOG",
 		"DIRECTOR_ALLOW_HTTP_UPSTREAM",
+		"DIRECTOR_API_KEY_TENANT_MAP",
 	} {
 		t.Setenv(k, "")
 		os.Unsetenv(k)
 	}
 }
 
+// TestLoad_Defaults checks the defaults with no DIRECTOR_* variable set.
 func TestLoad_Defaults(t *testing.T) {
 	isolateEnv(t)
 	cfg, err := Load()
@@ -64,6 +66,7 @@ func TestLoad_Defaults(t *testing.T) {
 	}
 }
 
+// TestLoad_EnvOverrides checks that each variable overrides its default.
 func TestLoad_EnvOverrides(t *testing.T) {
 	isolateEnv(t)
 	t.Setenv("DIRECTOR_LISTEN_ADDR", ":9090")
@@ -110,6 +113,8 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	}
 }
 
+// TestLoad_AuditSaltFromFile checks that the salt is read, trimmed, from
+// DIRECTOR_AUDIT_SALT_FILE.
 func TestLoad_AuditSaltFromFile(t *testing.T) {
 	isolateEnv(t)
 	dir := t.TempDir()
@@ -127,6 +132,8 @@ func TestLoad_AuditSaltFromFile(t *testing.T) {
 	}
 }
 
+// TestLoad_InvalidTimeoutRejected checks that a timeout that is not a number
+// is refused.
 func TestLoad_InvalidTimeoutRejected(t *testing.T) {
 	isolateEnv(t)
 	t.Setenv("DIRECTOR_UPSTREAM_TIMEOUT_SECONDS", "not-a-number")
@@ -135,6 +142,8 @@ func TestLoad_InvalidTimeoutRejected(t *testing.T) {
 	}
 }
 
+// TestLoad_HTTPUpstreamRequiresOverride checks that a plain-HTTP upstream is
+// refused unless DIRECTOR_ALLOW_HTTP_UPSTREAM is set.
 func TestLoad_HTTPUpstreamRequiresOverride(t *testing.T) {
 	isolateEnv(t)
 	t.Setenv("DIRECTOR_UPSTREAM_URL", "http://upstream.example")
@@ -147,6 +156,8 @@ func TestLoad_HTTPUpstreamRequiresOverride(t *testing.T) {
 	}
 }
 
+// TestLoad_InvalidRateLimitRejected checks that a negative rate limit is
+// refused.
 func TestLoad_InvalidRateLimitRejected(t *testing.T) {
 	isolateEnv(t)
 	t.Setenv("DIRECTOR_RATE_LIMIT_RPM", "-1")
@@ -155,6 +166,7 @@ func TestLoad_InvalidRateLimitRejected(t *testing.T) {
 	}
 }
 
+// TestSplitKeys_Trims checks that keys are trimmed and empty ones dropped.
 func TestSplitKeys_Trims(t *testing.T) {
 	got := splitKeys("  a  ,b,, c ,")
 	want := []string{"a", "b", "c"}
@@ -168,6 +180,8 @@ func TestSplitKeys_Trims(t *testing.T) {
 	}
 }
 
+// TestLoad_StrictRefusesLegacyAuditSalt checks that strict mode refuses the
+// legacy salt.
 func TestLoad_StrictRefusesLegacyAuditSalt(t *testing.T) {
 	isolateEnv(t)
 	t.Setenv("DIRECTOR_AUDIT_SALT_STRICT", "1")
@@ -176,6 +190,8 @@ func TestLoad_StrictRefusesLegacyAuditSalt(t *testing.T) {
 	}
 }
 
+// TestLoad_StrictAcceptsExplicitAuditSalt checks that strict mode accepts an
+// explicit salt.
 func TestLoad_StrictAcceptsExplicitAuditSalt(t *testing.T) {
 	isolateEnv(t)
 	t.Setenv("DIRECTOR_AUDIT_SALT_STRICT", "true")
@@ -189,6 +205,8 @@ func TestLoad_StrictAcceptsExplicitAuditSalt(t *testing.T) {
 	}
 }
 
+// TestLoad_StrictAcceptsSaltFile checks that strict mode accepts a salt file,
+// trimmed.
 func TestLoad_StrictAcceptsSaltFile(t *testing.T) {
 	isolateEnv(t)
 	dir := t.TempDir()
@@ -207,6 +225,8 @@ func TestLoad_StrictAcceptsSaltFile(t *testing.T) {
 	}
 }
 
+// TestLoad_NonStrictKeepsLegacyAuditSalt checks that an explicitly false
+// strict flag keeps the legacy salt.
 func TestLoad_NonStrictKeepsLegacyAuditSalt(t *testing.T) {
 	isolateEnv(t)
 	// An explicit falsey strict flag must not refuse the dev default.

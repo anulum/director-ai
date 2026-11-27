@@ -46,6 +46,7 @@ process supervisor without a config file.
 | `DIRECTOR_UPSTREAM_URL` | `https://api.openai.com` | target LLM API |
 | `DIRECTOR_UPSTREAM_TIMEOUT_SECONDS` | `30` | per-request timeout |
 | `DIRECTOR_API_KEYS` | *(empty)* | comma-separated valid keys |
+| `DIRECTOR_API_KEY_TENANT_MAP` | *(empty)* | JSON object binding each API key to its tenant |
 | `DIRECTOR_RATE_LIMIT_RPM` | `600` | per-key requests per minute |
 | `DIRECTOR_RATE_LIMIT_BURST` | `60` | max tokens in bucket |
 | `DIRECTOR_AUDIT_SALT` | — | salt for fingerprint HMAC |
@@ -61,6 +62,16 @@ deployments should override.
 Empty `DIRECTOR_API_KEYS` disables authentication — useful in
 integration tests, never in production; the binary prints a warning
 at startup.
+
+The tenant of a request comes from its key, never from the client.
+`DIRECTOR_API_KEY_TENANT_MAP` binds each key to one tenant, for example
+`{"sk-acme": "acme"}`. It is validated as the Python server validates
+`api_key_tenant_map`: no blank, padded or repeated key, and every tenant
+1–128 letters, numbers, dots, underscores, colons and dashes, starting with
+a letter or number. Its keys are API keys too, so a gateway configured with
+only a map still requires a key. A request may send `X-Tenant-ID`, but it
+must name the key's own tenant: another tenant, or a key the map does not
+bind, gets 403. Without a map, any non-empty `X-Tenant-ID` gets 403.
 
 ## Endpoints
 

@@ -1,0 +1,175 @@
+{
+  "description": "API-key-to-tenant maps, valid and invalid, read by both the Python loader (director_ai.core.tenant_ids.load_api_key_tenant_map) and the Go gateway's config.ParseTenantMap, so the two validators cannot drift. An invalid case's 'error' is a phrase both messages contain. The NaN case pins no phrase: Python reads NaN as a number, Go refuses it as JSON, and both refuse the map.",
+  "cases": [
+    {
+      "name": "one key",
+      "raw": "{\"key-a\": \"acme\"}",
+      "valid": true,
+      "map": {
+        "key-a": "acme"
+      }
+    },
+    {
+      "name": "two keys",
+      "raw": "{\"key-a\": \"acme\", \"key-b\": \"globex.eu:prod\"}",
+      "valid": true,
+      "map": {
+        "key-a": "acme",
+        "key-b": "globex.eu:prod"
+      }
+    },
+    {
+      "name": "empty object",
+      "raw": "{}",
+      "valid": true,
+      "map": {}
+    },
+    {
+      "name": "surrounding whitespace",
+      "raw": " \n{\"key-a\": \"acme\"}\n ",
+      "valid": true,
+      "map": {
+        "key-a": "acme"
+      }
+    },
+    {
+      "name": "128-character tenant",
+      "raw": "{\"key-a\": \"tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\"}",
+      "valid": true,
+      "map": {
+        "key-a": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      }
+    },
+    {
+      "name": "not JSON",
+      "raw": "{\"key-a\": ",
+      "valid": false,
+      "error": "is not valid JSON"
+    },
+    {
+      "name": "trailing text",
+      "raw": "{\"key-a\": \"acme\"} x",
+      "valid": false,
+      "error": "is not valid JSON"
+    },
+    {
+      "name": "two objects",
+      "raw": "{\"key-a\": \"acme\"} {\"key-b\": \"acme\"}",
+      "valid": false,
+      "error": "is not valid JSON"
+    },
+    {
+      "name": "leading byte-order mark",
+      "raw": "﻿{\"key-a\": \"acme\"}",
+      "valid": false,
+      "error": "is not valid JSON"
+    },
+    {
+      "name": "a JSON array",
+      "raw": "[\"key-a\", \"acme\"]",
+      "valid": false,
+      "error": "must be a JSON object"
+    },
+    {
+      "name": "a JSON string",
+      "raw": "\"acme\"",
+      "valid": false,
+      "error": "must be a JSON object"
+    },
+    {
+      "name": "empty tenant",
+      "raw": "{\"key-a\": \"\"}",
+      "valid": false,
+      "error": "the tenant id must be"
+    },
+    {
+      "name": "blank tenant",
+      "raw": "{\"key-a\": \"  \"}",
+      "valid": false,
+      "error": "the tenant id must be"
+    },
+    {
+      "name": "numeric tenant",
+      "raw": "{\"key-a\": 42}",
+      "valid": false,
+      "error": "the tenant id must be"
+    },
+    {
+      "name": "null tenant",
+      "raw": "{\"key-a\": null}",
+      "valid": false,
+      "error": "the tenant id must be"
+    },
+    {
+      "name": "object tenant",
+      "raw": "{\"key-a\": {\"t\": \"acme\"}}",
+      "valid": false,
+      "error": "the tenant id must be"
+    },
+    {
+      "name": "129-character tenant",
+      "raw": "{\"key-a\": \"ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\"}",
+      "valid": false,
+      "error": "the tenant id must be"
+    },
+    {
+      "name": "slash in tenant",
+      "raw": "{\"key-a\": \"acme/evil\"}",
+      "valid": false,
+      "error": "the tenant id must be"
+    },
+    {
+      "name": "tenant starts with a dash",
+      "raw": "{\"key-a\": \"-acme\"}",
+      "valid": false,
+      "error": "the tenant id must be"
+    },
+    {
+      "name": "tenant with a leading space",
+      "raw": "{\"key-a\": \" acme\"}",
+      "valid": false,
+      "error": "the tenant id must be"
+    },
+    {
+      "name": "tenant with a trailing newline",
+      "raw": "{\"key-a\": \"acme\\n\"}",
+      "valid": false,
+      "error": "the tenant id must be"
+    },
+    {
+      "name": "blank key",
+      "raw": "{\"  \": \"acme\"}",
+      "valid": false,
+      "error": "the API key is blank"
+    },
+    {
+      "name": "empty key",
+      "raw": "{\"\": \"acme\"}",
+      "valid": false,
+      "error": "the API key is blank"
+    },
+    {
+      "name": "padded key",
+      "raw": "{\" key-a\": \"acme\"}",
+      "valid": false,
+      "error": "leading or trailing whitespace"
+    },
+    {
+      "name": "key padded with a unit separator",
+      "raw": "{\"key-a\\u001f\": \"acme\"}",
+      "valid": false,
+      "error": "leading or trailing whitespace"
+    },
+    {
+      "name": "repeated key",
+      "raw": "{\"key-a\": \"tenant-a\", \"key-a\": \"tenant-b\"}",
+      "valid": false,
+      "error": "repeats an earlier entry"
+    },
+    {
+      "name": "NaN tenant",
+      "raw": "{\"key-a\": NaN}",
+      "valid": false
+    }
+  ]
+}
