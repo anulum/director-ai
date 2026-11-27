@@ -278,6 +278,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `CostAnalyser` reports its default prices in their own currency. The
+  default table holds the vendors' USD list prices per 1K tokens, but the
+  analyser labelled every report CHF by default. The default is now USD,
+  and an analyser in another currency starts with no prices, so USD
+  figures never appear under another label. The HTML cost report labels a
+  report that names no currency USD, not CHF. The module's usage example
+  read a report key, `total_cost_chf`, that never existed.
 - The Helm chart deploys a server that passes its probes and honours its
   values:
   - liveness and readiness probe `/v1/live` and `/v1/ready`, which the

@@ -21,7 +21,12 @@ Usage::
     analyser.record("gpt-4o", input_tokens=800, output_tokens=200)
 
     report = analyser.report()
-    print(report["total_cost_chf"])  # estimated CHF cost
+    print(report["currency"], report["total_cost"])  # USD 0.00675
+
+The default price table holds the vendors' published USD list prices, so it
+is loaded only for a USD analyser. An analyser in another currency starts
+with no prices; add each model's price in that currency with
+``add_pricing``.
 """
 
 from __future__ import annotations
@@ -30,16 +35,16 @@ import threading
 from dataclasses import dataclass
 from typing import Any
 
-__all__ = ["CostAnalyser", "ModelPricing", "CostRecord"]
+__all__ = ["DEFAULT_PRICING_CURRENCY", "CostAnalyser", "ModelPricing", "CostRecord"]
 
 
 @dataclass(frozen=True)
 class ModelPricing:
-    """Per-model token pricing in CHF per 1K tokens."""
+    """Per-model token pricing per 1K tokens, in the analyser's currency."""
 
     model: str
-    input_per_1k: float  # CHF per 1K input tokens
-    output_per_1k: float  # CHF per 1K output tokens
+    input_per_1k: float  # per 1K input tokens
+    output_per_1k: float  # per 1K output tokens
 
 
 @dataclass
@@ -57,7 +62,11 @@ class CostRecord:
         return self.total_input_tokens + self.total_output_tokens
 
 
-# Default pricing (CHF, approximate as of 2026-04)
+DEFAULT_PRICING_CURRENCY = "USD"
+"""Currency of the default price table: the vendors' USD list prices."""
+
+# The vendors' published list prices in USD per 1K tokens, approximate as of
+# 2026-04. They are loaded only for an analyser in DEFAULT_PRICING_CURRENCY.
 _DEFAULT_PRICING: dict[str, ModelPricing] = {
     "gpt-4o": ModelPricing("gpt-4o", 0.0025, 0.01),
     "gpt-4o-mini": ModelPricing("gpt-4o-mini", 0.00015, 0.0006),
@@ -75,12 +84,16 @@ class CostAnalyser:
     Parameters
     ----------
     currency : str
-        Currency label (default ``"CHF"``).
+        Currency of every price and report (default ``"USD"``). The default
+        price table is in USD and is loaded only for a USD analyser; in any
+        other currency, add each model's price with :meth:`add_pricing`.
     """
 
-    def __init__(self, currency: str = "CHF") -> None:
+    def __init__(self, currency: str = DEFAULT_PRICING_CURRENCY) -> None:
         self._currency = currency
-        self._pricing: dict[str, ModelPricing] = dict(_DEFAULT_PRICING)
+        self._pricing: dict[str, ModelPricing] = (
+            dict(_DEFAULT_PRICING) if currency == DEFAULT_PRICING_CURRENCY else {}
+        )
         self._records: dict[str, CostRecord] = {}
         self._lock = threading.Lock()
 
@@ -90,7 +103,7 @@ class CostAnalyser:
         input_per_1k: float,
         output_per_1k: float,
     ) -> None:
-        """Add or update pricing for a model."""
+        """Add or update a model's price per 1K tokens, in the analyser's currency."""
         self._pricing[model] = ModelPricing(model, input_per_1k, output_per_1k)
 
     def record(
@@ -121,7 +134,7 @@ class CostAnalyser:
             rec.call_count += 1
 
     def estimate_cost(self, model: str, input_tokens: int, output_tokens: int) -> float:
-        """Estimate cost for a single call (CHF)."""
+        """Estimate the cost of one call in the analyser's currency; 0.0 when unpriced."""
         pricing = self._pricing.get(model)
         if pricing is None:
             return 0.0

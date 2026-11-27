@@ -179,7 +179,7 @@ def render_cost_html(data: dict[str, Any]) -> str:
             f"<tr><td>{_esc(key)}</td>"
             f"<td>{m.get('call_count', 0)}</td>"
             f"<td>{m.get('total_tokens', 0):,}</td>"
-            f"<td>{data.get('currency', 'CHF')} {m.get('estimated_cost', 0):.4f}</td></tr>\n"
+            f"<td>{data.get('currency', 'USD')} {m.get('estimated_cost', 0):.4f}</td></tr>\n"
         )
 
     return f"""<!DOCTYPE html>
@@ -191,7 +191,7 @@ def render_cost_html(data: dict[str, Any]) -> str:
 <p>Generated: {_now_iso()}</p>
 
 <div>
-  <div class="metric-card"><div class="metric">{data.get("currency", "CHF")} {data.get("total_cost", 0):.4f}</div>
+  <div class="metric-card"><div class="metric">{data.get("currency", "USD")} {data.get("total_cost", 0):.4f}</div>
     <div class="metric-label">Total Cost</div></div>
   <div class="metric-card"><div class="metric">{data.get("total_tokens", 0):,}</div>
     <div class="metric-label">Total Tokens</div></div>

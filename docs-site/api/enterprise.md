@@ -88,7 +88,10 @@ Each redaction or block is reported as a `ContentModerationFinding`
 `ContentModerationResult` — tenant-safe metadata with no raw content.
 
 For usage accounting, `CostAnalyser` (from `director_ai.compliance`)
-estimates and attributes token costs across reviewed traffic.
+estimates and attributes token costs across reviewed traffic. Its default prices
+are the vendors' USD list prices per 1K tokens, so the default report is in USD.
+`CostAnalyser(currency="CHF")` starts with no prices; add each model's price in
+that currency with `add_pricing`.
 
 ## Custom Rules DSL
 

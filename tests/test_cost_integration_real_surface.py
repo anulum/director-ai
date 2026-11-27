@@ -94,7 +94,7 @@ def test_cli_cost_report_uses_environment_enabled_scorer(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The public CLI should render a cost report when tracking is enabled."""
+    """The public CLI renders a cost report when tracking is enabled, in USD by default."""
     _clear_director_env(monkeypatch)
     monkeypatch.setenv("DIRECTOR_COST_TRACKING_ENABLED", "true")
     monkeypatch.setenv("DIRECTOR_USE_NLI", "false")
@@ -104,7 +104,7 @@ def test_cli_cost_report_uses_environment_enabled_scorer(
 
     report = _json_report(capsys.readouterr().out)
     assert report == {
-        "currency": "CHF",
+        "currency": "USD",
         "total_cost": 0.0,
         "total_tokens": 0,
         "models": {},
