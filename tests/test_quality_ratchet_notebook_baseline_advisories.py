@@ -17,13 +17,10 @@ baseline records each notebook's source digest. For every notebook whose
 bytes still have that digest, the baseline must hold exactly the advisories
 the engine derives today, so a change to the engine cannot leave them stale.
 
-A notebook changed since the baseline recorded it keeps the advisories of its
-recorded bytes. A shallow checkout cannot read those bytes, so
-``RECORDED_EARLIER`` pins the advisories the engine derives from them, keyed
-by the path and the recorded digest. A pin applies only while the baseline
-records that digest and the file has moved on. Every recorded notebook has
-exactly one projection advisory, and no advisory may name a notebook the
-baseline does not record.
+The fine-tuning notebook's recorded digest must match its tracked bytes so a
+stale source record cannot exclude it from the projection check. Every recorded
+notebook has exactly one projection advisory, and no advisory may name a
+notebook the baseline does not record.
 """
 
 from __future__ import annotations
@@ -40,25 +37,6 @@ PROFILE = "notebook-types"
 PROJECTION = "notebook-projection-sha256"
 ESCAPE = "notebook-shell-escape"
 FINE_TUNING = "notebooks/15_custom_fine_tuning.ipynb"
-RECORDED_EARLIER: dict[tuple[str, str], frozenset[str]] = {
-    (
-        FINE_TUNING,
-        "bb5cc2a3b368193ad3ce6b5528dd89b773674828dd4f017ef3597916f509d271",
-    ): frozenset(
-        {
-            f"{PROJECTION}:{FINE_TUNING}:"
-            "867555e41900a6a014b3dc2a68d4dde27902c854ad9711a225cc0ce5e2f94b88",
-            f"{ESCAPE}:{FINE_TUNING}:2:1",
-        }
-    ),
-}
-"""Projection advisories of notebooks the baseline records at earlier bytes.
-
-Each key is a notebook path and the source digest the baseline records for it.
-Each value holds the advisories that today's engine derives from the bytes
-with that digest. The bytes were read from the history (commit a30805dbb for
-the fine-tuning notebook).
-"""
 
 
 def _recorded() -> tuple[dict[str, str], frozenset[str]]:
@@ -142,22 +120,20 @@ def test_unchanged_notebooks_hold_the_advisories_the_engine_derives() -> None:
     assert compared, "no recorded notebook is unchanged, so nothing was compared"
 
 
-def test_changed_notebooks_hold_the_advisories_of_their_recorded_bytes() -> None:
-    """A pinned changed notebook keeps exactly its recorded advisories."""
-    notebooks, advisories = _recorded()
-    for path, recorded in sorted(notebooks.items()):
-        pinned = RECORDED_EARLIER.get((path, recorded))
-        if pinned is not None:
-            assert _projection_advisories(advisories, path) == pinned, path
-
-
-def test_every_pin_names_a_recorded_notebook_that_has_moved_on() -> None:
-    """A pin whose record was refreshed or whose file is unchanged is stale."""
+def test_fine_tuning_record_names_the_current_source() -> None:
+    """The recorded digest identifies the checked-out fine-tuning notebook."""
     notebooks, _ = _recorded()
-    for path, recorded in RECORDED_EARLIER:
-        assert notebooks.get(path) == recorded, path
-        today = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
-        assert today != recorded, path
+    data = (ROOT / FINE_TUNING).read_bytes()
+    assert notebooks[FINE_TUNING] == hashlib.sha256(data).hexdigest()
+
+
+def test_fine_tuning_record_matches_the_current_projection() -> None:
+    """The fine-tuning notebook's projection and escapes match its advisories."""
+    _, advisories = _recorded()
+    data = (ROOT / FINE_TUNING).read_bytes()
+    assert _projection_advisories(advisories, FINE_TUNING) == _derived(
+        FINE_TUNING, data
+    )
 
 
 def test_every_recorded_notebook_has_one_projection_digest() -> None:

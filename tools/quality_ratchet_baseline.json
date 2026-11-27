@@ -2293,7 +2293,7 @@
         "notebook-projection-sha256:notebooks/12_domain_presets_and_config.ipynb:ca859ecbd9fffdcdbb3a54919f6f2538bac6b10ef0e893a2e5a7bc546a433f04",
         "notebook-projection-sha256:notebooks/13_batch_processing_and_evaluation.ipynb:b1b2c8d6d517438c8358972af1252d9f59331fa0220a318fb5a68c879bdcd5c9",
         "notebook-projection-sha256:notebooks/14_enterprise_multi_tenant.ipynb:130392c34f86849de16cfe6383852b277395e92c58135e63fbf7824c6e2a67dd",
-        "notebook-projection-sha256:notebooks/15_custom_fine_tuning.ipynb:867555e41900a6a014b3dc2a68d4dde27902c854ad9711a225cc0ce5e2f94b88",
+        "notebook-projection-sha256:notebooks/15_custom_fine_tuning.ipynb:03343f9c9455a68450e433201409053867549c3014e1db07907db7a093e84f74",
         "notebook-projection-sha256:notebooks/16_verification_gems.ipynb:373fda7e2c69928669cc9d2da28be9c5401888e61a99c739d47452dfd77e10d0",
         "notebook-projection-sha256:notebooks/colab_streaming_halt_demo.ipynb:738ddeed5e871b5344b55b1c7a676cdea098d2a88e250204711602d4f931b473",
         "notebook-projection-sha256:notebooks/quickstart.ipynb:df24e85e330bb7a02378367f97032b6f0f1fb50dc0cd30e04bd888f09a4bbb32",
@@ -3368,7 +3368,7 @@
         "notebooks/12_domain_presets_and_config.ipynb": "9704f67bb606cd394945d0b3b76a420e3891ddd6dd3d2153a7d9211713c6674b",
         "notebooks/13_batch_processing_and_evaluation.ipynb": "29746ecb33a5bd42bdbdabd6a764cfcc948f1eb619f6e27e7e5dabea129a1318",
         "notebooks/14_enterprise_multi_tenant.ipynb": "f7ff570b5cc3b2dff172f3e22a62fc7ef5a3a5c79f06db071e24f7b41e181443",
-        "notebooks/15_custom_fine_tuning.ipynb": "bb5cc2a3b368193ad3ce6b5528dd89b773674828dd4f017ef3597916f509d271",
+        "notebooks/15_custom_fine_tuning.ipynb": "057bef3d3690d37b1ee25f44098c6d7edbe44a10bb040363a9a04e87a0297103",
         "notebooks/16_verification_gems.ipynb": "5139e530ee4984fbff41e5229c8468f2738de1b9375a6ecdf0a1ea60433a2408",
         "notebooks/colab_streaming_halt_demo.ipynb": "db02a9b6e8ac121b22ef1f53778ed61355b10ee039792b5889e419956224e088",
         "notebooks/quickstart.ipynb": "dc6e2ca882c627d77bbb4b3a8b5dd957355c18056ed413b8273c4beb76985c5e"
