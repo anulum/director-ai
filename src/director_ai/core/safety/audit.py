@@ -129,17 +129,22 @@ class AuditLogger:
 
     Parameters
     ----------
-    path : str | Path | None — JSONL file path. None = logging-only.
-    logger_name : str — Python logger name for audit events.
-    hmac_secret : str | None — key for stable query hashes and chain tags.
-    production_mode : bool — when True, a required sink that cannot record an
-        entry fails the call with :class:`AuditSinkError` instead of being
-        logged and skipped, so no verdict is returned unrecorded. A sink is
-        required unless it sets ``required = False``.
+    path : str | Path | None
+        JSONL file path. ``None`` disables the JSONL file.
+    logger_name : str
+        Name of the Python logger for audit events.
+    hmac_secret : str | None
+        Key for stable query hashes and chain tags.
+    production_mode : bool
+        When true, the logger raises ``AuditSinkError`` if a required sink
+        cannot record an entry, so the caller cannot return an unrecorded
+        verdict. A sink is required unless it sets ``required = False``.
 
+    Notes
+    -----
     Every sink failure, in any mode, is counted
     (``audit_write_failures_total{sink,reason}``), logged at error with the
-    entry's hash as its correlation id, and reported by :meth:`health` as
+    entry's hash as its correlation id, and reported by ``health`` as
     ``degraded`` until the sink records an entry again.
 
     In production the required sinks are written first, under the chain
