@@ -9,7 +9,7 @@
     "python_model_classes": 1231,
     "python_model_source_modules": 624,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 954
+    "test_files": 955
   },
   "documentation": {
     "public_pages": [
@@ -6798,6 +6798,7 @@
       "tests/test_meta_confidence.py",
       "tests/test_meta_guard.py",
       "tests/test_metrics.py",
+      "tests/test_metrics_histogram_bucket_placement.py",
       "tests/test_metrics_histogram_lifetime.py",
       "tests/test_metrics_nonfinite.py",
       "tests/test_metrics_real_surface.py",

@@ -189,6 +189,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A histogram observation finds its bucket by bisection over the bounds
+  instead of a linear scan; the buckets it lands in are unchanged.
 - The typing profiles let `sklearn` and `sklearn.*` skip missing stubs, as for
   the other optional extras: scikit-learn is declared only in the `finetune`
   extra and ships no type information. The two inline ignore markers on the

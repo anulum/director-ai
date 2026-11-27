@@ -23,6 +23,7 @@ from __future__ import annotations
 import math
 import threading
 import time
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Any
@@ -118,14 +119,17 @@ class _Histogram:
         self._hits = [0] * (len(self.buckets) + 1)
 
     def observe(self, value: float) -> None:
-        """Count an observation; add a finite one to the sum and the window."""
+        """Count an observation; add a finite one to the sum and the window.
+
+        The observation goes to the first bucket whose bound is not below it,
+        found by bisection over the increasing bounds. NaN is below no bound,
+        so it goes to the ``+Inf`` slot.
+        """
         self._count += 1
-        for index, bound in enumerate(self.buckets):
-            if value <= bound:
-                self._hits[index] += 1
-                break
-        else:
+        if math.isnan(value):
             self._hits[-1] += 1
+        else:
+            self._hits[bisect_left(self.buckets, value)] += 1
         if not math.isfinite(value):
             self._nonfinite += 1
             return
