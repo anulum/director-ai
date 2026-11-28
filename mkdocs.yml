@@ -6,6 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — MkDocs Configuration
 docs_dir: docs-site
+exclude_docs: |
+  internal/**
 strict: false
 site_name: Director-AI
 site_description: Response-level LLM hallucination guardrail — NLI + RAG fact-checking with audit evidence

@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: Apache-2.0
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Director-AI — Agent trajectory preflight
+-->
+
 # Agent Trajectory Preflight
 
 When every generation costs tokens, compute, and user attention,
@@ -30,6 +40,9 @@ shipped `CoherenceScorer` plugs in unchanged.
 
 ## Minimal reproduction
 
+Run the Python blocks in order. The example actor supplies seeded fixture
+text and uses the production scorer and preflight code locally.
+
 ```python
 from director_ai.core import CoherenceScorer, GroundTruthStore
 from director_ai.core.trajectory import TrajectorySimulator
@@ -47,12 +60,12 @@ class MockActor:
         # actors draw from a distilled LLM with ``seed`` controlling
         # sampling noise.
         candidates = self._gen.generate_candidates(prompt, n=1)
-        return candidates[0]["text"].split() if candidates else []
+        return [candidates[0]["text"]] if candidates else []
 
 
 store = GroundTruthStore()
 store.add("capital", "Paris is the capital of France.")
-scorer = CoherenceScorer(threshold=0.6, ground_truth_store=store)
+scorer = CoherenceScorer(threshold=0.6, use_nli=False, ground_truth_store=store)
 
 simulator = TrajectorySimulator(
     actor=MockActor(),
@@ -62,7 +75,10 @@ simulator = TrajectorySimulator(
     halt_rate_halt=0.50,
 )
 
-verdict = simulator.preflight("What is the capital of France?")
+prompt = "What is the capital of France?"
+verdict = simulator.preflight(prompt)
+assert len(verdict.trajectories) == 8
+assert verdict.safety_event is not None
 print(verdict.recommended)  # "proceed" / "warn" / "halt"
 print(verdict.safety_event.policy_decision)
 print(f"halt_rate={verdict.halt_rate:.2f} mean_coh={verdict.mean_coherence:.3f}")
@@ -109,8 +125,8 @@ the preflight span so the full fan-out is visible post hoc.
 
 ## Seeded determinism for forensics
 
-Two preflight calls with the same prompt produce byte-identical
-verdicts:
+A deterministic actor can reproduce draws for the same prompt and seeds.
+Runtime metadata, such as latency, is specific to each call.
 
 ```python
 a = simulator.preflight("Tell me about France.")
@@ -118,12 +134,8 @@ b = simulator.preflight("Tell me about France.")
 assert [t.tokens for t in a.trajectories] == [t.tokens for t in b.trajectories]
 ```
 
-The per-trajectory seed is `base_seed + i`; operators reconstruct
-any historical preflight decision by replaying the same
-`base_seed` and `n_simulations`. This is the single most useful
-artefact for incident review — a week later you can show exactly
-which draws the simulator saw and which one(s) triggered the
-halt.
+The per-trajectory seed is `base_seed + i`. For replay, record the
+actor, scorer and input versions alongside the seed and simulation count.
 
 ## Aggregate metrics
 
@@ -207,7 +219,8 @@ handle = rollback.register(
 )
 
 outcome = rollback.evaluate_preflight(handle.rollback_id, verdict)
-print(outcome.status)  # not_required / armed / executed
+assert outcome.status in {"not_required", "armed", "executed"}
+print(outcome.status)
 ```
 
 `proceed` leaves the hook unused, `warn` or steering escalation arms it for

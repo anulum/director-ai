@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: Apache-2.0
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Director-AI — Streaming halt cookbook
+-->
+
 # Streaming Halt
 
 Post-hoc review catches the hallucination too late — by the time
@@ -10,59 +20,46 @@ profiles.
 
 ## Minimal reproduction
 
+Use fixed example scores to observe the kernel independently of model
+calibration. The callback receives the accumulated text. In a service,
+supply the score from the configured verifier.
+
 ```python
-from director_ai.core import CoherenceScorer, GroundTruthStore
 from director_ai.core.runtime.streaming import StreamingKernel
 
-store = GroundTruthStore()
-store.add("revenue_2025", "ANULUM reported CHF 4.2M in FY2025.")
-scorer = CoherenceScorer(threshold=0.6, ground_truth_store=store)
-
-kernel = StreamingKernel(
-    hard_limit=0.4,  # any token below this halts immediately
-    window_size=4,  # sliding window over recent coherence
-    window_threshold=0.5,  # halt when window average dips
-    trend_window=4,  # consider the last N tokens for trend
-    trend_threshold=0.25,  # halt when coherence drops more than this
-)
+tokens = ["Report", " verified.", " Unsupported claim."]
+scores = {
+    "Report": 0.90,
+    "Report verified.": 0.85,
+    "Report verified. Unsupported claim.": 0.20,
+}
 
 
 def coherence(accumulated: str) -> float:
-    _, score = scorer.review(
-        prompt="Summarise ANULUM's 2025 performance.",
-        action=accumulated,
-    )
-    return score.score
+    """Return the score supplied for this sample prefix."""
+    return scores[accumulated]
 
 
-tokens = [
-    "ANULUM",
-    " reported",
-    " CHF",
-    " 4.2M",
-    " in",
-    " 2025.",
-    " It",
-    " is",
-    " expected",
-    " to",
-    " double",
-    " next",
-    " year",  # drift starts
-    " and",
-    " reach",
-    " CHF",
-    " 20M",  # fabricated projection
-    ".",
-]
-session = kernel.stream_tokens(iter(tokens), coherence_callback=coherence)
-
-if session.halted:
-    print("halted:", session.halt_reason)
-    print("prefix:", "".join(session.tokens))
+kernel = StreamingKernel(
+    hard_limit=0.4,
+    window_size=4,
+    window_threshold=0.5,
+    trend_window=4,
+    trend_threshold=0.25,
+)
+session = kernel.stream_tokens(tokens, coherence_callback=coherence)
+assert session.halted
+assert session.halt_reason.startswith("hard_limit")
+prefix = "".join(session.tokens[:session.halt_index])
+assert prefix == "Report verified."
+assert session.events[-1].token == " Unsupported claim."
+print("halted:", session.halt_reason)
+print("prefix:", prefix)
 ```
 
-One of three things happens:
+The session trace retains the trigger. The example slices the output
+prefix before that token. The kernel checks three conditions on the supplied
+scores:
 
 * `hard_limit` — one token's coherence drops below 0.4 → halt.
 * `window_avg` — the four-token average dips below 0.5 → halt.
@@ -80,11 +77,10 @@ One of three things happens:
 The three are complementary; keeping all of them on gives the
 broadest catch. Tune the thresholds per deployment:
 
-* **Medical / legal / finance** — lower the hard limit (0.55+) and
-  shrink the window (3 tokens) so even one off-source token halts.
-* **Creative writing / general chat** — raise the hard limit (0.3)
-  and widen the trend window (8 tokens) so the kernel tolerates
-  normal stylistic variation.
+* **Sensitive domains** — evaluate false halts and missed unsupported
+  claims before setting thresholds or changing the window.
+* **Creative writing / general chat** — measure how the scorer handles
+  stylistic variation before making the halt policy stricter.
 * **Code generation** — defer to `director_ai.core.verification`
   (AST + type check) rather than coherence scores; the kernel
   still catches policy violations but the scoring channel is not
@@ -92,31 +88,44 @@ broadest catch. Tune the thresholds per deployment:
 
 ## Live token observation
 
+Continue with the same tokens and scorer callback.
+
 `StreamingKernel.stream_tokens` accepts a list of
 `TokenTraceCallback` objects (see
-`director_ai.core.observability`). Every emitted token is fanned
-out to every callback:
+`director_ai.core.observability`). Each callback receives trace events, including the trigger token that
+a hard halt withholds from the output:
 
 ```python
 from director_ai.core.observability import (
-    LangfuseTokenCallback,
     TokenTraceCallback,
     TokenTraceEvent,
 )
 
 
 class PrintCallback(TokenTraceCallback):
+    """Record trace events and print their scores."""
+
+    def __init__(self) -> None:
+        """Start with an empty trace."""
+        self.events: list[TokenTraceEvent] = []
+
     def on_token(self, event: TokenTraceEvent) -> None:
-        print(f"{event.index:02d} {event.token!r:>12} score={event.coherence:.3f}")
+        """Record one token event."""
+        self.events.append(event)
+        print(f"{event.index:02d} score={event.coherence:.3f}")
 
 
-session = kernel.stream_tokens(
+trace = PrintCallback()
+traced_kernel = StreamingKernel(hard_limit=0.4)
+session = traced_kernel.stream_tokens(
     iter(tokens),
     coherence_callback=coherence,
-    trace_callbacks=[PrintCallback()],
+    trace_callbacks=[trace],
     tenant_id="acme-corp",
-    request_id="req-2026-04-17-001",
+    request_id="sample-request",
 )
+assert trace.events[-1].halted
+assert trace.events[-1].request_id == "sample-request"
 ```
 
 The same protocol wires into Langfuse via
@@ -145,7 +154,7 @@ without stalling the scoring loop.
 ## Edge runtime
 
 `backfire-kernel/crates/backfire-wasm` builds the halt check as a
-`~110 KB` WebAssembly module that any browser, Cloudflare Worker,
+WebAssembly module that any browser, Cloudflare Worker,
 or Deno runtime can load. The WASM path covers the halt decision
 only; the host must supply a coherence score per token (typically
 a quantised Transformers.js model running in a Web Worker). Build
@@ -153,23 +162,27 @@ and run the browser example:
 
 ```bash
 make wasm-build
-cd backfire-kernel/crates/backfire-wasm/example
-python3 -m http.server 8000
+cd backfire-kernel/crates/backfire-wasm
+python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-The prioritised release plan and supported host targets live in
+Open `http://127.0.0.1:8000/example/`. Serving the crate root lets the
+page load its generated module and binary from `pkg/`.
+
+The supported host targets live in
 [WASM Runtime](../deployment/wasm-runtime.md).
 
 ## Audit and forensics
 
 `StreamSession` carries the full token trace after the stream
-ends. The `.events` list has one `TokenEvent` per emitted token
+ends. The `.events` list has one `TokenEvent` per observed token
 including its coherence, timestamp, and any halt evidence; the
 `halt_evidence_structured` attribute (when a `CoherenceScorer` is
 passed in) lists the top-K contradicting source chunks with their
 NLI scores. It also carries trace attribution: fact source,
 retrieval path, scorer path, token offset, threshold, and the halt
-margin. A counterfactual diagnostic then tests each retrieved fact as
+margin. With the advanced causal verifier installed, a counterfactual
+diagnostic tests each retrieved fact as
 a single intervention and reports which branch would have prevented
 the halt. This is the artefact to hand to an incident reviewer — it
 shows *which* token failed, *which* source document contradicted it,

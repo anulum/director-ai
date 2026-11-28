@@ -1,6 +1,20 @@
+<!--
+SPDX-License-Identifier: Apache-2.0
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Director-AI — Legal cookbook
+-->
+
 # Legal Domain Cookbook
 
 ## Complete Working Example
+
+Run the Python blocks in order. The initial local review demonstrates how to
+check a draft against the supplied source text. Validate the production scorer
+and the authority of the sources on your own workload.
 
 ```python
 from director_ai.core import CoherenceScorer, GroundTruthStore
@@ -15,13 +29,14 @@ store.add(
     "A contract requires offer, acceptance, consideration, and mutual assent.",
 )
 
-scorer = CoherenceScorer(threshold=0.30, ground_truth_store=store)
+scorer = CoherenceScorer(threshold=0.30, use_nli=False, ground_truth_store=store)
 
 # Correct → approved
 approved, score = scorer.review(
     "California injury statute of limitations?",
     "The statute of limitations for personal injury in California is 2 years.",
 )
+assert approved
 print(f"Correct: approved={approved}, score={score.score:.2f}")
 
 # Wrong → rejected
@@ -29,6 +44,7 @@ approved, score = scorer.review(
     "California injury statute of limitations?",
     "There is no statute of limitations for personal injury in California.",
 )
+assert not approved
 print(f"Wrong:   approved={approved}, score={score.score:.2f}")
 ```
 
@@ -76,5 +92,11 @@ scorer = CoherenceScorer(
 ```python
 from director_ai.core.safety.audit import AuditLogger
 
-logger = AuditLogger(path="/var/log/director-ai/legal")
+audit = AuditLogger(path="legal-reviews.jsonl")
+audit.log_review(
+    "Review this draft for source attribution",
+    "The draft needs a source citation.",
+    approved=False,
+    score=0.2,
+)
 ```

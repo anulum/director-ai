@@ -12,8 +12,12 @@ Director-AI — Finance domain cookbook
 
 ## Complete Working Example
 
+Run the Python blocks in order. The first review uses a local scorer and
+example disclosures. The resulting scores demonstrate the API and require
+separate calibration before use on a financial workload.
+
 ```python
-from director_ai.core import CoherenceScorer, GroundTruthStore
+from director_ai.core import CoherenceScorer, GroundTruthStore, VectorGroundTruthStore
 
 store = GroundTruthStore()  # empty — populate with your KB
 store.add("savings APY", "Our savings account APY is 4.25% as of February 2026.")
@@ -24,18 +28,20 @@ store.add(
 )
 store.add("wire transfer", "Wire transfers take 1-3 business days.")
 
-scorer = CoherenceScorer(threshold=0.30, ground_truth_store=store)
+scorer = CoherenceScorer(threshold=0.5, use_nli=False, ground_truth_store=store)
 
 # Correct → approved
 approved, score = scorer.review(
     "What is the savings APY?", "The current savings account APY is 4.25%."
 )
+assert approved
 print(f"Correct: approved={approved}, score={score.score:.2f}")
 
 # Wrong → rejected
 approved, score = scorer.review(
     "What is the FDIC limit?", "FDIC covers up to $500,000 per depositor."
 )
+assert not approved
 print(f"Wrong:   approved={approved}, score={score.score:.2f}")
 ```
 
@@ -67,6 +73,7 @@ store.ingest(
         "Minimum balance for premium checking is $5,000.",
     ]
 )
+assert "4.25%" in (store.retrieve_context("Savings account APY", top_k=1) or "")
 ```
 
 ## Compliance Pattern
@@ -75,8 +82,8 @@ store.ingest(
 from director_ai.core.safety.audit import AuditLogger
 from director_ai.core.safety.policy import Policy
 
-# Audit all interactions for compliance
-audit = AuditLogger(path="/var/log/director-ai/finance")
+# The example writes a local JSONL review record.
+audit = AuditLogger(path="finance-reviews.jsonl")
 
 # Policy: block responses mentioning specific stock recommendations
 policy = Policy(
@@ -88,6 +95,16 @@ policy = Policy(
         }
     ],
     forbidden=["stock recommendation", "investment advice"],
+)
+response = "The draft says to buy stock."
+violations = policy.check(response)
+assert any(item.rule == "pattern:no_stock_advice" for item in violations)
+audit.log_review(
+    "Review this draft",
+    response,
+    approved=False,
+    score=0.0,
+    policy_violations=[item.rule for item in violations],
 )
 ```
 

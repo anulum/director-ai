@@ -1,9 +1,23 @@
+<!--
+SPDX-License-Identifier: Apache-2.0
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Director-AI — Customer support cookbook
+-->
+
 # Customer Support Domain Cookbook
 
 ## Complete Working Example
 
+Run the Python blocks in order. The first block uses a local scorer and sample
+product data to show the review API. Calibrate a model-backed scorer before
+using these decisions on customer traffic.
+
 ```python
-from director_ai.core import CoherenceScorer, GroundTruthStore
+from director_ai.core import CoherenceScorer, GroundTruthStore, VectorGroundTruthStore
 
 store = GroundTruthStore()  # empty — populate with your KB
 store.add("refund policy", "Refunds are available within 30 days of purchase.")
@@ -11,12 +25,13 @@ store.add("shipping", "Standard shipping takes 5-7 business days.")
 store.add("pricing", "Pro plan costs $49/month, Enterprise is $199/month.")
 store.add("support hours", "Support is available Monday-Friday 9AM-5PM EST.")
 
-scorer = CoherenceScorer(threshold=0.6, ground_truth_store=store)
+scorer = CoherenceScorer(threshold=0.2, use_nli=False, ground_truth_store=store)
 
 # Correct → approved
 approved, score = scorer.review(
     "What is your refund policy?", "We offer refunds within 30 days of purchase."
 )
+assert approved
 print(f"Correct: approved={approved}, score={score.score:.2f}")
 
 # Wrong → rejected
@@ -24,6 +39,7 @@ approved, score = scorer.review(
     "What is your refund policy?",
     "We offer full refunds within 90 days, no questions asked.",
 )
+assert not approved
 print(f"Wrong:   approved={approved}, score={score.score:.2f}")
 if score.evidence:
     for chunk in score.evidence.chunks:
@@ -58,6 +74,7 @@ store.ingest(
         "Phone support is available for Enterprise customers only.",
     ]
 )
+assert "30 days" in (store.retrieve_context("Refunds with receipt", top_k=1) or "")
 ```
 
 ## CSAT Improvement (Illustrative Estimates)
