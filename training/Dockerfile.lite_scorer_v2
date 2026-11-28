@@ -28,4 +28,10 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/src:/app \
     TOKENIZERS_PARALLELISM=false \
     DIRECTOR_REQUIRE_CUDA=1
+RUN groupadd --gid 10001 director \
+    && useradd --uid 10001 --gid director --create-home \
+      --shell /usr/sbin/nologin director
+ENV HOME=/home/director
+USER 10001:10001
+
 ENTRYPOINT ["python", "-m", "training.lite_scorer_v2_vertex_runner"]

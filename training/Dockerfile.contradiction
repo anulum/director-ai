@@ -15,4 +15,11 @@ RUN pip install --no-cache-dir --require-hashes \
       -r training/requirements-contradiction.txt \
     && pip check
 COPY training/ /app/training/
+RUN groupadd --gid 10001 director \
+    && useradd --uid 10001 --gid director --create-home \
+      --shell /usr/sbin/nologin director \
+    && install -d -o director -g director /app/training/data_contradiction /app/training/output
+ENV HOME=/home/director
+USER 10001:10001
+
 ENTRYPOINT ["python", "-m", "training.vertex_contradiction_entrypoint"]

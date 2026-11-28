@@ -27,4 +27,11 @@ RUN pip install --no-cache-dir --no-deps --no-build-isolation -e . \
     && pip check \
     && chmod +x training/run_vertex.sh
 ENV PYTHONUNBUFFERED=1 PYTHONPATH=/app/src:/app
+RUN groupadd --gid 10001 director \
+    && useradd --uid 10001 --gid director --create-home \
+      --shell /usr/sbin/nologin director \
+    && install -d -o director -g director /app/training/output
+ENV HOME=/home/director
+USER 10001:10001
+
 ENTRYPOINT ["bash", "training/run_vertex.sh"]

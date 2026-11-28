@@ -53,6 +53,9 @@ This:
    the orchestrator and uploads `/workspace/output/*` to
    `gs://gotm-director-ai-training/benchmarks/<timestamp>-<sha>/`.
 
+The benchmark image runs with UID and GID 10001. For a local bind mount over
+`/workspace/output`, grant that identity write access to the host directory.
+
 ## Common invocations
 
 ```bash

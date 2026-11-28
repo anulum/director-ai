@@ -54,4 +54,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DIRECTOR_RUN_ENV=vertex \
     DIRECTOR_REQUIRE_CUDA=1
 
+RUN groupadd --gid 10001 director \
+    && useradd --uid 10001 --gid director --create-home \
+      --shell /usr/sbin/nologin director \
+    && install -d -o director -g director /workspace/output /workspace/benchmarks/results
+ENV HOME=/home/director \
+    CARGO_HOME=/home/director/.cargo \
+    CARGO_TARGET_DIR=/home/director/.cache/cargo-target \
+    COVERAGE_FILE=/home/director/.coverage
+USER 10001:10001
+
 ENTRYPOINT ["bash", "benchmarks/run_in_container.sh"]
