@@ -24,7 +24,7 @@ export_onnx(
 ```
 
 This uses `torch.onnx.export` to convert the PyTorch model + tokenizer to ONNX
-format while staying on the same audited `transformers>=5.0.0rc3,<6` model
+format while staying on the same audited `transformers>=5.0.0,<6` model
 loader line as runtime NLI. The export-only graph/runtime wheels are pinned in
 `requirements/docker-gpu-export.txt`.
 

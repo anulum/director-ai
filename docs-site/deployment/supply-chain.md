@@ -160,7 +160,7 @@ that are safe to keep hash-pinned outside the default service image:
 | `flatbuffers` | `requirements/docker-gpu-export.txt` | hash-pin, isolated-build-stage |
 
 Legacy exporter packages that force `transformers<5` are not installed. That
-keeps the model-loader stack on the audited `transformers>=5.0.0rc3,<6` line.
+keeps the model-loader stack on the audited `transformers>=5.0.0,<6` line.
 `Dockerfile.gpu` installs the export wheels only in the model-builder stage,
 exports the ONNX directory, then copies the artefact into the runtime stage.
 

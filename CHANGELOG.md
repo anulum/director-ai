@@ -196,6 +196,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Standardise the copyright headers of the customer model factory tests
   and declare ownership of the scorer replay and shared tenant-map JSON
   fixtures. The licences and fixture data are unchanged.
+- Require stable Transformers 5.0.0 or newer within the 5.x series for the
+  `finetune`, `nli`, `nli-lite` and `train` extras. If your environment pins a
+  release candidate, update that pin to `transformers>=5.0.0,<6` and
+  reinstall the affected extra. The repository lock continues to select
+  Transformers 5.18.0.
 - The quality ratchet's configuration rules review the coverage report's
   `exclude_lines` as non-influencing for the three Python profiles, so a
   `configuration_change` record can change those patterns. Every other coverage

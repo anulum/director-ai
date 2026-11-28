@@ -28,7 +28,7 @@ director-ai export --format onnx --output models/factcg-onnx
 The GPU Docker build uses the same export wheel file during its model-builder
 stage, then copies only the exported model into the runtime image.
 
-The exporter uses the current `torch` and `transformers>=5.0.0rc3,<6` stack
+The exporter uses the current `torch` and `transformers>=5.0.0,<6` stack
 directly. Do not add legacy exporter packages that require `transformers<5`;
 they would downgrade the audited model-loader dependency line.
 

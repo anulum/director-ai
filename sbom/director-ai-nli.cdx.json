@@ -48,7 +48,7 @@
       "name": "transformers",
       "purl": "pkg:pypi/transformers",
       "bom-ref": "pkg:pypi/transformers",
-      "version": "<6,>=5.0.0rc3"
+      "version": "<6,>=5.0.0"
     }
   ]
 }

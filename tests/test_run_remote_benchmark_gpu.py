@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Commercial license available
-# Copyright 2020-2026 Miroslav Sotek
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Director-AI — GPU benchmark launcher contract tests
 """Safety and rendering tests for the generic JarvisLabs benchmark runner.
 
 The runner's one cost-critical job is that a finished or failed run never leaves
@@ -13,7 +17,11 @@ error while the instance kept running — is provably caught.
 from __future__ import annotations
 
 import argparse
+import os
+import subprocess
+import sys
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 
@@ -76,12 +84,96 @@ def _no_sleep(_seconds: float) -> None:
     """Backoff stub so the retry loop never actually waits."""
 
 
+def test_benchmark_uses_the_legacy_sdk_import_boundary(tmp_path: Path) -> None:
+    """Provision and verify teardown through an actual optional package import."""
+    package = tmp_path / "jlclient"
+    package.mkdir()
+    (package / "__init__.py").write_text(
+        '"""Optional provider fixture."""', encoding="utf-8"
+    )
+    provider = package / "jarvisclient.py"
+    provider.write_text(
+        """token = None
+created = []
+live = []
+
+class Instance:
+    machine_id = "708"
+    status = "Starting"
+    ssh_str = ""
+
+    @classmethod
+    def create(cls, instance_type, **options):
+        created.append((instance_type, options))
+        instance = cls()
+        live.append(instance)
+        return instance
+
+    def _refresh(self):
+        self.status = "Running"
+        self.ssh_str = "ssh -p 2222 root@benchmark.invalid"
+
+    def destroy(self):
+        live.remove(self)
+
+class User:
+    @staticmethod
+    def get_instances():
+        return list(live)
+""",
+        encoding="utf-8",
+    )
+    script = """from pathlib import Path
+import sys
+
+from tools import run_remote_benchmark_gpu as runner
+from jlclient import jarvisclient as provider
+
+assert Path(provider.__file__).resolve() == Path(sys.argv[1]).resolve()
+instance = runner.provision("A30", 20, "local-token")
+assert provider.created == [
+    (
+        "GPU",
+        {
+            "gpu_type": "A30",
+            "template": "pytorch",
+            "num_gpus": 1,
+            "storage": 20,
+            "name": "director-ai-remote-benchmark",
+            "is_reserved": True,
+            "duration": "hour",
+            "region": runner.NOIDA_REGION,
+        },
+    )
+]
+assert provider.token == "local-token"
+assert instance.ssh_str == "ssh -p 2222 root@benchmark.invalid"
+assert runner.destroy_instance(instance)
+assert provider.User.get_instances() == []
+"""
+    project = Path(__file__).resolve().parents[1]
+    environment = {
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join((str(tmp_path), str(project))),
+    }
+    subprocess.run(
+        [sys.executable, "-P", "-c", script, str(provider)],
+        cwd=project,
+        env=environment,
+        capture_output=True,
+        check=True,
+        timeout=20,
+    )
+
+
 def test_live_machine_ids_reads_ids_at_source() -> None:
+    """Read both machine identifiers from the legacy account listing."""
     live = {"111", "222"}
     assert runner._live_machine_ids(_lister(live)) == {"111", "222"}
 
 
 def test_destroy_confirmed_on_first_attempt() -> None:
+    """Confirm teardown as soon as the machine disappears from the listing."""
     live: set[str] = set()
     inst = _FakeInstance("777", live=live)
 
@@ -120,6 +212,7 @@ def test_silent_success_that_did_not_tear_down_is_retried() -> None:
 def test_persistent_leak_returns_false_and_logs_critical(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """Report a machine that remains live after every teardown attempt."""
     live: set[str] = set()
     inst = _FakeInstance("leaky", live=live, removes_after=99)
 
@@ -167,6 +260,7 @@ def _wire_main(monkeypatch: pytest.MonkeyPatch, *, teardown_ok: bool) -> None:
 def test_main_returns_zero_on_confirmed_teardown(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Return success after the benchmark and confirmed teardown."""
     _wire_main(monkeypatch, teardown_ok=True)
     assert runner.main(["--script", "benchmarks/example.py"]) == 0
 
@@ -174,16 +268,19 @@ def test_main_returns_zero_on_confirmed_teardown(
 def test_main_returns_three_when_teardown_leaks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Report an unconfirmed teardown through the command exit code."""
     _wire_main(monkeypatch, teardown_ok=False)
     assert runner.main(["--script", "benchmarks/example.py"]) == 3
 
 
 def test_main_returns_two_without_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Refuse provisioning when no account token is configured."""
     monkeypatch.delenv("JARVISLABS_TOKEN", raising=False)
     assert runner.main(["--script", "benchmarks/example.py"]) == 2
 
 
 def test_neutral_runner_requires_explicit_benchmark_script() -> None:
+    """Require the neutral launcher to name its benchmark script."""
     with pytest.raises(SystemExit) as excinfo:
         runner.main([])
 
@@ -193,12 +290,15 @@ def test_neutral_runner_requires_explicit_benchmark_script() -> None:
 def test_legacy_command_shim_supplies_only_missing_audit_defaults(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Supply legacy defaults only when the caller omits them."""
     calls: list[list[str]] = []
-    monkeypatch.setattr(
-        legacy_runner,
-        "_main",
-        lambda argv: calls.append(argv) or 0,
-    )
+
+    def capture(argv: list[str]) -> int:
+        """Record how the old command delegates to the neutral launcher."""
+        calls.append(argv)
+        return 0
+
+    monkeypatch.setattr(legacy_runner, "_main", capture)
 
     assert legacy_runner.main(["--tag", "v3.18.1"]) == 0
     assert calls == [
@@ -219,6 +319,8 @@ def test_legacy_command_shim_supplies_only_missing_audit_defaults(
 def test_main_passes_validated_remote_dependencies(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Pass validated requirements to the benchmark launcher."""
+
     class _Inst:
         ssh_str = "ssh -p 22 root@host"
         machine_id = "m1"
@@ -254,16 +356,19 @@ def test_main_passes_validated_remote_dependencies(
     ["--index-url=https://attacker.invalid", "datasets; touch /tmp/pwn", ""],
 )
 def test_remote_dependency_rejects_non_requirement_input(requirement: str) -> None:
+    """Reject inputs outside the declared package requirement format."""
     with pytest.raises(argparse.ArgumentTypeError):
         runner._remote_dependency(requirement)
 
 
 def test_ssh_parts_extracts_port_and_host() -> None:
+    """Read the destination and respect an explicit SSH port."""
     assert runner._ssh_parts("ssh -p 2222 root@1.2.3.4") == ("2222", "root@1.2.3.4")
     assert runner._ssh_parts("ssh root@1.2.3.4") == ("22", "root@1.2.3.4")
 
 
 def test_rendered_remote_script_records_provenance() -> None:
+    """Use the resolved checkout revision in the benchmark artifact."""
     script = runner._render_remote_script("v3.18.1", "benchmarks/foo.py")
 
     # exact cloned commit is resolved and passed through for artefact provenance
@@ -280,6 +385,7 @@ def test_rendered_remote_script_records_provenance() -> None:
 
 
 def test_rendered_remote_script_shell_quotes_extra_dependencies() -> None:
+    """Keep paths and requirement markers intact in the rendered command."""
     deps = (
         runner._remote_dependency("datasets"),
         runner._remote_dependency('importlib-metadata; python_version < "3.12"'),

@@ -3347,7 +3347,7 @@
           "rule": "no-untyped-def"
         }
       ],
-      "identity": "a7e89428d46a5b3aa7f0c5e4ca6d0326be42d33084efa866fdfd9ca4e8a8316b",
+      "identity": "1ee448aec75d7aaee53e0a862701938b1343e90b28f04f10a410053f47db9e6f",
       "profile": "notebook-types",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
@@ -77089,110 +77089,6 @@
         },
         {
           "cell": null,
-          "column": 5,
-          "line": 79,
-          "message": "Missing docstring in public function",
-          "path": "tests/test_run_remote_benchmark_gpu.py",
-          "rule": "D103"
-        },
-        {
-          "cell": null,
-          "column": 5,
-          "line": 84,
-          "message": "Missing docstring in public function",
-          "path": "tests/test_run_remote_benchmark_gpu.py",
-          "rule": "D103"
-        },
-        {
-          "cell": null,
-          "column": 5,
-          "line": 120,
-          "message": "Missing docstring in public function",
-          "path": "tests/test_run_remote_benchmark_gpu.py",
-          "rule": "D103"
-        },
-        {
-          "cell": null,
-          "column": 5,
-          "line": 167,
-          "message": "Missing docstring in public function",
-          "path": "tests/test_run_remote_benchmark_gpu.py",
-          "rule": "D103"
-        },
-        {
-          "cell": null,
-          "column": 5,
-          "line": 174,
-          "message": "Missing docstring in public function",
-          "path": "tests/test_run_remote_benchmark_gpu.py",
-          "rule": "D103"
-        },
-        {
-          "cell": null,
-          "column": 5,
-          "line": 181,
-          "message": "Missing docstring in public function",
-          "path": "tests/test_run_remote_benchmark_gpu.py",
-          "rule": "D103"
-        },
-        {
-          "cell": null,
-          "column": 5,
-          "line": 186,
-          "message": "Missing docstring in public function",
-          "path": "tests/test_run_remote_benchmark_gpu.py",
-          "rule": "D103"
-        },
-        {
-          "cell": null,
-          "column": 5,
-          "line": 193,
-          "message": "Missing docstring in public function",
-          "path": "tests/test_run_remote_benchmark_gpu.py",
-          "rule": "D103"
-        },
-        {
-          "cell": null,
-          "column": 5,
-          "line": 219,
-          "message": "Missing docstring in public function",
-          "path": "tests/test_run_remote_benchmark_gpu.py",
-          "rule": "D103"
-        },
-        {
-          "cell": null,
-          "column": 5,
-          "line": 256,
-          "message": "Missing docstring in public function",
-          "path": "tests/test_run_remote_benchmark_gpu.py",
-          "rule": "D103"
-        },
-        {
-          "cell": null,
-          "column": 5,
-          "line": 261,
-          "message": "Missing docstring in public function",
-          "path": "tests/test_run_remote_benchmark_gpu.py",
-          "rule": "D103"
-        },
-        {
-          "cell": null,
-          "column": 5,
-          "line": 266,
-          "message": "Missing docstring in public function",
-          "path": "tests/test_run_remote_benchmark_gpu.py",
-          "rule": "D103"
-        },
-        {
-          "cell": null,
-          "column": 5,
-          "line": 282,
-          "message": "Missing docstring in public function",
-          "path": "tests/test_run_remote_benchmark_gpu.py",
-          "rule": "D103"
-        },
-        {
-          "cell": null,
           "column": 1,
           "line": 1,
           "message": "Missing docstring in public module",
@@ -103306,14 +103202,6 @@
         {
           "cell": null,
           "column": 5,
-          "line": 199,
-          "message": "Use `r\"\"\"` if any backslashes in a docstring",
-          "path": "tools/run_remote_benchmark_gpu.py",
-          "rule": "D301"
-        },
-        {
-          "cell": null,
-          "column": 5,
           "line": 43,
           "message": "Missing docstring in public function",
           "path": "tools/run_rte_training.py",
@@ -104376,7 +104264,7 @@
           "rule": "D103"
         }
       ],
-      "identity": "3db2645401ef4f6d0315dfb7463b0107cf242f7cf04cf514676acd9ab1be285b",
+      "identity": "d282274cfd5e47caf0ddbe0be71cd8d6300c4df14aefa394593724f10e2a2ccb",
       "profile": "python-docs",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
@@ -105901,7 +105789,7 @@
         "tests/test_run_judge_benchmark.py": "2f1763198c6c1d343d2f5941b98de0a327755cd0e953e3507ee65e2b3dcb042b",
         "tests/test_run_judge_benchmark_real_surface.py": "657bcab9ca0efd248f81b76a586160d3a9a4cc3d2a9b317260806ab766e7cfbf",
         "tests/test_run_longcontext_bench.py": "faacd9e5c26783d5b80ff5c01f389d005fbf64d7548d88d5e55d01b1e610e869",
-        "tests/test_run_remote_benchmark_gpu.py": "82e785d35f38b5b2d728db756313930ebecb5dc42c1489e0a3151e72efac1fa4",
+        "tests/test_run_remote_benchmark_gpu.py": "880dba3ce6b50d45e01c48bc95f4263a41b3e910d1d2ee4ffa5ab2e0e4d24c8e",
         "tests/test_runtime_governor.py": "5422155908066695c268443d3553ba713158d2f20bde938cdd7386f21bf0d3cc",
         "tests/test_runtime_session.py": "21364608d87bfe98554019005779accf2d6660662319b0c83d17eb21d5513ddf",
         "tests/test_rust_compute.py": "b144a4d33b50b3c369702710506400ba6cf2679ea586b0b6c9f11c2f6c4618af",
@@ -106095,6 +105983,7 @@
         "tests/test_zk_bulletproof_range.py": "d4afbce559262295bba5f3c8b8afe3a61928bd997f67879db01c6e9ddfb273ce",
         "tests/test_zk_new_backends_fuzz.py": "e932915ca81b82e760082720eab598e720ab47e5bcbf867ed748306b8eb03892",
         "tests/test_zk_schnorr.py": "ebf154442ef9c9453c0a44eef844aab5358c188e54f491a5111bcb128130db65",
+        "tools/_legacy_jarvislabs.py": "add058aeb14a9991d1c3055e39d54423e6665751c044aae5932131056e6e4614",
         "tools/aggregate_test_partitions.py": "d1ad82968ce04f9c2d8e252053c4ac5495e185c5060490b319145c8cae81dae8",
         "tools/assemble_customer_model_factory_release.py": "2bb1babb7a2c37f8a12c5380e38dfe1d938de9bf7c23b2ff5c11fc18815b2688",
         "tools/audit_ci_workflow_modularity.py": "c3a87d2429bf1ac73fa6fd8d4c8b885afa7605e367472eb48f9e8a0e9c66a1e3",
@@ -106199,7 +106088,7 @@
         "tools/run_qnli_training.py": "b78b8d062aa84fbfdbef921637096969ad98c030a65efc18fd6a99d66ff72c8d",
         "tools/run_qqp_training.py": "7f1db1d7094ae66d2d83a2c7edfbbbaba3bc6f1b5ed542e2329b1a9d5962c2fa",
         "tools/run_record_training.py": "a62372a6ac13055ed6b5ad3e19825b87f5993d0dfc284ffe3f32c111cd97aeb6",
-        "tools/run_remote_benchmark_gpu.py": "196fadee8453a7407e679e650b3985fb7c0dbe3052a1881e0af74d0aebbbc122",
+        "tools/run_remote_benchmark_gpu.py": "0477c9d65103424bbddf003ba4b8807b0267e440911aae049831a7690b52819b",
         "tools/run_rte_training.py": "1db27c2d8619dfebe3dcc545ddc022b15209d8c1f9b7259736e032c9c6da05c0",
         "tools/run_scifact_training.py": "3db2d514eed2c6f98d0fb9760360061ee0d24e4966bfc9a0c9ff186d64e30185",
         "tools/run_scitail_training.py": "9b0c19bed42bad61873e454571192e4f8e2102a21d97363cb7a972fba20681f1",
@@ -184039,14 +183928,6 @@
         },
         {
           "cell": null,
-          "column": 22,
-          "line": 200,
-          "message": "\"append\" of \"list\" does not return a value (it only ever returns None)",
-          "path": "tests/test_run_remote_benchmark_gpu.py",
-          "rule": "func-returns-value"
-        },
-        {
-          "cell": null,
           "column": 1,
           "line": 21,
           "message": "Function is missing a return type annotation",
@@ -216584,22 +216465,6 @@
         {
           "cell": null,
           "column": 1,
-          "line": 84,
-          "message": "Cannot find implementation or library stub for module named \"jlclient\"",
-          "path": "tools/run_remote_benchmark_gpu.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
-          "line": 85,
-          "message": "Cannot find implementation or library stub for module named \"jlclient.jarvisclient\"",
-          "path": "tools/run_remote_benchmark_gpu.py",
-          "rule": "import-not-found"
-        },
-        {
-          "cell": null,
-          "column": 1,
           "line": 43,
           "message": "Function is missing a return type annotation",
           "path": "tools/run_rte_training.py",
@@ -218686,7 +218551,7 @@
           "rule": "attr-defined"
         }
       ],
-      "identity": "bb0fe6b3ac5f6bf4facbf128375fa064c4924dd4a569ad459341efdac80e1672",
+      "identity": "dfa0c263875baa5705d8db13dfae208358f089e4afb9169eb23968670d5aa58e",
       "profile": "python-types",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
@@ -220194,7 +220059,7 @@
         "tests/test_run_judge_benchmark.py": "2f1763198c6c1d343d2f5941b98de0a327755cd0e953e3507ee65e2b3dcb042b",
         "tests/test_run_judge_benchmark_real_surface.py": "657bcab9ca0efd248f81b76a586160d3a9a4cc3d2a9b317260806ab766e7cfbf",
         "tests/test_run_longcontext_bench.py": "faacd9e5c26783d5b80ff5c01f389d005fbf64d7548d88d5e55d01b1e610e869",
-        "tests/test_run_remote_benchmark_gpu.py": "82e785d35f38b5b2d728db756313930ebecb5dc42c1489e0a3151e72efac1fa4",
+        "tests/test_run_remote_benchmark_gpu.py": "880dba3ce6b50d45e01c48bc95f4263a41b3e910d1d2ee4ffa5ab2e0e4d24c8e",
         "tests/test_runtime_governor.py": "5422155908066695c268443d3553ba713158d2f20bde938cdd7386f21bf0d3cc",
         "tests/test_runtime_session.py": "21364608d87bfe98554019005779accf2d6660662319b0c83d17eb21d5513ddf",
         "tests/test_rust_compute.py": "b144a4d33b50b3c369702710506400ba6cf2679ea586b0b6c9f11c2f6c4618af",
@@ -220388,6 +220253,7 @@
         "tests/test_zk_bulletproof_range.py": "d4afbce559262295bba5f3c8b8afe3a61928bd997f67879db01c6e9ddfb273ce",
         "tests/test_zk_new_backends_fuzz.py": "e932915ca81b82e760082720eab598e720ab47e5bcbf867ed748306b8eb03892",
         "tests/test_zk_schnorr.py": "ebf154442ef9c9453c0a44eef844aab5358c188e54f491a5111bcb128130db65",
+        "tools/_legacy_jarvislabs.py": "add058aeb14a9991d1c3055e39d54423e6665751c044aae5932131056e6e4614",
         "tools/aggregate_test_partitions.py": "d1ad82968ce04f9c2d8e252053c4ac5495e185c5060490b319145c8cae81dae8",
         "tools/assemble_customer_model_factory_release.py": "2bb1babb7a2c37f8a12c5380e38dfe1d938de9bf7c23b2ff5c11fc18815b2688",
         "tools/audit_ci_workflow_modularity.py": "c3a87d2429bf1ac73fa6fd8d4c8b885afa7605e367472eb48f9e8a0e9c66a1e3",
@@ -220492,7 +220358,7 @@
         "tools/run_qnli_training.py": "b78b8d062aa84fbfdbef921637096969ad98c030a65efc18fd6a99d66ff72c8d",
         "tools/run_qqp_training.py": "7f1db1d7094ae66d2d83a2c7edfbbbaba3bc6f1b5ed542e2329b1a9d5962c2fa",
         "tools/run_record_training.py": "a62372a6ac13055ed6b5ad3e19825b87f5993d0dfc284ffe3f32c111cd97aeb6",
-        "tools/run_remote_benchmark_gpu.py": "196fadee8453a7407e679e650b3985fb7c0dbe3052a1881e0af74d0aebbbc122",
+        "tools/run_remote_benchmark_gpu.py": "0477c9d65103424bbddf003ba4b8807b0267e440911aae049831a7690b52819b",
         "tools/run_rte_training.py": "1db27c2d8619dfebe3dcc545ddc022b15209d8c1f9b7259736e032c9c6da05c0",
         "tools/run_scifact_training.py": "3db2d514eed2c6f98d0fb9760360061ee0d24e4966bfc9a0c9ff186d64e30185",
         "tools/run_scitail_training.py": "9b0c19bed42bad61873e454571192e4f8e2102a21d97363cb7a972fba20681f1",

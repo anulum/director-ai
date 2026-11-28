@@ -7,7 +7,7 @@
 # Director-Class AI — generic JarvisLabs GPU benchmark runner
 """Provision a JarvisLabs GPU, run one benchmark, and tear down.
 
-Provisions a small GPU via the current jlclient API, has the remote
+Provisions a small GPU via the legacy jlclient API, has the remote
 git-clone the tag and run the selected repo-relative benchmark in a fresh
 Python 3.11 conda environment, downloads its JSON artefact, and destroys the
 instance in a ``finally`` block so a failure never leaks a paid GPU. The remote
@@ -29,11 +29,20 @@ import os
 import shlex
 import subprocess
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from importlib import import_module
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, cast
 
 from packaging.requirements import InvalidRequirement, Requirement
+
+if TYPE_CHECKING:
+    from tools._legacy_jarvislabs import (
+        DestroyableInstance,
+        LegacyJarvisClient,
+        ListedInstance,
+        RunningInstance,
+    )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 logger = logging.getLogger("DirectorAI.RemoteBenchmarkGPU")
@@ -66,7 +75,7 @@ CONDA=/root/miniconda3/bin/conda
 $CONDA create -n py311 python=3.11 -y -c conda-forge --override-channels
 CR="$CONDA run -n py311 --no-capture-output"
 $CR python -m ensurepip --upgrade
-$CR python -m pip install --quiet "torch>=2.8,<3" "transformers>=5.0.0rc3,<6" numpy requests__REMOTE_DEPS__
+$CR python -m pip install --quiet "torch>=2.8,<3" "transformers>=5.0.0,<6" numpy requests__REMOTE_DEPS__
 $CR python -m pip install --quiet -e . --no-deps
 $CR python -c "import torch; print('cuda:', torch.cuda.is_available())"
 $CR python __SCRIPT__ --out /home/director-ai/benchmark_result.json --git-sha "$GIT_SHA"
@@ -74,19 +83,22 @@ echo "=== done; artefact at /home/director-ai/benchmark_result.json ==="
 """
 
 
-def provision(gpu_type: str, storage: int, token: str) -> Any:
+def _legacy_client() -> LegacyJarvisClient:
+    """Load the optional JLClient API through its typed boundary."""
+    return cast("LegacyJarvisClient", import_module("jlclient.jarvisclient"))
+
+
+def provision(gpu_type: str, storage: int, token: str) -> RunningInstance:
     """Create a GPU instance and return the running Instance object.
 
-    Uses the current jlclient API directly (``Instance.create`` returns an
+    Uses the legacy jlclient API directly (``Instance.create`` returns an
     Instance on success or an ``{'error_message': ...}`` dict on failure) and
     pins :data:`NOIDA_REGION` because auto-resolution picks a deprecated region.
     """
-    from jlclient import jarvisclient
-    from jlclient.jarvisclient import Instance
-
-    jarvisclient.token = token
+    client = _legacy_client()
+    client.token = token
     logger.info("Creating %s x1 (%dGB) in %s...", gpu_type, storage, NOIDA_REGION)
-    inst = Instance.create(
+    inst = client.Instance.create(
         "GPU",
         gpu_type=gpu_type,
         template="pytorch",
@@ -106,8 +118,9 @@ def provision(gpu_type: str, storage: int, token: str) -> Any:
     for i in range(60):
         inst._refresh()
         if getattr(inst, "status", "") == "Running" and getattr(inst, "ssh_str", ""):
-            logger.info("Running. SSH: %s", inst.ssh_str)
-            return inst
+            ready = cast("RunningInstance", inst)
+            logger.info("Running. SSH: %s", ready.ssh_str)
+            return ready
         logger.info("  status=%s (%d/60)...", getattr(inst, "status", "?"), i + 1)
         time.sleep(10)
     raise TimeoutError("instance did not reach Running in 10 minutes")
@@ -195,15 +208,17 @@ def download_artefact(ssh_str: str, out: str) -> None:
     logger.info("Artefact downloaded to %s", dest)
 
 
-def _live_machine_ids(list_instances: Callable[[], list[Any]]) -> set[str]:
-    """Return the ``machine_id``\\ s currently live at source (JarvisLabs)."""
+def _live_machine_ids(
+    list_instances: Callable[[], Sequence[ListedInstance]],
+) -> set[str]:
+    """Return the machine IDs still present in the provider account."""
     return {str(getattr(inst, "machine_id", "")) for inst in list_instances()}
 
 
 def destroy_instance(
-    inst: Any,
+    inst: DestroyableInstance,
     *,
-    list_instances: Callable[[], list[Any]] | None = None,
+    list_instances: Callable[[], Sequence[ListedInstance]] | None = None,
     retries: int = 3,
     backoff_seconds: float = 5.0,
     sleep: Callable[[float], None] = time.sleep,
@@ -222,9 +237,7 @@ def destroy_instance(
     """
     machine_id = str(getattr(inst, "machine_id", "?"))
     if list_instances is None:
-        from jlclient.jarvisclient import User
-
-        list_instances = User.get_instances
+        list_instances = _legacy_client().User.get_instances
 
     for attempt in range(1, retries + 1):
         try:
