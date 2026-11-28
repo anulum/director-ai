@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import os
 import stat
-from contextlib import suppress
 
 _MAX_TOKEN_BYTES = 8192
 
@@ -58,14 +57,16 @@ def read_vault_token_file(path: str | os.PathLike[str]) -> str:
     ValueError
         If the sink cannot be read safely or does not contain a valid token.
     """
-    token: str | None = None
-    with suppress(OSError, ValueError):
+    try:
         data = _read_sink(path)
+        token: str | None = None
         if len(data) <= _MAX_TOKEN_BYTES:
             decoded = data.decode("utf-8")
             token = (
                 decoded[:-2] if decoded.endswith("\r\n") else decoded.removesuffix("\n")
             )
+    except (OSError, ValueError):
+        token = None
     if (
         not token
         or token.startswith(("[", "{", '"'))

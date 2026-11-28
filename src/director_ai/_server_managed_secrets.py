@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Mapping
-from contextlib import suppress
 
 from .core.config import DirectorConfig
 from .core.secrets import SecretsProvider, _build_backend_from_environment
@@ -40,10 +39,11 @@ class _WorkerCredentials:
         value = self._environment.get(name)
         if value:
             return value
-        with suppress(Exception):
-            value = self._provider.get(name)
-            return value or None
-        raise ValueError(f"Managed credential lookup failed for {name}") from None
+        try:
+            return self._provider.get(name) or None
+        except Exception:
+            failure = ValueError(f"Managed credential lookup failed for {name}")
+        raise failure from None
 
     def polar_token(self) -> str:
         """Resolve the primary managed bearer before the old operator alias."""
@@ -85,17 +85,20 @@ class _WorkerCredentials:
 def _check_config_credential(name: str, value: str) -> None:
     """Validate structured inputs without retaining the raw parser exception."""
     if name == "DIRECTOR_API_KEY_TENANT_MAP" and value.strip():
-        with suppress(RuntimeError):
+        try:
             load_api_key_tenant_map(value)
+        except RuntimeError:
+            failure = ValueError(f"Invalid value for env var {name}")
+        else:
             return
-        raise ValueError(f"Invalid value for env var {name}") from None
+        raise failure from None
     if name == "DIRECTOR_API_KEYS" and value.lstrip().startswith("["):
-        with suppress(json.JSONDecodeError):
+        try:
             decoded = json.loads(value)
-            if isinstance(decoded, list) and all(
-                isinstance(key, str) for key in decoded
-            ):
-                return
+        except json.JSONDecodeError:
+            decoded = None
+        if isinstance(decoded, list) and all(isinstance(key, str) for key in decoded):
+            return
         raise ValueError(f"Invalid value for env var {name}") from None
 
 
@@ -112,11 +115,13 @@ def worker_credentials() -> _WorkerCredentials | None:
     environment = os.environ.copy()
     if not managed_backend_selected(environment):
         return None
-    with suppress(Exception):
+    try:
         return _WorkerCredentials(
             environment,
             SecretsProvider(
                 _build_backend_from_environment(environment, strict_azure=True)
             ),
         )
-    raise ValueError("Unable to initialise DIRECTOR_SECRETS_BACKEND") from None
+    except Exception:
+        failure = ValueError("Unable to initialise DIRECTOR_SECRETS_BACKEND")
+    raise failure from None

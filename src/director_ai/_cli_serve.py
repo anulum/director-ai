@@ -16,7 +16,7 @@ import json
 import os
 import sys
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from dataclasses import fields
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -201,9 +201,14 @@ def _serve_boolean(name: str, default: bool) -> bool:
     raw = os.environ.get(name)
     if raw is None:
         return default
-    with suppress(ValueError):
-        return bool(coerce_env_value(raw, "bool"))
-    raise ValueError(f"Invalid value for env var {name}") from None
+    parsed: bool | None
+    try:
+        parsed = bool(coerce_env_value(raw, "bool"))
+    except ValueError:
+        parsed = None
+    if parsed is None:
+        raise ValueError(f"Invalid value for env var {name}") from None
+    return parsed
 
 
 def _managed_worker_environment(
