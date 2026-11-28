@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+import gc
 import sqlite3
 import time
+import warnings
 from contextlib import closing
 from pathlib import Path
 
@@ -58,6 +60,37 @@ def test_audit_log_rejects_unsafe_chain_column_identifier(
     )
     with pytest.raises(ValueError, match="unsafe SQL column identifier"):
         AuditLog(str(tmp_path / "audit.db"))
+
+
+def test_verify_anchors_recovers_from_existing_index_named_audit_anchor(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Release both SQLite handles after the real anchor schema collision."""
+    from director_ai.cli import main as cli_main
+
+    db = tmp_path / "audit.db"
+    with closing(sqlite3.connect(db)) as connection:
+        connection.execute("CREATE TABLE legacy_anchors (tag INTEGER)")
+        connection.execute("CREATE INDEX audit_anchor ON legacy_anchors (tag)")
+        connection.commit()
+
+    command = ["compliance", "verify-anchors", "--db", str(db)]
+    gc.collect()
+    with warnings.catch_warnings(record=True) as captured:
+        warnings.simplefilter("always", ResourceWarning)
+        with pytest.raises(
+            sqlite3.OperationalError, match="already an index named audit_anchor"
+        ):
+            cli_main(command)
+        gc.collect()
+    assert not any(item.category is ResourceWarning for item in captured)
+
+    with closing(sqlite3.connect(db)) as connection:
+        connection.execute("DROP INDEX audit_anchor")
+        connection.commit()
+
+    cli_main(command)
+    assert "No timestamp anchors recorded" in capsys.readouterr().out
 
 
 class _MaskRedactor:

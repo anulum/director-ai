@@ -425,7 +425,7 @@ def _cmd_compliance(args: list[str]) -> None:
                 f"(TSA serial {anchor.serial_number}, {url})"
             )
 
-        elif sub == "verify-anchors":
+        else:  # verify-anchors is the remaining validated subcommand.
             import os
 
             from director_ai.compliance.timestamp_anchor import (
