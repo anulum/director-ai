@@ -122,17 +122,18 @@ MARKER_WORDS = (
 
 SEEDED_MARKER_LINES = [
     (f"{CANARY_ROOT}/python-types/canary.py.txt", 29),
+    (f"{CANARY_ROOT}/rust-docs/known-findings.rs.txt", 1),
     (f"{CANARY_ROOT}/typescript-docs/canary.ts", 10),
 ]
 """The only marker-bearing lines of the canaries: each is a rule's known positive.
 
 ``unused-ignore`` fires only on a type comment that suppresses nothing, and
-the typescript-docs ``source-directive`` rule only on a source directive.
+the Rust and TypeScript ``source-directive`` rules each need a directive.
 """
 
 
 def test_the_seeded_markers_are_the_only_marker_lines_of_the_canaries() -> None:
-    """Find no marker in the canary fixtures but the two seeded positives."""
+    """Match the exact marker lines seeded for the three profiles."""
     pattern = re.compile(
         "|".join(re.escape(word).replace(r"\ ", r"\s*") for word in MARKER_WORDS),
         re.IGNORECASE,
