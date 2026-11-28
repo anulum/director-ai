@@ -110,7 +110,9 @@ def canary_refusals(
     Configuration changes run no canary; the TOML diff of their files is
     recomputed against the trusted base ``args.base_ref`` instead. A
     typing-policy change runs no canary either; its closed rules are
-    rechecked against the same base and the trusted snapshots.
+    rechecked against the same base and the trusted snapshots. A dependency
+    floor check binds every profile in the active approval packet, even
+    when a caller captures only one profile.
 
     Parameters
     ----------
@@ -138,7 +140,7 @@ def canary_refusals(
     refusals: set[str] = set()
     configuration: list[Transition] = []
     typing: list[Transition] = []
-    dependency_floor: list[Transition] = []
+    floor_packets: set[str] = set()
     for profile, snapshot in sorted(actual.items()):
         original = trusted.get(profile)
         if original is None or original.identity == snapshot.identity:
@@ -155,7 +157,7 @@ def canary_refusals(
             typing.append(transition)
             continue
         if transition.reason == DEPENDENCY_FLOOR_REASON:
-            dependency_floor.append(transition)
+            floor_packets.add(transition.packet_digest)
             continue
         try:
             run = run_profile_canaries(root, args, profile)
@@ -185,10 +187,20 @@ def canary_refusals(
                 root, resolve_commit(root, args.base_ref), typing, trusted
             )
         )
-    if dependency_floor:
+    if floor_packets:
+        base_identities = {
+            (profile, snapshot.identity) for profile, snapshot in trusted.items()
+        }
+        floor_entries = [
+            entry
+            for entry in transitions
+            if entry.reason == DEPENDENCY_FLOOR_REASON
+            and entry.packet_digest in floor_packets
+            and (entry.profile, entry.old_identity) in base_identities
+        ]
         refusals.update(
             tip_dependency_floor_refusals(
-                root, resolve_commit(root, args.base_ref), dependency_floor
+                root, resolve_commit(root, args.base_ref), floor_entries
             )
         )
     return tuple(sorted(refusals))

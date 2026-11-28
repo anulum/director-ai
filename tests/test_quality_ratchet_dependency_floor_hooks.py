@@ -35,11 +35,12 @@ from tests.test_quality_ratchet_dependency_floor import (
     FLOOR_TOML,
     floor_entry,
 )
+from tools.ci_workflow_inventory import object_mapping
 from tools.quality_ratchet_baseline import BASELINE_PATH
 from tools.quality_ratchet_configuration import PYPROJECT
 from tools.quality_ratchet_dependency_floor import LOCK
 from tools.quality_ratchet_gate import POLICY_PATH
-from tools.quality_ratchet_succession import TRANSITIONS_PATH
+from tools.quality_ratchet_succession import TRANSITIONS_PATH, preimage_identity
 from tools.quality_ratchet_succession_load import canary_refusals
 from tools.quality_ratchet_succession_parse import parse_transition
 from tools.quality_ratchet_walk import check_step
@@ -187,3 +188,60 @@ def test_tip_rechecks_lock_and_skips_executable_canaries(
     write(repository, {LOCK: FLOOR_LOCK.replace(b"sha256:ffff", b"sha256:aaaa")})
     refusals = canary_refusals(repository, args, trusted, actual, entries)
     assert any("resolved graph or other metadata" in refusal for refusal in refusals)
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_tip_accepts_one_captured_profile_with_all_three_records(
+    repository: Path, profile: str
+) -> None:
+    """A single-profile check still verifies the common evidence in the file."""
+    base = git(repository, "rev-parse", "HEAD")
+    write(repository, _floor_files())
+    entries = tuple(parse_transition(floor_entry(name)) for name in PROFILES)
+    trusted = {
+        entry.profile: snapshot(entry.profile, entry.old_identity) for entry in entries
+    }
+    active = next(entry for entry in entries if entry.profile == profile)
+    actual = {profile: snapshot(profile, active.new_identity)}
+    assert (
+        canary_refusals(
+            repository, argparse.Namespace(base_ref=base), trusted, actual, entries
+        )
+        == ()
+    )
+
+
+def test_single_profile_tip_refuses_a_missing_or_unrelated_record(
+    repository: Path,
+) -> None:
+    """A selected profile cannot legitimise an incomplete approval packet."""
+    base = git(repository, "rev-parse", "HEAD")
+    write(repository, _floor_files())
+    items = [floor_entry(name) for name in PROFILES]
+    entries = tuple(parse_transition(item) for item in items)
+    trusted = {
+        entry.profile: snapshot(entry.profile, entry.old_identity) for entry in entries
+    }
+    active = entries[0]
+    actual = {active.profile: snapshot(active.profile, active.new_identity)}
+    args = argparse.Namespace(base_ref=base)
+    absent = canary_refusals(repository, args, trusted, actual, entries[:2])
+    assert "Dependency floor requires one transition for each Python profile" in absent
+    items[2]["packet_digest"] = "a" * 64
+    unrelated = tuple(parse_transition(item) for item in items)
+    refusals = canary_refusals(repository, args, trusted, actual, unrelated)
+    assert (
+        "Dependency floor requires one transition for each Python profile" in refusals
+    )
+
+    stale = floor_entry(PROFILES[2])
+    for side in ("old", "new"):
+        preimage = object_mapping(stale[f"{side}_preimage"])
+        preimage["projection_runtime"] = "different compiler environment"
+        stale[f"{side}_preimage"] = preimage
+        stale[f"{side}_identity"] = preimage_identity(preimage)
+    stale_records = (*entries[:2], parse_transition(stale))
+    refusals = canary_refusals(repository, args, trusted, actual, stale_records)
+    assert (
+        "Dependency floor requires one transition for each Python profile" in refusals
+    )
