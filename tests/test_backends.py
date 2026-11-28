@@ -340,16 +340,23 @@ class TestBackendWrappers:
     def test_embed_wrapper_selects_model_device_cache_and_forwards_scores(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """The embedding wrapper passes model, device and cache, and forwards scores."""
+        """The embedding wrapper forwards the model pin and converts similarity."""
         import director_ai.core.scoring.backends as backends_mod
 
         created: dict[str, object] = {}
 
+        revision = "a" * 40
+
         class FakeEmbedBackend:
             def __init__(
-                self, *, model_name: str, device: str | None, cache_dir: str | None
+                self,
+                *,
+                model_name: str,
+                device: str | None,
+                cache_dir: str | None,
+                model_revision: str | None,
             ) -> None:
-                created["init"] = (model_name, device, cache_dir)
+                created["init"] = (model_name, device, cache_dir, model_revision)
 
             def score(self, premise: str, hypothesis: str) -> float:
                 created["score"] = (premise, hypothesis)
@@ -371,6 +378,7 @@ class TestBackendWrappers:
             model_name="local/embed",
             device="cuda",
             cache_dir="/cache",
+            model_revision=revision,
         )
 
         # EmbedBackend reports *similarity* (1 = supported); the wrapper must
@@ -379,7 +387,7 @@ class TestBackendWrappers:
         assert wrapper.score("premise", "hypothesis") == pytest.approx(0.77)
         assert wrapper.score_batch([("p", "h")]) == pytest.approx([0.76])
         assert created == {
-            "init": ("local/embed", "cuda", "/cache"),
+            "init": ("local/embed", "cuda", "/cache", revision),
             "score": ("premise", "hypothesis"),
             "batch": [("p", "h")],
         }
