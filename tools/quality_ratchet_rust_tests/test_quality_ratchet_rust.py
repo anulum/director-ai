@@ -311,7 +311,11 @@ def test_public_capture_requires_complete_original_process_and_source_identity(
     """Refuse genuine native build failures and actual changes after native execution."""
     isolated = tmp_path / "actual-reader"
     isolated.mkdir()
-    for relative in ("quality_ratchet_rust.py", "quality_ratchet_rust_declarations.py"):
+    for relative in (
+        "quality_ratchet_rust.py",
+        "quality_ratchet_rust_declarations.py",
+        "quality_ratchet_rust_toolchain.py",
+    ):
         (isolated / relative).write_bytes((ROOT / "tools" / relative).read_bytes())
     for relative in RUST_HELPER:
         target = isolated / "quality_ratchet_rust" / relative

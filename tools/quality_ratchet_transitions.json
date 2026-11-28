@@ -17806,6 +17806,216 @@
       "reason": "dependency_floor_transition",
       "rigor_approval_digest": "a433b3ef563b79e410998e0c3681042dae5162e9ab5839d9c2da9ad3fcc82e7b",
       "verification_records": {}
+    },
+    {
+      "authority_approval_digest": "14adfab15713af5b7d1d3b5fe152811acd5808fe36837f32818c3be2ae24517f",
+      "canary": {
+        "enabled_rules": [
+          "declaration-documentation",
+          "module-documentation",
+          "source-directive"
+        ],
+        "fixture_digest": "dcedd59b703ed40cc9c57c383e2a93a95db1506c72222e84aeaa4188bfb459ee",
+        "new_engine_digest": "859254978c0a0402c32f949f6de0d99aee73be8d15f45aac00ae1448aac51e74",
+        "new_findings": [
+          {
+            "cell": null,
+            "column": 8,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/rust-docs/known-findings.rs.txt",
+            "rule": "declaration-documentation"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/rust-docs/known-findings.rs.txt",
+            "rule": "module-documentation"
+          },
+          {
+            "cell": null,
+            "column": 3,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/rust-docs/known-findings.rs.txt",
+            "rule": "source-directive"
+          }
+        ],
+        "old_engine_digest": "859254978c0a0402c32f949f6de0d99aee73be8d15f45aac00ae1448aac51e74",
+        "old_findings": [
+          {
+            "cell": null,
+            "column": 8,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/rust-docs/known-findings.rs.txt",
+            "rule": "declaration-documentation"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/rust-docs/known-findings.rs.txt",
+            "rule": "module-documentation"
+          },
+          {
+            "cell": null,
+            "column": 3,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/rust-docs/known-findings.rs.txt",
+            "rule": "source-directive"
+          }
+        ],
+        "platform": "x86_64-unknown-linux-gnu"
+      },
+      "changed_fields": [
+        {
+          "new": "03a640684e7b75f3eae1ed522bcf57c6652f3f28dc354e4e9877dee8bbbee20d",
+          "old": "2c1450544e9252dfebec1c34e681a4855d27adbf9805fec83210526c1fb8bf84",
+          "path": "/adapter"
+        },
+        {
+          "new": "859254978c0a0402c32f949f6de0d99aee73be8d15f45aac00ae1448aac51e74",
+          "path": "/artefacts/engine/x86_64-unknown-linux-gnu/binary"
+        },
+        {
+          "new": "da77c8b33849312255ccde3179198ada4c8deb370488d050286146b1d1b27e14",
+          "path": "/artefacts/engine/x86_64-unknown-linux-gnu/cargo"
+        },
+        {
+          "new": "56a9349f92d3700741294cbbd79df449d42aa98b8b1dd7d8036955feaaad9f8c",
+          "old": "064dec0880136248d2145a54aa58066c94a2eaec757a754e667e4d498adcfe82",
+          "path": "/decoder"
+        },
+        {
+          "old": "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55",
+          "path": "/executables/cargo"
+        },
+        {
+          "old": "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55",
+          "path": "/executables/rustc"
+        },
+        {
+          "new": "7dda114ef4331863cef093a22f54781163f40d9ce928c5daa55571bab77bb8e1",
+          "path": "/resolution"
+        }
+      ],
+      "drops": [],
+      "evidence_digest": "3b5cd87cca0d6767001292b01bffc2eea882ccb682db258d6b53d1f6d386cc23",
+      "message_only": [],
+      "new_identity": "2a60e9ff63fa3c57b0b9745129664dbfff0f0808872f373afef1c24b40acf2c8",
+      "new_preimage": {
+        "adapter": "03a640684e7b75f3eae1ed522bcf57c6652f3f28dc354e4e9877dee8bbbee20d",
+        "artefacts": {
+          "engine": {
+            "x86_64-unknown-linux-gnu": {
+              "binary": "859254978c0a0402c32f949f6de0d99aee73be8d15f45aac00ae1448aac51e74",
+              "cargo": "da77c8b33849312255ccde3179198ada4c8deb370488d050286146b1d1b27e14"
+            }
+          }
+        },
+        "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)\n",
+        "configuration": {
+          "backfire-kernel/Cargo.lock": "ea39cbd8fa08712590aaee39cb5f8ab1051eafaa3fcb5d88d7bd7d26a7c31506",
+          "backfire-kernel/Cargo.toml": "e7ffced16d924ed0d9c7e8156d9a438a626592825d9a46973e3df22452d7d887",
+          "backfire-kernel/crates/backfire-core/Cargo.toml": "b41aa6386b3b7cd02ca1c7cdffa5bf2ca7318b3f41099c4321cb664caf7da448",
+          "backfire-kernel/crates/backfire-ffi/Cargo.toml": "42d1c12f2909b97b62347a9dcffaab28df69f9f39f40a2f5b387272a5673aa9c",
+          "backfire-kernel/crates/backfire-observers/Cargo.toml": "477b47ec302095168f5cb7e1782e3d24942d543a59c0eca7d82d52b7dfc974f3",
+          "backfire-kernel/crates/backfire-physics/Cargo.toml": "6cc61d9a189bd032a23948f48cbcff4b9947431b9b2358865e4ebf6b1ff53845",
+          "backfire-kernel/crates/backfire-ssgf/Cargo.toml": "8d6b4ed84b4705d47bd47843e4ad323d76b7889219a40b2a9273a1403c1dfa1f",
+          "backfire-kernel/crates/backfire-types/Cargo.toml": "eac23fd0021909a675f2e2d714537e092a2ddb608552ee41619f5452628f8b72",
+          "backfire-kernel/crates/backfire-wasm/Cargo.toml": "c5d0387095d83f94f258c369fbe9f9a6ead23c4ad6b86defe6e3b5dc0ea00221"
+        },
+        "crate_roots": [
+          "backfire-kernel/crates/backfire-core/src/lib.rs",
+          "backfire-kernel/crates/backfire-ffi/src/lib.rs",
+          "backfire-kernel/crates/backfire-observers/src/lib.rs",
+          "backfire-kernel/crates/backfire-physics/src/lib.rs",
+          "backfire-kernel/crates/backfire-ssgf/src/lib.rs",
+          "backfire-kernel/crates/backfire-types/src/lib.rs",
+          "backfire-kernel/crates/backfire-wasm/src/lib.rs",
+          "tools/quality_ratchet_rust/src/main.rs"
+        ],
+        "criterion_benchmarks": [
+          "backfire-kernel/crates/backfire-core/benches/scoring_bench.rs",
+          "backfire-kernel/crates/backfire-ssgf/benches/ssgf_bench.rs"
+        ],
+        "decoder": "56a9349f92d3700741294cbbd79df449d42aa98b8b1dd7d8036955feaaad9f8c",
+        "helper": {
+          "Cargo.lock": "14b3433f489afc0981313ccaa8c54d1d17a97cc92d74169b2cd86954356399fa",
+          "Cargo.toml": "8bf2706b6625d7bdbee57527d57d695a26e781903e0962d24c8b041acdac6daf",
+          "src/attributes.rs": "44677b490cb0a7d38175dae13be07c65c0d7411bbe4bbdae58411be36ebdde7d",
+          "src/declarations.rs": "2e1f0979d967733c623d487723ed6cc3f21fddacc096d6e2b55aa69d047a5485",
+          "src/macros.rs": "48c8e4f57032ab047e3a935a8acd31158c18c9f5a80f7c0034bc6b9b45e9dcc0",
+          "src/main.rs": "4feedab7e8f96e3b6ee37a286a14a7c93d5ae74b2e82d0daddc11d6e5b68635d"
+        },
+        "profile": "rust-docs",
+        "resolution": "7dda114ef4331863cef093a22f54781163f40d9ce928c5daa55571bab77bb8e1",
+        "roots": [
+          "backfire-kernel",
+          "tools"
+        ],
+        "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.98.1\nLLVM version: 22.1.8\n",
+        "snapshot_schema": "quality-ratchet.snapshot.v2",
+        "vendor": "backfire-kernel/vendor/bulletproofs/"
+      },
+      "old_identity": "2fdc78b1692b160844614481fe09be6a76b84026aba4bb904cf72dc75dfb506e",
+      "old_preimage": {
+        "adapter": "2c1450544e9252dfebec1c34e681a4855d27adbf9805fec83210526c1fb8bf84",
+        "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)\n",
+        "configuration": {
+          "backfire-kernel/Cargo.lock": "ea39cbd8fa08712590aaee39cb5f8ab1051eafaa3fcb5d88d7bd7d26a7c31506",
+          "backfire-kernel/Cargo.toml": "e7ffced16d924ed0d9c7e8156d9a438a626592825d9a46973e3df22452d7d887",
+          "backfire-kernel/crates/backfire-core/Cargo.toml": "b41aa6386b3b7cd02ca1c7cdffa5bf2ca7318b3f41099c4321cb664caf7da448",
+          "backfire-kernel/crates/backfire-ffi/Cargo.toml": "42d1c12f2909b97b62347a9dcffaab28df69f9f39f40a2f5b387272a5673aa9c",
+          "backfire-kernel/crates/backfire-observers/Cargo.toml": "477b47ec302095168f5cb7e1782e3d24942d543a59c0eca7d82d52b7dfc974f3",
+          "backfire-kernel/crates/backfire-physics/Cargo.toml": "6cc61d9a189bd032a23948f48cbcff4b9947431b9b2358865e4ebf6b1ff53845",
+          "backfire-kernel/crates/backfire-ssgf/Cargo.toml": "8d6b4ed84b4705d47bd47843e4ad323d76b7889219a40b2a9273a1403c1dfa1f",
+          "backfire-kernel/crates/backfire-types/Cargo.toml": "eac23fd0021909a675f2e2d714537e092a2ddb608552ee41619f5452628f8b72",
+          "backfire-kernel/crates/backfire-wasm/Cargo.toml": "c5d0387095d83f94f258c369fbe9f9a6ead23c4ad6b86defe6e3b5dc0ea00221"
+        },
+        "crate_roots": [
+          "backfire-kernel/crates/backfire-core/src/lib.rs",
+          "backfire-kernel/crates/backfire-ffi/src/lib.rs",
+          "backfire-kernel/crates/backfire-observers/src/lib.rs",
+          "backfire-kernel/crates/backfire-physics/src/lib.rs",
+          "backfire-kernel/crates/backfire-ssgf/src/lib.rs",
+          "backfire-kernel/crates/backfire-types/src/lib.rs",
+          "backfire-kernel/crates/backfire-wasm/src/lib.rs",
+          "tools/quality_ratchet_rust/src/main.rs"
+        ],
+        "criterion_benchmarks": [
+          "backfire-kernel/crates/backfire-core/benches/scoring_bench.rs",
+          "backfire-kernel/crates/backfire-ssgf/benches/ssgf_bench.rs"
+        ],
+        "decoder": "064dec0880136248d2145a54aa58066c94a2eaec757a754e667e4d498adcfe82",
+        "executables": {
+          "cargo": "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55",
+          "rustc": "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55"
+        },
+        "helper": {
+          "Cargo.lock": "14b3433f489afc0981313ccaa8c54d1d17a97cc92d74169b2cd86954356399fa",
+          "Cargo.toml": "8bf2706b6625d7bdbee57527d57d695a26e781903e0962d24c8b041acdac6daf",
+          "src/attributes.rs": "44677b490cb0a7d38175dae13be07c65c0d7411bbe4bbdae58411be36ebdde7d",
+          "src/declarations.rs": "2e1f0979d967733c623d487723ed6cc3f21fddacc096d6e2b55aa69d047a5485",
+          "src/macros.rs": "48c8e4f57032ab047e3a935a8acd31158c18c9f5a80f7c0034bc6b9b45e9dcc0",
+          "src/main.rs": "4feedab7e8f96e3b6ee37a286a14a7c93d5ae74b2e82d0daddc11d6e5b68635d"
+        },
+        "profile": "rust-docs",
+        "roots": [
+          "backfire-kernel",
+          "tools"
+        ],
+        "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.98.1\nLLVM version: 22.1.8\n",
+        "snapshot_schema": "quality-ratchet.snapshot.v2",
+        "vendor": "backfire-kernel/vendor/bulletproofs/"
+      },
+      "packet_digest": "f2e92e0bc3ffdf1b392f1120d16db4fc0648a8c60f0111347a7626f241e8c9eb",
+      "profile": "rust-docs",
+      "reason": "engine_fix",
+      "rigor_approval_digest": "2b91364d241559bc3548ae7aaeedf61f6e8c3d3d7d7529b4525f6b722f898a83",
+      "verification_records": {
+        "/artefacts/engine/x86_64-unknown-linux-gnu/binary": "5ad8d6250c17d0803b35366c7a00d806f44a3d66ee0c8f4ff46cff91c0abf34a",
+        "/artefacts/engine/x86_64-unknown-linux-gnu/cargo": "5ad8d6250c17d0803b35366c7a00d806f44a3d66ee0c8f4ff46cff91c0abf34a"
+      }
     }
   ]
 }

@@ -16,6 +16,12 @@ from tools.ci_workflow_inventory import object_mapping
 from tools.quality_ratchet_contracts import decode_quality_json
 from tools.quality_ratchet_inventory import source_path
 
+RUST_DOCUMENTATION_RULES = (
+    "declaration-documentation",
+    "module-documentation",
+    "source-directive",
+)
+
 
 def rust_documentation_findings(
     original: bytes, sources: dict[str, str], root: Path
@@ -88,12 +94,7 @@ def rust_documentation_findings(
             )
             if (
                 set(finding) != {"rule", "line", "column", "message"}
-                or rule
-                not in {
-                    "module-documentation",
-                    "declaration-documentation",
-                    "source-directive",
-                }
+                or rule not in RUST_DOCUMENTATION_RULES
                 or type(line) is not int
                 or type(column) is not int
                 or not 1 <= line <= len(lines)

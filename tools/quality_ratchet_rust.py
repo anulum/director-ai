@@ -13,11 +13,11 @@ import hashlib
 import json
 import math
 import os
-import shutil
 import subprocess
 import tempfile
 import time
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
 from tools.ci_workflow_inventory import object_mapping
@@ -29,9 +29,10 @@ from tools.quality_ratchet_contracts import (
 )
 from tools.quality_ratchet_inventory import hash_sources, source_path
 from tools.quality_ratchet_rust_declarations import rust_documentation_findings
+from tools.quality_ratchet_rust_toolchain import RUST_COMMIT as RUST_COMMIT
+from tools.quality_ratchet_rust_toolchain import RUST_VERSION as RUST_VERSION
+from tools.quality_ratchet_rust_toolchain import RustToolchain, resolve_rust_toolchain
 
-RUST_VERSION = "1.98.1"
-RUST_COMMIT = "48a229ceaefd4985c50990b14116b6d856af0985"
 RUST_ROOTS = ("backfire-kernel", "tools")
 RUST_VENDOR = "backfire-kernel/vendor/bulletproofs/"
 RUST_MEMBERS = (
@@ -251,11 +252,31 @@ def capture_rust_documentation(
         If versions, original source, generated recipes, native completion or
         configuration fail qualification.
     """
+    snapshot, _ = analyse_rust_documentation(
+        root, cargo, rustc, rust_sources, timeout=timeout
+    )
+    return snapshot
+
+
+def analyse_rust_documentation(
+    root: Path,
+    cargo: str,
+    rustc: str,
+    select_paths: Callable[[Path], tuple[str, ...]],
+    *,
+    timeout: float,
+) -> tuple[Snapshot, RustToolchain]:
+    """Capture native findings and engine identity for an explicit original source inventory.
+
+    The normal capture selects the repository Rust inventory. The succession
+    canary selects its fixture while sharing the same reader, compiler,
+    source custody checks and report decoder.
+    """
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("Native quality deadline must be positive and finite")
     deadline = time.monotonic() + timeout
     root = root.resolve(strict=True)
-    paths = rust_sources(root)
+    paths = select_paths(root)
     benchmarks = _criterion_sources(root)
     crate_roots = _crate_roots(root)
     sources = hash_sources(root, paths)
@@ -265,6 +286,8 @@ def capture_rust_documentation(
     adapter_hash = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     decoder = Path(__file__).with_name("quality_ratchet_rust_declarations.py")
     decoder_hash = hashlib.sha256(decoder.read_bytes()).hexdigest()
+    resolution = Path(__file__).resolve().with_name("quality_ratchet_rust_toolchain.py")
+    resolution_hash = hashlib.sha256(resolution.read_bytes()).hexdigest()
     configured_home = os.environ.get("CARGO_HOME")
     cargo_home = (
         root / configured_home
@@ -279,34 +302,29 @@ def capture_rust_documentation(
         and key not in {"CARGO", "RUSTC", "RUSTFLAGS", "RUSTDOC", "RUSTDOCFLAGS"}
     }
     environment["CARGO_HOME"] = str(cargo_home)
-    cargo_path, rustc_path = shutil.which(cargo), shutil.which(rustc)
-    if cargo_path is None or rustc_path is None:
-        raise ValueError("Native Rust executables are unavailable")
-    environment["RUSTC"] = rustc_path
-    version = _run([rustc_path, "--version", "--verbose"], root, environment, deadline)
-    cargo_version = _run([cargo_path, "--version"], root, environment, deadline)
-    if (
-        version.returncode
-        or version.stderr
-        or not version.stdout.startswith(f"rustc {RUST_VERSION} ")
-        or f"commit-hash: {RUST_COMMIT}\n" not in version.stdout
-        or cargo_version.returncode
-        or cargo_version.stderr
-        or not cargo_version.stdout.startswith(f"cargo {RUST_VERSION} ")
-    ):
-        raise ValueError("Native Rust toolchain differs from the qualified profile")
-    executables = {
-        name: hashlib.sha256(Path(path).read_bytes()).hexdigest()
-        for name, path in (("cargo", cargo_path), ("rustc", rustc_path))
-    }
+
+    def run(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        """Run toolchain discovery within the same native analysis deadline."""
+        return _run(argv, root, environment, deadline)
+
+    toolchain = resolve_rust_toolchain(cargo, rustc, run)
+    environment["RUSTC"] = str(toolchain.rustc)
     identity = hashlib.sha256(
         json.dumps(
             {
                 "profile": "rust-docs",
                 "snapshot_schema": SCHEMA,
-                "rustc": version.stdout,
-                "cargo": cargo_version.stdout,
-                "executables": executables,
+                "rustc": toolchain.rustc_version,
+                "cargo": toolchain.cargo_version,
+                "artefacts": {
+                    "engine": {
+                        toolchain.platform: {
+                            "binary": toolchain.rustc_digest,
+                            "cargo": toolchain.cargo_digest,
+                        }
+                    }
+                },
+                "resolution": resolution_hash,
                 "helper": helper_hashes,
                 "adapter": adapter_hash,
                 "decoder": decoder_hash,
@@ -324,7 +342,7 @@ def capture_rust_documentation(
         environment["CARGO_TARGET_DIR"] = str(target)
         build = _run(
             [
-                cargo_path,
+                str(toolchain.cargo),
                 "build",
                 "--locked",
                 "--offline",
@@ -360,20 +378,17 @@ def capture_rust_documentation(
     if bool(findings) != bool(native.returncode):
         raise ValueError("Native Rust status disagrees with original findings")
     if (
-        rust_sources(root) != paths
+        select_paths(root) != paths
         or hash_sources(root, paths) != sources
         or hash_sources(root, RUST_CONFIGURATIONS) != configuration
         or hash_sources(helper, RUST_HELPER) != helper_hashes
         or hashlib.sha256(Path(__file__).read_bytes()).hexdigest() != adapter_hash
         or hashlib.sha256(decoder.read_bytes()).hexdigest() != decoder_hash
-        or {
-            name: hashlib.sha256(Path(path).read_bytes()).hexdigest()
-            for name, path in (("cargo", cargo_path), ("rustc", rustc_path))
-        }
-        != executables
+        or hashlib.sha256(resolution.read_bytes()).hexdigest() != resolution_hash
+        or not toolchain.unchanged()
     ):
         raise ValueError("Rust source, reader, toolchain or configuration changed")
-    return parse_snapshot(
+    snapshot = parse_snapshot(
         {
             "schema": SCHEMA,
             "profile": "rust-docs",
@@ -384,3 +399,4 @@ def capture_rust_documentation(
             "advisories": [],
         }
     )
+    return snapshot, toolchain

@@ -20,7 +20,8 @@ that profile can apply. ``notebook-types`` has both, from its first
 succession, the projection fix for Python 3.12 and later,
 ``typescript-docs`` from its first, the Node 26.13.1 security release, and
 ``python-types`` from its first, the binding of its engine to the verified
-interpreter build.
+interpreter build, and ``rust-docs`` from its first, the binding
+of the toolchain to Cargo and compiler bytes.
 """
 
 from __future__ import annotations
@@ -33,6 +34,8 @@ from pathlib import Path
 
 from tools.quality_ratchet_baseline import resolve_commit
 from tools.quality_ratchet_notebook_canary import notebook_canary_findings
+from tools.quality_ratchet_rust_canary import rust_canary_findings
+from tools.quality_ratchet_rust_declarations import RUST_DOCUMENTATION_RULES
 from tools.quality_ratchet_succession import FindingKey
 from tools.quality_ratchet_typescript import TYPESCRIPT_RULES
 from tools.quality_ratchet_typescript_canary import typescript_canary_findings
@@ -170,9 +173,25 @@ def _typing_runner(root: Path, args: argparse.Namespace) -> CanaryRun:
     )
 
 
+def _rust_runner(root: Path, args: argparse.Namespace) -> CanaryRun:
+    """Run the Rust documentation fixture through the qualified native reader."""
+    digest = fixture_digest(root, "rust-docs")
+    platform, engine, findings = rust_canary_findings(
+        root,
+        args.cargo,
+        args.rustc,
+        lambda source: fixture_paths(source, "rust-docs"),
+        timeout=args.timeout,
+    )
+    if fixture_digest(root, "rust-docs") != digest:
+        raise ValueError("Rust documentation canary fixture changed during analysis")
+    return CanaryRun(RUST_DOCUMENTATION_RULES, digest, platform, engine, findings)
+
+
 CANARY_RUNNERS: dict[str, CanaryRunner] = {
     "notebook-types": _notebook_runner,
     "python-types": _typing_runner,
+    "rust-docs": _rust_runner,
     "typescript-docs": _typescript_runner,
 }
 """Canary runners by profile; a profile joins at its first transition."""

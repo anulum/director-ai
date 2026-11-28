@@ -7,11 +7,9 @@
 # Director-AI — the native quality job's pinned rustup and Rust reader inputs
 """Pin the rustup release and the reader's dependencies the rust-docs capture needs.
 
-The rust-docs identity hashes the ``cargo`` and ``rustc`` executables the ratchet
-runs. Through rustup those are its proxies, which are the rustup binary itself, so
-the required job must install the exact rustup release the baseline was recorded
-with. The reader builds with ``--offline``, so the job must fetch its locked
-dependencies first.
+The required job installs its verified Rustup launcher and the pinned Rust
+toolchain. The ratchet resolves launchers to real toolchain executables. The
+reader builds with ``--offline``, so the job fetches its locked dependencies first.
 """
 
 from __future__ import annotations

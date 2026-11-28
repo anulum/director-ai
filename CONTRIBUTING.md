@@ -100,12 +100,13 @@ cache. Run it with a Cargo home and working directory whose Cargo configuration
 lookup paths contain no `config` or `config.toml`. The capture reports a
 refusal if one is present.
 
-The capture's identity hashes the `cargo` and `rustc` executables it runs.
-Through rustup those are rustup's own proxies, so a capture reproduces the
-recorded baseline only under rustup 1.29.3. `tools/install_rustup.sh`
-installs that release with Rust 1.98.1 and refuses unless every proxy is the
-verified binary. The required native quality job runs it, then fetches the
-reader's locked dependencies, before the ratchet.
+The capture resolves Rustup proxies to the pinned toolchain, then runs and
+hashes the actual Cargo and compiler executables. Passing those executables
+directly yields the same identity. The native quality job uses
+`tools/install_rustup.sh` to install its pinned, verified Rustup release and
+Rust 1.98.1, then fetches the reader's locked dependencies. The Rust
+documentation engine transition exercises each rule on a seeded native
+fixture outside the production source inventory.
 
 The required Rust job also audits the reader's own Cargo lock.
 

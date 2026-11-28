@@ -9,11 +9,15 @@
 
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from tools.quality_ratchet_canaries import CANARY_ROOT, run_profile_canaries
 from tools.quality_ratchet_rust_tests.test_quality_ratchet_rust import (
     ROOT,
 )
@@ -118,3 +122,74 @@ def test_public_cli_records_actual_capture_and_refuses_unqualified_source(
     )
     assert result.returncode == 2 and "completely analyse" in result.stderr
     assert not (rust_repository / "refused.json").exists()
+
+
+def test_proxy_and_native_tool_paths_capture_one_identity(
+    rust_repository: Path, rust_tools: tuple[str, str]
+) -> None:
+    """Compare native CLI snapshots and the registered canary through real Rustup."""
+    rustup = shutil.which("rustup")
+    assert rustup is not None
+    proxy_bin = Path(rustup).absolute().parent
+    proxy_cargo, proxy_rustc = str(proxy_bin / "cargo"), str(proxy_bin / "rustc")
+    cargo, rustc = rust_tools
+    profile = "rust-docs"
+    fixture = Path(CANARY_ROOT) / profile / "known-findings.rs.txt"
+    destination = rust_repository / fixture
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes((ROOT / fixture).read_bytes())
+    common = [
+        sys.executable,
+        "-m",
+        "tools.check_quality_ratchet",
+        "--root",
+        str(rust_repository),
+        "--profile",
+        profile,
+        "--timeout",
+        "120",
+    ]
+    captures = []
+    for name, tools in (
+        ("proxy", (proxy_cargo, proxy_rustc)),
+        ("native", (cargo, rustc)),
+    ):
+        output = rust_repository / f"{name}.json"
+        result = subprocess.run(
+            [
+                *common,
+                "--cargo",
+                tools[0],
+                "--rustc",
+                tools[1],
+                "capture",
+                "--output",
+                str(output),
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=140,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        capture = json.loads(output.read_bytes())
+        assert fixture.as_posix() not in capture["sources"]
+        captures.append(capture)
+    assert captures[0] == captures[1]
+
+    run = run_profile_canaries(
+        rust_repository,
+        argparse.Namespace(cargo=proxy_cargo, rustc=proxy_rustc, timeout=120.0),
+        profile,
+    )
+    with Path(rustc).open("rb") as executable:
+        assert (
+            run.engine_digest == hashlib.file_digest(executable, "sha256").hexdigest()
+        )
+    assert [(key.rule, key.line, key.column) for key in run.findings] == [
+        ("declaration-documentation", 2, 8),
+        ("module-documentation", 1, 1),
+        ("source-directive", 1, 3),
+    ]
+    assert all(key.path == fixture.as_posix() for key in run.findings)
