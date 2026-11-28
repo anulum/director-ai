@@ -130,3 +130,85 @@ def test_config_health_reports_contradiction_model_when_enabled() -> None:
     off_checks = disabled.model_revision_health()["checks"]
     assert isinstance(off_checks, dict)
     assert off_checks["contradiction"]["status"] == "skipped"
+
+
+@pytest.mark.parametrize("use_ann", [True, False])
+@pytest.mark.parametrize("revision", [None, "main", "1234567"])
+def test_grounded_store_refuses_a_mutable_embedding_reference(
+    use_ann: bool, revision: str | None
+) -> None:
+    """Neither dense backend may start with a missing or mutable revision."""
+    from director_ai.core.retrieval.vector_store import VectorGroundTruthStore
+
+    with pytest.raises(ValueError, match="immutable revision"):
+        VectorGroundTruthStore.grounded(
+            embedding_model="fixture-org/unpinned-embedder",
+            embedding_model_revision=revision,
+            use_ann=use_ann,
+            use_reranker=False,
+        )
+
+
+def test_config_does_not_reuse_the_default_revision_for_a_custom_model() -> None:
+    """A custom embedding model must supply its own pin or use the registry."""
+    from director_ai.core.config import DirectorConfig
+
+    config = DirectorConfig(
+        vector_backend="sentence-transformer",
+        embedding_model="fixture-org/unpinned-embedder",
+    )
+    with pytest.raises(ValueError, match="immutable revision"):
+        config.build_store()
+    checks = config.model_revision_health()["checks"]
+    assert isinstance(checks, dict)
+    assert checks["embedding"]["status"] == "error"
+
+
+@pytest.mark.parametrize(
+    "model_name",
+    ["BAAI/bge-large-en-v1.5", "fixture-org/bge-large-en-v1.5-mirror"],
+)
+def test_config_reports_the_pin_for_the_selected_model(model_name: str) -> None:
+    """Report the registered default and preserve an explicit identical mirror pin."""
+    from director_ai.core.config import DirectorConfig
+    from director_ai.core.model_revisions import (
+        DEFAULT_EMBEDDING_MODEL,
+        DEFAULT_EMBEDDING_MODEL_REVISION,
+    )
+
+    config = DirectorConfig(
+        vector_backend="sentence-transformer",
+        embedding_model=model_name,
+        embedding_model_revision=(
+            ""
+            if model_name == DEFAULT_EMBEDDING_MODEL
+            else DEFAULT_EMBEDDING_MODEL_REVISION
+        ),
+    )
+    checks = config.model_revision_health()["checks"]
+    assert isinstance(checks, dict)
+    assert checks["embedding"]["status"] == "pinned"
+    assert checks["embedding"]["revision"] == DEFAULT_EMBEDDING_MODEL_REVISION
+    assert (
+        config.retrieval_recipe()["embedding_model_revision"]
+        == DEFAULT_EMBEDDING_MODEL_REVISION
+    )
+
+
+def test_retrieval_models_distinguish_local_paths_from_commit_pins(
+    tmp_path: Path,
+) -> None:
+    """Explicit local paths stay local and remote IDs require full commit SHAs."""
+    from director_ai.core.model_revisions import resolve_retrieval_model
+
+    assert resolve_retrieval_model(str(tmp_path), "main") == (str(tmp_path), None)
+    with pytest.raises(ValueError, match="local retrieval model path"):
+        resolve_retrieval_model(str(tmp_path / "missing"))
+    with pytest.raises(ValueError, match="must not be empty"):
+        resolve_retrieval_model("")
+    with pytest.raises(ValueError, match="immutable revision"):
+        resolve_retrieval_model("unregistered-model")
+    assert resolve_retrieval_model("fixture-org/model", "A" * 40) == (
+        "fixture-org/model",
+        "a" * 40,
+    )

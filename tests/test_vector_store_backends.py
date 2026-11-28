@@ -21,6 +21,7 @@ import pytest
 
 if TYPE_CHECKING:
     from importlib.machinery import ModuleSpec
+    from pathlib import Path
 
     from director_ai.core.retrieval.vector_store import FAISSBackend
 
@@ -1040,7 +1041,34 @@ class TestColBERTBackend:
 
             ColBERTBackend()
 
-    def test_colbert_indexes_once_searches_and_counts_with_metadata(self) -> None:
+    def test_colbert_uses_the_exact_cached_checkpoint(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """A cached branch cannot replace the pinned ColBERT checkpoint."""
+        from huggingface_hub import constants
+
+        from director_ai.core.retrieval.vector_store import ColBERTBackend
+
+        revision = "c1e84128e85ef755c096a95bdb06b47793b13acf"
+        repo = tmp_path / "models--colbert-ir--colbertv2.0"
+        snapshot = repo / "snapshots" / revision
+        snapshot.mkdir(parents=True)
+        (repo / "refs").mkdir()
+        (repo / "refs" / "main").write_text("a" * 40, encoding="ascii")
+        monkeypatch.setattr(constants, "HF_HUB_CACHE", str(tmp_path))
+        monkeypatch.setattr(constants, "HF_HUB_OFFLINE", True)
+        ragatouille = MagicMock()
+
+        with patch.dict("sys.modules", {"ragatouille": ragatouille}):
+            ColBERTBackend()
+
+        ragatouille.RAGPretrainedModel.from_pretrained.assert_called_once_with(
+            str(snapshot)
+        )
+
+    def test_colbert_indexes_once_searches_and_counts_with_metadata(
+        self, tmp_path: Path
+    ) -> None:
         """The index is built once, and search and count keep the metadata."""
         fake_model = MagicMock()
         fake_model.search.return_value = [
@@ -1054,7 +1082,7 @@ class TestColBERTBackend:
             from director_ai.core.retrieval.vector_store import ColBERTBackend
 
             backend = ColBERTBackend(
-                model_name="colbert-test",
+                model_name=str(tmp_path),
                 index_name="director-test",
                 persist_dir="/tmp/index",
             )
@@ -1066,7 +1094,7 @@ class TestColBERTBackend:
             second = backend.query("second", n_results=1)
 
         ragatouille.RAGPretrainedModel.from_pretrained.assert_called_once_with(
-            "colbert-test"
+            str(tmp_path)
         )
         fake_model.index.assert_called_once_with(
             collection=["first text", "second text"],
@@ -1086,7 +1114,9 @@ class TestColBERTBackend:
         assert second[0]["text"] == "second text"
         assert second[0]["id"] == "doc-2"
 
-    def test_colbert_index_without_persist_dir_uses_plain_index_kwargs(self) -> None:
+    def test_colbert_index_without_persist_dir_uses_plain_index_kwargs(
+        self, tmp_path: Path
+    ) -> None:
         """Without a persist directory the index gets the plain arguments."""
         fake_model = MagicMock()
         fake_model.search.return_value = []
@@ -1096,7 +1126,9 @@ class TestColBERTBackend:
         with patch.dict("sys.modules", {"ragatouille": ragatouille}):
             from director_ai.core.retrieval.vector_store import ColBERTBackend
 
-            backend = ColBERTBackend(index_name="plain-index", persist_dir="")
+            backend = ColBERTBackend(
+                model_name=str(tmp_path), index_name="plain-index", persist_dir=""
+            )
             backend.add("doc-1", "plain text")
             assert backend.query("plain") == []
 
@@ -1107,7 +1139,9 @@ class TestColBERTBackend:
             split_documents=False,
         )
 
-    def test_colbert_results_flow_through_store_with_source_id(self) -> None:
+    def test_colbert_results_flow_through_store_with_source_id(
+        self, tmp_path: Path
+    ) -> None:
         """ColBERT results reach the store with a source id.
 
         BUG-1 regression: ColBERT results omitted a top-level ``id`` while
@@ -1130,7 +1164,7 @@ class TestColBERTBackend:
             )
 
             backend = ColBERTBackend(
-                model_name="colbert-test",
+                model_name=str(tmp_path),
                 index_name="director-flow",
                 persist_dir="/tmp/index-flow",
             )
@@ -1543,16 +1577,21 @@ def test_sentence_transformer_backend_import_error_is_actionable() -> None:
         vector_store.SentenceTransformerBackend()
 
 
-def test_sentence_transformer_backend_add_query_count_and_tenant_filter() -> None:
+def test_sentence_transformer_backend_add_query_count_and_tenant_filter(
+    tmp_path: Path,
+) -> None:
     """Add, query, count and the tenant filter work over stand-in embeddings."""
     import numpy as np
 
     from director_ai.core.retrieval import vector_store
 
     class _SentenceTransformer:
-        def __init__(self, model_name: str, device: str | None = None) -> None:
+        def __init__(
+            self, model_name: str, *, device: str, revision: str | None
+        ) -> None:
             self.model_name = model_name
             self.device = device
+            assert revision is None
 
         def encode(self, text: str, normalize_embeddings: bool = True) -> object:
             assert normalize_embeddings is True
@@ -1566,7 +1605,7 @@ def test_sentence_transformer_backend_add_query_count_and_tenant_filter() -> Non
 
     fake_module = types.SimpleNamespace(SentenceTransformer=_SentenceTransformer)
     with patch.dict("sys.modules", {"sentence_transformers": fake_module}):
-        backend = vector_store.SentenceTransformerBackend("local/model")
+        backend = vector_store.SentenceTransformerBackend(str(tmp_path))
 
     assert backend.count() == 0
     assert backend.query("alpha query") == []

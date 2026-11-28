@@ -18,6 +18,7 @@ from __future__ import annotations
 import threading
 from typing import Any, Protocol
 
+from ...model_revisions import DEFAULT_EMBEDDING_MODEL, resolve_retrieval_model
 from .base import VectorBackend, logger
 
 __all__ = ["SentenceTransformerBackend", "ChromaBackend"]
@@ -109,12 +110,16 @@ class SentenceTransformerBackend(VectorBackend):
     the backend to own model loading.
 
     Requires ``pip install sentence-transformers`` unless ``model`` is given.
+    An unregistered Hub model requires a full commit SHA via ``model_revision``.
+    Existing local model paths do not require a revision.
     """
 
     def __init__(
         self,
-        model_name: str = "BAAI/bge-large-en-v1.5",
+        model_name: str = DEFAULT_EMBEDDING_MODEL,
         model: _EmbeddingModel | None = None,
+        *,
+        model_revision: str | None = None,
     ) -> None:
         """Load the embedding model and initialise the in-memory index."""
         if model is not None:
@@ -122,6 +127,7 @@ class SentenceTransformerBackend(VectorBackend):
                 raise ValueError("model must provide a callable encode method")
             self._model = model
         else:
+            name, revision = resolve_retrieval_model(model_name, model_revision)
             try:
                 from sentence_transformers import SentenceTransformer
             except ImportError as e:
@@ -132,8 +138,9 @@ class SentenceTransformerBackend(VectorBackend):
             from ..._device import select_torch_device
 
             self._model = SentenceTransformer(
-                model_name,
+                name,
                 device=select_torch_device(),
+                revision=revision,
             )
         self._docs: list[dict[str, Any]] = []
         self._embeddings: list[Any] = []

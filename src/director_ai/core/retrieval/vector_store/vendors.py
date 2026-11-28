@@ -22,6 +22,7 @@ import uuid
 from typing import Any
 from urllib.parse import urlparse
 
+from ...model_revisions import resolve_retrieval_model
 from .base import VectorBackend
 
 logger = logging.getLogger("DirectorAI.VectorStore.Vendors")
@@ -663,6 +664,7 @@ class ColBERTBackend(VectorBackend):
     bi-encoders for partial and domain-specific matches.
 
     Requires a separately installed safe RAGatouille stack.
+    Hub checkpoints are resolved to a pinned local snapshot before loading.
     """
 
     def __init__(
@@ -670,6 +672,8 @@ class ColBERTBackend(VectorBackend):
         model_name: str = "colbert-ir/colbertv2.0",
         index_name: str = "director_colbert",
         persist_dir: str = "",
+        *,
+        model_revision: str | None = None,
     ) -> None:
         try:
             from ragatouille import RAGPretrainedModel
@@ -680,7 +684,24 @@ class ColBERTBackend(VectorBackend):
                 "director-ai[colbert] is intentionally empty while the "
                 "upstream stack pulls a vulnerable nltk dependency.",
             ) from e
-        self._model = RAGPretrainedModel.from_pretrained(model_name)
+        path, revision = resolve_retrieval_model(model_name, model_revision)
+        if revision is not None:
+            from huggingface_hub import constants, snapshot_download
+
+            path = snapshot_download(
+                repo_id=path,
+                revision=revision,
+                allow_patterns=[
+                    "*.json",
+                    "*.txt",
+                    "*.model",
+                    "*.safetensors",
+                    "pytorch_model*.bin",
+                    "artifact.metadata",
+                ],
+                local_files_only=constants.HF_HUB_OFFLINE,
+            )
+        self._model = RAGPretrainedModel.from_pretrained(path)
         self._index_name = index_name
         self._persist_dir = persist_dir
         self._docs: list[dict[str, Any]] = []

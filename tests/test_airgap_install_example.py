@@ -86,7 +86,10 @@ def test_airgap_model_revisions_match_config_and_registry() -> None:
     nli_name = models["nli"]["name"]
     assert isinstance(nli_name, str)
     assert models["nli"]["revision"] == MODEL_REGISTRY[nli_name]
-    assert models["embedding"]["revision"] == config.embedding_model_revision
+    assert (
+        models["embedding"]["revision"]
+        == config.retrieval_recipe()["embedding_model_revision"]
+    )
     assert models["reranker"]["revision"] == config.reranker_model_revision
 
 

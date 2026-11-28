@@ -24,6 +24,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ...metrics import metrics
+from ...model_revisions import resolve_retrieval_model
 from ...otel import trace_vector_add, trace_vector_query
 from ...types import EvidenceChunk
 from ..knowledge import GroundTruthStore, _require_non_empty_string
@@ -83,7 +84,9 @@ def _result_source(result: dict[str, Any]) -> str:
     return f"vector:{result.get('id', '')}"
 
 
-def _build_ann_dense_backend(embedding_model: str) -> VectorBackend | None:
+def _build_ann_dense_backend(
+    embedding_model: str, model_revision: str | None = None
+) -> VectorBackend | None:
     """Build the FAISS-indexed dense backend, or ``None`` when unavailable.
 
     Loads the sentence-transformer embedding model once and hands its
@@ -107,8 +110,11 @@ def _build_ann_dense_backend(embedding_model: str) -> VectorBackend | None:
         return None
     from ..._device import select_torch_device
 
+    name, revision = resolve_retrieval_model(embedding_model, model_revision)
     try:
-        model = SentenceTransformer(embedding_model, device=select_torch_device())
+        model = SentenceTransformer(
+            name, device=select_torch_device(), revision=revision
+        )
     except Exception:
         logger.warning(
             "embedding model %s failed to load; grounded() falls back to the "
@@ -374,6 +380,8 @@ class VectorGroundTruthStore(
         sparse_weight: float = 1.0,
         dense_weight: float = 1.0,
         enforce_tenant_isolation: bool = False,
+        *,
+        embedding_model_revision: str | None = None,
     ) -> VectorGroundTruthStore:
         """Build the recommended grounded retrieval recipe.
 
@@ -429,13 +437,21 @@ class VectorGroundTruthStore(
             :class:`TenantScopedBackend` (default False). Requires a
             non-empty ``tenant_id``; adds stamp the tenant into
             metadata and every returned row is verified against it.
+        embedding_model_revision : str or None
+            Full Hub commit SHA for an unregistered embedding model. Known
+            models use their registered pin. Existing local paths need no pin.
         """
+        embedding_name, revision = resolve_retrieval_model(
+            embedding_model, embedding_model_revision
+        )
         dense: VectorBackend | None = None
         if use_ann:
-            dense = _build_ann_dense_backend(embedding_model)
+            dense = _build_ann_dense_backend(embedding_name, revision)
         if dense is None:
             try:
-                dense = SentenceTransformerBackend(model_name=embedding_model)
+                dense = SentenceTransformerBackend(
+                    model_name=embedding_name, model_revision=revision
+                )
             except Exception:
                 logger.warning(
                     "sentence-transformers not available, falling back to "

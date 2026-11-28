@@ -56,11 +56,15 @@ def _mock_st(similarity: float = 0.8) -> MagicMock:
 
 
 class TestConstruction:
+    """Check lazy loading and the configured embedding model."""
+
     def test_default_model_name(self) -> None:
+        """The scorer selects the default model when none is supplied."""
         b = EmbedBackend()
         assert b._model_name == DEFAULT_EMBED_MODEL
 
     def test_custom_model(self) -> None:
+        """The scorer retains a caller-supplied model name."""
         b = EmbedBackend(model_name="custom/model")
         assert b._model_name == "custom/model"
 
@@ -70,6 +74,7 @@ class TestConstruction:
         assert b._model is None
 
     def test_missing_sentence_transformers_raises(self) -> None:
+        """Loading names the missing Sentence Transformers dependency."""
         b = EmbedBackend()
         with (
             patch.dict("sys.modules", {"sentence_transformers": None}),
@@ -80,18 +85,25 @@ class TestConstruction:
     def test_ensure_model_loads_sentence_transformer_once(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Repeated loads reuse the instance and retain its pinned revision."""
         calls: list[dict[str, str | None]] = []
         fake_module = ModuleType("sentence_transformers")
 
         class FakeSentenceTransformer:
             def __init__(
-                self, model_name: str, *, device: str, cache_folder: str | None
+                self,
+                model_name: str,
+                *,
+                device: str,
+                cache_folder: str | None,
+                revision: str | None,
             ) -> None:
                 calls.append(
                     {
                         "model_name": model_name,
                         "device": device,
                         "cache_folder": cache_folder,
+                        "revision": revision,
                     },
                 )
 
@@ -103,6 +115,7 @@ class TestConstruction:
             model_name="local/embed",
             device="cuda",
             cache_dir="/models/cache",
+            model_revision="a" * 40,
         )
 
         b._ensure_model()
@@ -115,6 +128,7 @@ class TestConstruction:
                 "model_name": "local/embed",
                 "device": "cuda",
                 "cache_folder": "/models/cache",
+                "revision": "a" * 40,
             },
         ]
 
@@ -123,32 +137,39 @@ class TestConstruction:
 
 
 class TestScoring:
+    """Check single-pair cosine similarity results and errors."""
+
     def _backend(self, similarity: float = 0.8) -> EmbedBackend:
         b = EmbedBackend()
         b._model = _mock_st(similarity)
         return b
 
     def test_score_returns_float(self) -> None:
+        """A pair score is returned as a Python float."""
         b = self._backend()
         s = b.score("premise", "hypothesis")
         assert isinstance(s, float)
 
     def test_score_range(self) -> None:
+        """The result stays between zero and one."""
         b = self._backend(0.5)
         s = b.score("a", "b")
         assert 0.0 <= s <= 1.0
 
     def test_high_similarity(self) -> None:
+        """Closely aligned vectors receive a high similarity score."""
         b = self._backend(0.95)
         s = b.score("Water boils at 100.", "Water boils at 100.")
         assert s > 0.9
 
     def test_low_similarity(self) -> None:
+        """Weakly aligned vectors receive a low similarity score."""
         b = self._backend(0.1)
         s = b.score("alpha", "omega")
         assert s < 0.3
 
     def test_identical_texts_high(self) -> None:
+        """Identical vectors score close to one."""
         b = self._backend(1.0)
         s = b.score("same", "same")
         assert s > 0.99
@@ -156,6 +177,7 @@ class TestScoring:
     def test_score_raises_when_loader_does_not_set_model(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """A missing loaded model raises before scoring a pair."""
         b = EmbedBackend()
         monkeypatch.setattr(b, "_ensure_model", lambda: None)
 
@@ -163,6 +185,7 @@ class TestScoring:
             b.score("premise", "hypothesis")
 
     def test_score_clamps_negative_and_above_one_similarity(self) -> None:
+        """Values outside the score range are clamped to its endpoints."""
         negative = self._backend(-0.5)
         assert negative.score("premise", "hypothesis") == pytest.approx(0.0)
 
@@ -186,18 +209,23 @@ class TestScoring:
 
 
 class TestBatchScoring:
+    """Check batch size, score bounds and missing-model errors."""
+
     def test_empty_batch(self) -> None:
+        """An empty batch returns an empty result list."""
         b = EmbedBackend()
         b._model = _mock_st()
         assert b.score_batch([]) == []
 
     def test_batch_length(self) -> None:
+        """A result is returned for every input pair."""
         b = EmbedBackend()
         b._model = _mock_st(0.7)
         scores = b.score_batch([("a", "b"), ("c", "d"), ("e", "f")])
         assert len(scores) == 3
 
     def test_batch_scores_in_range(self) -> None:
+        """All scores in the batch stay within the public range."""
         b = EmbedBackend()
         b._model = _mock_st(0.6)
         scores = b.score_batch([("a", "b")] * 5)
@@ -207,6 +235,7 @@ class TestBatchScoring:
     def test_batch_raises_when_loader_does_not_set_model(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """A missing loaded model raises before encoding the batch."""
         b = EmbedBackend()
         monkeypatch.setattr(b, "_ensure_model", lambda: None)
 
@@ -214,6 +243,7 @@ class TestBatchScoring:
             b.score_batch([("premise", "hypothesis")])
 
     def test_batch_clamps_each_pair_independently(self) -> None:
+        """Each pair is clamped independently and encoded with normalization."""
         b = EmbedBackend()
         b._model = MagicMock()
         b._model.encode.side_effect = [

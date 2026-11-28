@@ -26,9 +26,10 @@ def test_sentence_transformer_model_is_cached(
     class FakeModel:
         """Minimal sentence-transformer stand-in for the cache unit guard."""
 
-        def __init__(self, _name: str, device: str | None = None) -> None:
+        def __init__(self, _name: str, *, device: str, revision: str) -> None:
             nonlocal init_calls
             assert device == "cpu"
+            assert revision == "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
             init_calls += 1
 
         def encode(

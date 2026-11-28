@@ -126,6 +126,7 @@ store = config.build_store()
 |-------|------|---------|-------------|
 | `vector_backend` | `str` | `"memory"` | `"memory"` or `"chroma"` |
 | `embedding_model` | `str` | `"BAAI/bge-large-en-v1.5"` | Embedding model ID |
+| `embedding_model_revision` | `str` | `""` | An empty value selects the registry pin for the configured model, including the default BGE checkpoint. Supply a full Hub commit SHA for an unregistered model with the `sentence-transformer` backend. Local checkpoint paths need no Hub revision. |
 | `chroma_collection` | `str` | `"director_ai"` | ChromaDB collection name |
 | `chroma_persist_dir` | `str` | `""` | Persistence directory (empty = in-memory) |
 | `hybrid_retrieval` | `bool` | `True` | Enable BM25 + dense retrieval with Reciprocal Rank Fusion |

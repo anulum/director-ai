@@ -13,6 +13,7 @@ import sys
 import types
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
@@ -31,9 +32,12 @@ def _install_sentence_transformer(monkeypatch: pytest.MonkeyPatch) -> None:
     class FakeSentenceTransformer:
         """A model with the real ``encode(text, normalize_embeddings=False)``."""
 
-        def __init__(self, model_name: str, device: str | None = None) -> None:
+        def __init__(
+            self, model_name: str, *, device: str, revision: str | None
+        ) -> None:
             self.model_name = model_name
             self.device = device
+            assert revision is None
 
         def encode(self, text: str, normalize_embeddings: bool = False) -> list[float]:
             """Return a unit vector chosen by a keyword of the text."""
@@ -59,11 +63,11 @@ def test_sentence_transformer_backend_requires_optional_dependency(
 
 
 def test_sentence_transformer_backend_add_query_count_and_delete(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Documents are added, queried per tenant, counted and deleted by id list."""
     _install_sentence_transformer(monkeypatch)
-    backend = SentenceTransformerBackend("local-embedder")
+    backend = SentenceTransformerBackend(str(tmp_path))
 
     assert backend.query("anything") == []
     backend.add("doc-a", "alpha policy", {"tenant_id": "tenant-a"})

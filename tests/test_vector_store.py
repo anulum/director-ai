@@ -1274,7 +1274,9 @@ class TestVectorGroundTruthStore:
         ):
             store = VectorGroundTruthStore.grounded()
 
-        ann_builder.assert_called_once_with("BAAI/bge-large-en-v1.5")
+        ann_builder.assert_called_once_with(
+            "BAAI/bge-large-en-v1.5", "d4aa6901d3a41ba39fb536a557fa166f842b0e09"
+        )
         reranked = store.backend
         assert isinstance(reranked, _RecordingRerankedBackend)
         assert reranked.reranker_model == "cross-encoder/ms-marco-MiniLM-L-6-v2"
@@ -1377,12 +1379,15 @@ class TestGroundedAnnDenseBuilder:
     ) -> None:
         """A model that fails to load gives no dense backend."""
 
-        def raising_factory(model_name: str, device: str | None = None) -> NoReturn:
+        def raising_factory(model_name: str, *, device: str, revision: str) -> NoReturn:
             raise RuntimeError("model download blocked")
 
         _install_fake_sentence_transformers(monkeypatch, raising_factory)
         with patch("importlib.util.find_spec", _find_spec_with_fake_faiss):
-            assert vector_store_module._build_ann_dense_backend("blocked") is None
+            assert (
+                vector_store_module._build_ann_dense_backend("blocked", "a" * 40)
+                is None
+            )
 
     def test_builds_faiss_backend_with_model_dimension(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1390,9 +1395,10 @@ class TestGroundedAnnDenseBuilder:
         """The FAISS backend is built at the model's dimension."""
 
         class FakeModel:
-            def __init__(self, model_name: str, device: str | None = None) -> None:
+            def __init__(self, model_name: str, *, device: str, revision: str) -> None:
                 self.model_name = model_name
                 self.device = device
+                assert revision == "b" * 40
 
             def get_embedding_dimension(self) -> int:
                 return 8
@@ -1421,7 +1427,7 @@ class TestGroundedAnnDenseBuilder:
                 FakeFAISSBackend,
             ),
         ):
-            backend = vector_store_module._build_ann_dense_backend("model-x")
+            backend = vector_store_module._build_ann_dense_backend("model-x", "b" * 40)
 
         assert isinstance(backend, FakeFAISSBackend)
         assert sizes == [8]
@@ -1433,9 +1439,10 @@ class TestGroundedAnnDenseBuilder:
         """A model without a reported dimension is probed."""
 
         class DimensionlessModel:
-            def __init__(self, model_name: str, device: str | None = None) -> None:
+            def __init__(self, model_name: str, *, device: str, revision: str) -> None:
                 self.model_name = model_name
                 self.device = device
+                assert revision == "c" * 40
 
             def get_sentence_embedding_dimension(self) -> int | None:
                 return None
@@ -1461,7 +1468,7 @@ class TestGroundedAnnDenseBuilder:
                 FakeFAISSBackend,
             ),
         ):
-            backend = vector_store_module._build_ann_dense_backend("model-y")
+            backend = vector_store_module._build_ann_dense_backend("model-y", "c" * 40)
 
         assert isinstance(backend, FakeFAISSBackend)
         assert captured["vector_size"] == 6

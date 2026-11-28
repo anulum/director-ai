@@ -80,6 +80,7 @@ def build_store(cfg: DirectorConfig) -> GroundTruthStore:
 
             backend = SentenceTransformerBackend(
                 model_name=cfg.embedding_model,
+                model_revision=cfg.embedding_model_revision or None,
             )
         except ImportError:
             logger.warning(

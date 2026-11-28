@@ -16,9 +16,18 @@ from typing import Any
 
 DEFAULT_NLI_MODEL = "yaxili96/FactCG-DeBERTa-v3-Large"
 DEFAULT_NLI_MODEL_REVISION = "0430e3509dbd28d2dff7a117c0eae25359ff3e80"
+DEFAULT_EMBEDDING_MODEL = "BAAI/bge-large-en-v1.5"
+DEFAULT_EMBEDDING_MODEL_REVISION = "d4aa6901d3a41ba39fb536a557fa166f842b0e09"
 
 MODEL_REVISION_REGISTRY: dict[str, str] = {
     DEFAULT_NLI_MODEL: DEFAULT_NLI_MODEL_REVISION,
+    DEFAULT_EMBEDDING_MODEL: DEFAULT_EMBEDDING_MODEL_REVISION,
+    "BAAI/bge-small-en-v1.5": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
+    "BAAI/bge-m3": "5617a9f61b028005a4858fdac845db406aefb181",
+    "sentence-transformers/all-MiniLM-L6-v2": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "all-MiniLM-L6-v2": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "Snowflake/snowflake-arctic-embed-l": "d8fb21ca8d905d2832ee8b96c894d3298964346b",
+    "colbert-ir/colbertv2.0": "c1e84128e85ef755c096a95bdb06b47793b13acf",
     "lytang/MiniCheck-DeBERTa-v3-Large": "2f2d01a54fa022a7ffadb76260e1ea8bc88c82bb",
     "lytang/MiniCheck-Flan-T5-Large": "96eafd01cee2d16cf81aaa2fb226b14f422a37b3",
     "bespokelabs/Bespoke-MiniCheck-7B": "1ed7786bcda3fa1dc35f7c4ed9e3f36b785d33b8",
@@ -59,6 +68,7 @@ MODEL_REVISION_REGISTRY: dict[str, str] = {
 }
 
 _URI_SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
+_HUB_COMMIT_RE = re.compile(r"[0-9a-fA-F]{40}")
 _EXPLICIT_PATH_PREFIXES = ("/", "./", "../", "~")
 
 
@@ -98,6 +108,45 @@ def resolve_model_revision(model_name: str, revision: str | None = None) -> str 
         )
 
     return None
+
+
+def resolve_retrieval_model(
+    model_name: str, revision: str | None = None
+) -> tuple[str, str | None]:
+    """Resolve a model to an existing local path or an immutable Hub reference.
+
+    Parameters
+    ----------
+    model_name : str
+        Local model path or Hugging Face repository identifier.
+    revision : str or None
+        An explicit full commit SHA, or None to use the registry.
+
+    Returns
+    -------
+    tuple of str and str or None
+        The resolved local path and None, or the Hub ID and its commit SHA.
+
+    Raises
+    ------
+    ValueError
+        If the name is empty, a local path is missing, or a Hub pin is missing
+        or mutable.
+    """
+    if not model_name.strip():
+        raise ValueError("retrieval model name must not be empty")
+    path = Path(model_name).expanduser()
+    if path.exists():
+        return str(path.resolve()), None
+    if _is_explicit_local_reference(model_name):
+        raise ValueError(f"local retrieval model path does not exist: {model_name!r}")
+    resolved = resolve_model_revision(model_name, revision)
+    if resolved is None or not _HUB_COMMIT_RE.fullmatch(resolved):
+        raise ValueError(
+            f"remote model {model_name!r} requires an explicit immutable revision "
+            "(a full commit SHA)"
+        )
+    return model_name, resolved.lower()
 
 
 def _redact_local_detail(model_name: str) -> str:

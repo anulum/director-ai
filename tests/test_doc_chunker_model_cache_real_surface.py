@@ -31,18 +31,28 @@ def test_doc_chunker_model_cache_unit_guard_has_real_surface_companion() -> None
     assert "tests/test_doc_chunker_model_cache_real_surface.py" in category
 
 
+@pytest.mark.parametrize("legacy_device_parameter", [False, True])
 def test_semantic_split_reuses_cached_sentence_transformer_model(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, legacy_device_parameter: bool
 ) -> None:
     """Repeated public semantic splits should reuse one loaded model instance."""
-    initialisations: list[tuple[str, str | None]] = []
+    initialisations: list[tuple[str, str | None, str]] = []
+    device_moves: list[str] = []
     encoded_batches: list[tuple[list[str], bool]] = []
 
     class FakeSentenceTransformer:
         """Sentence-transformers-compatible fake with observable construction."""
 
-        def __init__(self, model_name: str, device: str | None = None) -> None:
-            initialisations.append((model_name, device))
+        def __init__(
+            self, model_name: str, *, revision: str, device: str | None = None
+        ) -> None:
+            if legacy_device_parameter and device is not None:
+                raise TypeError("device keyword not supported")
+            initialisations.append((model_name, device, revision))
+
+        def to(self, device: str) -> None:
+            """Record the device selected by the compatibility path."""
+            device_moves.append(device)
 
         def encode(
             self,
@@ -75,7 +85,14 @@ def test_semantic_split_reuses_cached_sentence_transformer_model(
     finally:
         doc_chunker._sentence_transformer_model.cache_clear()
 
-    assert initialisations == [("all-MiniLM-L6-v2", "cpu")]
+    assert initialisations == [
+        (
+            "all-MiniLM-L6-v2",
+            None if legacy_device_parameter else "cpu",
+            "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        )
+    ]
+    assert device_moves == (["cpu"] if legacy_device_parameter else [])
     assert len(encoded_batches) == 2
     assert all(show_progress is False for _sentences, show_progress in encoded_batches)
     assert first_chunks == second_chunks

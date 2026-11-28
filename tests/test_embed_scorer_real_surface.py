@@ -41,12 +41,14 @@ class _FakeSentenceTransformer:
         *,
         device: str,
         cache_folder: str | None,
+        revision: str | None,
     ) -> None:
         self.initialisations.append(
             {
                 "model_name": model_name,
                 "device": device,
                 "cache_folder": cache_folder,
+                "revision": revision,
             }
         )
 
@@ -124,6 +126,7 @@ def test_embed_profile_build_scorer_uses_registered_embedding_backend(
             "model_name": "BAAI/bge-small-en-v1.5",
             "device": "cpu",
             "cache_folder": None,
+            "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
         }
     ]
     assert _FakeSentenceTransformer.calls

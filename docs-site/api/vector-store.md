@@ -243,6 +243,12 @@ store = VectorGroundTruthStore(backend=backend)
 
 ### SentenceTransformerBackend
 
+The built-in embedding model uses a registered commit. For another Hub model,
+pass its full commit SHA as `model_revision`. The grounded factory takes
+`embedding_model_revision`. An existing local checkpoint path works without a
+Hub pin in either interface. ColBERT resolves Hub checkpoints to local
+snapshots at the registered or explicitly specified `model_revision`.
+
 ```python
 from director_ai.core.retrieval.vector_store import SentenceTransformerBackend
 

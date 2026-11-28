@@ -247,6 +247,7 @@ class EmbedBackendWrapper(ScorerBackend):
             model_name=kwargs.get("model_name", "BAAI/bge-small-en-v1.5"),
             device=kwargs.get("device", "cpu"),
             cache_dir=kwargs.get("cache_dir"),
+            model_revision=kwargs.get("model_revision"),
         )
 
     def score(self, premise: str, hypothesis: str) -> float:

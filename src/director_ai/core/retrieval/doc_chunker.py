@@ -21,6 +21,7 @@ from functools import lru_cache
 from typing import Any
 
 from ..mandatory import mandatory_execution
+from ..model_revisions import resolve_retrieval_model
 
 try:
     from backfire_kernel import rust_split_sentences, rust_sum_f64
@@ -262,10 +263,11 @@ def _embed_sentences(sentences: list[str]) -> Any:
 def _sentence_transformer_model() -> Any:
     from sentence_transformers import SentenceTransformer
 
+    name, revision = resolve_retrieval_model("all-MiniLM-L6-v2")
     try:
-        return SentenceTransformer("all-MiniLM-L6-v2", device="cpu")
+        return SentenceTransformer(name, device="cpu", revision=revision)
     except TypeError:
-        model = SentenceTransformer("all-MiniLM-L6-v2")
+        model = SentenceTransformer(name, revision=revision)
         to_cpu = getattr(model, "to", None)
         if callable(to_cpu):
             to_cpu("cpu")

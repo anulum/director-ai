@@ -152,6 +152,10 @@ result = vs.verify(
 
 By default, traceability is lexical so `VerifiedScorer()` has no heavyweight runtime dependency. Production deployments can inject a semantic scorer that implements `score(premise, hypothesis) -> float`, including `EmbedBackend` from `director-ai[embed]`.
 
+`EmbedBackend` uses a registered commit for its default checkpoint. For an
+unregistered Hub checkpoint, pass its full commit SHA as `model_revision`.
+You can also supply an existing local model path.
+
 ```python
 from director_ai import VerifiedScorer
 from director_ai.core.scoring.embed_scorer import EmbedBackend

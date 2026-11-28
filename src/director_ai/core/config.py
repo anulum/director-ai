@@ -41,6 +41,10 @@ from .config_profiles import (
     ProfileMetadata as ProfileMetadata,
 )
 from .config_validation import validate_and_normalize
+from .model_revisions import (
+    DEFAULT_EMBEDDING_MODEL,
+    MODEL_REVISION_REGISTRY,
+)
 
 if TYPE_CHECKING:
     from .calibration.recall_correctness_client import RemanentiaCorrectnessClient
@@ -198,8 +202,8 @@ class DirectorConfig:
 
     # Vector store
     vector_backend: str = "memory"
-    embedding_model: str = "BAAI/bge-large-en-v1.5"
-    embedding_model_revision: str = "d4aa6901d3a41ba39fb536a557fa166f842b0e09"
+    embedding_model: str = DEFAULT_EMBEDDING_MODEL
+    embedding_model_revision: str = ""
     embedding_base_url: str = ""
     embedding_api_key: str = ""
     embedding_timeout_s: float = 10.0
@@ -771,7 +775,10 @@ class DirectorConfig:
             "mode": self.mode,
             "vector_backend": self.vector_backend,
             "embedding_model": self.embedding_model,
-            "embedding_model_revision": self.embedding_model_revision,
+            "embedding_model_revision": (
+                self.embedding_model_revision
+                or MODEL_REVISION_REGISTRY.get(self.embedding_model, "")
+            ),
             "hybrid": {
                 "enabled": self.hybrid_retrieval
                 and self.vector_backend != "remanentia"
