@@ -28,8 +28,14 @@ _INTENT = "Answer billing questions about refunds and invoices."
 
 
 def _guard() -> ProductionGuard:
-    """Return a real guard without a model-backed NLI requirement."""
-    return ProductionGuard(DirectorConfig(use_nli=False, llm_provider="mock"))
+    """Build a real guard for the deterministic sanitizer and score checks."""
+    config = DirectorConfig(
+        use_nli=False,
+        hybrid_retrieval=False,
+        reranker_enabled=False,
+        llm_provider="mock",
+    )
+    return ProductionGuard(config)
 
 
 def test_an_injected_query_reaches_stage_one() -> None:
