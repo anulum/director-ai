@@ -52,8 +52,14 @@ def _load_app() -> HfSpaceApp:
     return cast(HfSpaceApp, importlib.import_module("demo.app"))
 
 
-async def _call_profile_callback(app: GradioBlocks) -> Mapping[str, object]:
-    """Call the registered profile callback through the Gradio app registry."""
+async def _build_app() -> GradioBlocks:
+    """Build the real Blocks app inside the running test event loop."""
+    return _load_app().build_app()
+
+
+async def _call_profile_callback() -> Mapping[str, object]:
+    """Build Blocks and call its profile callback on the same running loop."""
+    app = await _build_app()
     return await app.call_function(4, ["medical"])
 
 
@@ -71,7 +77,7 @@ def test_hf_space_app_builds_checked_in_gradio_blocks() -> None:
     """The checked-in Space app should build a real Gradio Blocks object."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        app = _load_app().build_app()
+        app = asyncio.run(_build_app())
 
     assert type(app).__name__ == "Blocks"
     assert callable(getattr(app, "launch", None))
@@ -193,8 +199,7 @@ def test_hf_space_public_callbacks_cover_success_and_warning_paths() -> None:
 
 def test_hf_space_profile_tab_callback_runs_through_gradio_registry() -> None:
     """The real Gradio app should execute the registered profile callback."""
-    app = _load_app().build_app()
-    result = asyncio.run(_call_profile_callback(app))
+    result = asyncio.run(_call_profile_callback())
     prediction = result["prediction"]
 
     assert isinstance(prediction, str)
