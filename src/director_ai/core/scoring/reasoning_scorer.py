@@ -128,9 +128,11 @@ class ReasoningScorer:
         privacy_mode: bool = False,
         max_new_tokens: int = 256,
         cost_callback: CostCallback | None = None,
+        api_key: str | None = None,
     ) -> None:
         if not 0.0 < escalation_margin <= 0.5:
             raise ValueError("escalation_margin must be in (0, 0.5]")
+        self._api_key = api_key
         self.provider = provider
         self.model = model
         self.model_revision = model_revision
@@ -362,9 +364,7 @@ class ReasoningScorer:
 
     # -- External API backend ----------------------------------------------
 
-    def _api_generate(  # pragma: no cover -- requires network + SDK
-        self, messages: list[dict[str, str]]
-    ) -> str | None:
+    def _api_generate(self, messages: list[dict[str, str]]) -> str | None:
         import time
 
         model = self.model or self._DEFAULT_MODELS.get(self.provider, "")
@@ -376,7 +376,11 @@ class ReasoningScorer:
                 if self.provider == "openai":
                     import openai
 
-                    client: Any = openai.OpenAI()
+                    client: Any = (
+                        openai.OpenAI(api_key=self._api_key)
+                        if self._api_key is not None
+                        else openai.OpenAI()
+                    )
                     result = client.chat.completions.create(
                         model=model,
                         messages=cast(Any, messages),
@@ -393,7 +397,11 @@ class ReasoningScorer:
                 if self.provider == "anthropic":
                     import anthropic
 
-                    aclient: Any = anthropic.Anthropic()
+                    aclient: Any = (
+                        anthropic.Anthropic(api_key=self._api_key)
+                        if self._api_key is not None
+                        else anthropic.Anthropic()
+                    )
                     aresult = aclient.messages.create(
                         model=model,
                         max_tokens=self.max_new_tokens,
@@ -421,6 +429,8 @@ class ReasoningScorer:
                 if attempt < len(self._RETRY_BACKOFF):
                     time.sleep(self._RETRY_BACKOFF[attempt])
         logger.warning(
-            "reasoning tier failed after %d attempts: %s", self._RETRY_MAX, last_exc
+            "reasoning tier failed after %d attempts: %s",
+            self._RETRY_MAX,
+            type(last_exc).__name__ if self._api_key is not None else last_exc,
         )
         return None

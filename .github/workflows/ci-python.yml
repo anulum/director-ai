@@ -111,6 +111,7 @@ jobs:
         run: |
           pip install --require-hashes --no-deps -r requirements/ci-dev.txt
           pip install --require-hashes --no-deps -r requirements/ci-inference.txt
+          pip install --require-hashes --no-deps -r requirements/ci-managed-credentials.txt
           pip install --require-hashes -r requirements/quality-protobuf.txt
           maturin build --release --manifest-path backfire-kernel/crates/backfire-ffi/Cargo.toml --out dist/backfire-kernel
           python -m pip install --force-reinstall --no-deps --no-index dist/backfire-kernel/backfire_kernel-*.whl

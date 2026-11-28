@@ -26,7 +26,9 @@ Production-ready FastAPI server exposing Director-AI scoring over HTTP.
     from director_ai.server import create_app
 
     app = create_app()
-    # Run with: uvicorn director_ai.server:app --host 0.0.0.0 --port 8080
+
+    # Launch the factory directly when using Uvicorn:
+    # uvicorn director_ai.server:create_app --factory --host 0.0.0.0 --port 8080
     ```
 
 === "Docker"
@@ -34,6 +36,12 @@ Production-ready FastAPI server exposing Director-AI scoring over HTTP.
     ```bash
     docker build -t director-ai . && docker run -p 8080:8080 director-ai
     ```
+
+With a managed secrets backend, each HTTP worker obtains credentials during
+application creation. A caller that passes a `DirectorConfig` explicitly
+keeps that configuration's authentication and tenant settings. See the
+[production credential setup](../deployment/production.md#worker-local-credentials)
+for backend selection and Vault Agent file requirements.
 
 ## Endpoints
 

@@ -20,10 +20,14 @@ Advanced/Labs uses are subject to the [permanent Use Limitation](docs-site/licen
 ## Development Setup
 
 ```bash
-pip install -e ".[dev,research]"
+pip install -e ".[dev,research,vault,azure,openai,anthropic]"
 make install-hooks
 pytest tests/ -v
 ```
+
+The managed-credential integration tests use the Vault, Azure, OpenAI and
+Anthropic SDKs against local fixtures. The Python CI partitions install the
+hash-pinned SDKs from `requirements/ci-managed-credentials.txt`.
 
 The notebook and Python typing profile tests run the native check with the
 pinned quality interpreter. Set `DIRECTOR_QUALITY_PYTHON` to it before the full suite, as

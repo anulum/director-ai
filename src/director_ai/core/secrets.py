@@ -21,10 +21,10 @@ name; :class:`EnvSecretsBackend` is the default (reads ``os.environ``), and
 :class:`VaultSecretsBackend`, :class:`AWSSecretsManagerBackend` and
 :class:`AzureKeyVaultBackend` pull from HashiCorp Vault, AWS Secrets Manager and
 Azure Key Vault respectively (their SDKs are imported lazily, so none is a hard
-dependency). :class:`SecretsProvider` wraps a backend with TTL caching and a
-:meth:`SecretsProvider.hydrate_environ` step that loads the managed secrets into
-``os.environ`` at startup — so every existing ``os.environ.get(...)`` call site
-transparently resolves from the backend without being rewritten.
+dependency). :class:`SecretsProvider` wraps a backend with TTL caching for
+worker-local HTTP credential resolution. Callers that need to export values
+explicitly can use :meth:`SecretsProvider.hydrate_environ` to write them to
+``os.environ``.
 
 Key rotation
 ------------
@@ -243,6 +243,8 @@ class VaultSecretsBackend:
     ----------
     url, token:
         Vault address and token. Fall back to ``VAULT_ADDR`` / ``VAULT_TOKEN``.
+    token_file:
+        Exclusive owner-only Vault Agent token sink. Read again per lookup.
     mount, path:
         KV v2 mount point and secret path.
     field_map:
@@ -261,15 +263,30 @@ class VaultSecretsBackend:
         *,
         url: str | None = None,
         token: str | None = None,
+        token_file: str | os.PathLike[str] | None = None,
         mount: str = "secret",
         path: str = "director-ai",
         field_map: Mapping[str, str] | None = None,
         path_map: Mapping[str, str] | None = None,
+        _environment: Mapping[str, str] | None = None,
     ) -> None:
-        self._url = url or os.environ.get("VAULT_ADDR", "")
-        self._token = token or os.environ.get("VAULT_TOKEN", "")
-        if not self._url or not self._token:
-            raise ValueError("Vault url/token required (VAULT_ADDR / VAULT_TOKEN)")
+        environment = os.environ if _environment is None else _environment
+        self._url = url or environment.get("VAULT_ADDR", "")
+        self._token_file = token_file
+        self._token: str | None
+        if token_file is None:
+            self._token = token or environment.get("VAULT_TOKEN", "")
+            if not self._url or not self._token:
+                raise ValueError("Vault url/token required (VAULT_ADDR / VAULT_TOKEN)")
+        else:
+            from ._vault_token_file import read_vault_token_file
+
+            if token is not None:
+                raise ValueError("Vault token and token file are mutually exclusive")
+            if not self._url or not os.fspath(token_file).strip():
+                raise ValueError("Vault address and token-file path are required")
+            read_vault_token_file(token_file)
+            self._token = None
         self._mount = mount
         self._path = path
         self._field_map = dict(field_map or {})
@@ -277,20 +294,30 @@ class VaultSecretsBackend:
         self._client: object | None = None
         self._kv: _VaultKVv2 | None = None
 
+    def _connect(self, token: str) -> object:
+        """Construct an authenticated client with the already resolved token."""
+        try:
+            import hvac
+        except ImportError as exc:  # pragma: no cover - import guard
+            raise ImportError(
+                "VaultSecretsBackend requires 'hvac' (pip install director-ai[vault])"
+            ) from exc
+        return hvac.Client(url=self._url, token=token)
+
     def _get_client(self) -> object:
+        """Return the reusable Vault client for the existing static mode."""
         if self._client is None:
-            try:
-                import hvac
-            except ImportError as exc:  # pragma: no cover - import guard
-                raise ImportError(
-                    "VaultSecretsBackend requires 'hvac' "
-                    "(pip install director-ai[vault])"
-                ) from exc
-            self._client = hvac.Client(url=self._url, token=self._token)
+            if self._token is None:
+                raise ValueError("Static Vault token unavailable in file mode")
+            self._client = self._connect(self._token)
         return self._client
 
     def _kv_engine(self) -> _VaultKVv2:
-        """Return the checked KV v2 engine of the client, built once."""
+        """Return a fresh file-authenticated or reusable static KV v2 engine."""
+        if self._token_file is not None:
+            from ._vault_token_file import read_vault_token_file
+
+            return _vault_kv_v2(self._connect(read_vault_token_file(self._token_file)))
         if self._kv is None:
             self._kv = _vault_kv_v2(self._get_client())
         return self._kv
@@ -340,11 +367,13 @@ class AWSSecretsManagerBackend:
         secret_id: str = "director-ai",
         secret_id_map: Mapping[str, str] | None = None,
         client: object | None = None,
+        _environment: Mapping[str, str] | None = None,
     ) -> None:
+        environment = os.environ if _environment is None else _environment
         self._region = (
             region_name
-            or os.environ.get("AWS_REGION")
-            or os.environ.get("AWS_DEFAULT_REGION")
+            or environment.get("AWS_REGION")
+            or environment.get("AWS_DEFAULT_REGION")
         )
         self._secret_id = secret_id
         self._secret_id_map = dict(secret_id_map or {})
@@ -408,6 +437,8 @@ class AzureKeyVaultBackend:
         Optional pre-built client with a callable ``get_secret(name)``;
         anything else raises ``TypeError``. Defaults to a lazily built
         ``SecretClient``.
+    strict_not_found:
+        Treat only a missing secret as absent when bootstrapping a server.
     """
 
     def __init__(
@@ -417,8 +448,12 @@ class AzureKeyVaultBackend:
         credential: object | None = None,
         name_map: Mapping[str, str] | None = None,
         client: object | None = None,
+        strict_not_found: bool = False,
+        _environment: Mapping[str, str] | None = None,
     ) -> None:
-        self._vault_url = vault_url or os.environ.get("AZURE_KEY_VAULT_URL", "")
+        environment = os.environ if _environment is None else _environment
+        self._strict_not_found = strict_not_found
+        self._vault_url = vault_url or environment.get("AZURE_KEY_VAULT_URL", "")
         if not self._vault_url and client is None:
             raise ValueError("Azure vault_url required (AZURE_KEY_VAULT_URL)")
         self._credential = credential
@@ -458,7 +493,17 @@ class AzureKeyVaultBackend:
         azure_name = self._name_map.get(name) or self._azurify(name)
         try:
             secret = client.get_secret(azure_name)
-        except Exception:  # noqa: BLE001 - SDK raises ResourceNotFoundError
+        except Exception as error:
+            if self._strict_not_found:
+                from azure.core.exceptions import ResourceNotFoundError
+
+                if (
+                    not isinstance(error, ResourceNotFoundError)
+                    or error.status_code != 404
+                    or getattr(error.error, "code", None)
+                    not in (None, "SecretNotFound")
+                ):
+                    raise
             return None
         value: object = getattr(secret, "value", None)
         return _secret_text(value)
@@ -565,27 +610,38 @@ class SecretsProvider:
 
 
 def build_backend_from_env() -> SecretsBackend:
-    """Construct a backend from ``DIRECTOR_SECRETS_BACKEND``.
+    """Construct a backend from the current process environment.
 
-    Values: ``env`` (default), ``vault``, ``aws``, ``azure``. Each backend reads
-    its own connection settings from the environment (``VAULT_ADDR`` etc.), so
-    selecting a managed backend is one env var plus that backend's standard
-    connection variables.
+    Select ``env`` (default), ``vault``, ``aws`` or ``azure`` by setting
+    ``DIRECTOR_SECRETS_BACKEND`` and the selected backend's connection
+    variables.
     """
-    kind = os.environ.get("DIRECTOR_SECRETS_BACKEND", "env").strip().lower()
+    return _build_backend_from_environment(os.environ)
+
+
+def _build_backend_from_environment(
+    environment: Mapping[str, str], *, strict_azure: bool = False
+) -> SecretsBackend:
+    """Resolve Director-owned backend settings from the supplied input."""
+    kind = environment.get("DIRECTOR_SECRETS_BACKEND", "env").strip().lower()
     if kind in ("", "env"):
-        return EnvSecretsBackend(prefix=os.environ.get("DIRECTOR_SECRETS_PREFIX", ""))
+        return EnvSecretsBackend(prefix=environment.get("DIRECTOR_SECRETS_PREFIX", ""))
     if kind == "vault":
         return VaultSecretsBackend(
-            mount=os.environ.get("DIRECTOR_VAULT_MOUNT", "secret"),
-            path=os.environ.get("DIRECTOR_VAULT_PATH", "director-ai"),
+            token_file=environment.get("DIRECTOR_VAULT_TOKEN_FILE"),
+            mount=environment.get("DIRECTOR_VAULT_MOUNT", "secret"),
+            path=environment.get("DIRECTOR_VAULT_PATH", "director-ai"),
+            _environment=environment,
         )
     if kind == "aws":
         return AWSSecretsManagerBackend(
-            secret_id=os.environ.get("DIRECTOR_AWS_SECRET_ID", "director-ai"),
+            secret_id=environment.get("DIRECTOR_AWS_SECRET_ID", "director-ai"),
+            _environment=environment,
         )
     if kind == "azure":
-        return AzureKeyVaultBackend()
+        return AzureKeyVaultBackend(
+            strict_not_found=strict_azure, _environment=environment
+        )
     raise ValueError(f"unknown DIRECTOR_SECRETS_BACKEND: {kind!r}")
 
 

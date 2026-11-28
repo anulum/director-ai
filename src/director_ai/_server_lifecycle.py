@@ -26,13 +26,15 @@ import functools
 import logging
 from collections.abc import AsyncIterator
 from contextlib import ExitStack, asynccontextmanager
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from .core.config import DirectorConfig
 from .core.metrics import metrics
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
+
+    from ._server_managed_secrets import _WorkerCredentials
 
 logger = logging.getLogger("DirectorAI.Server")
 
@@ -41,7 +43,19 @@ __all__ = [
 ]
 
 
-def _build_coherence_agent(cfg: DirectorConfig, scorer: Any, store: Any) -> Any:
+class _AuditCredentials(TypedDict, total=False):
+    """Optional explicit signing input for the worker's two audit stores."""
+
+    hmac_secret: str | None
+
+
+def _build_coherence_agent(
+    cfg: DirectorConfig,
+    scorer: Any,
+    store: Any,
+    *,
+    provider_key: str | None = None,
+) -> Any:
     """Assemble a ``CoherenceAgent`` wired to a scorer, store, and config.
 
     Shared by the startup bootstrap and the live scorer hot-swap so both paths
@@ -63,8 +77,8 @@ def _build_coherence_agent(cfg: DirectorConfig, scorer: Any, store: Any) -> Any:
         agent_kwargs["llm_api_url"] = cfg.llm_api_url
     elif cfg.llm_provider in ("openai", "anthropic"):
         agent_kwargs["provider"] = cfg.llm_provider
-        if cfg.llm_api_key:
-            agent_kwargs["api_key"] = cfg.llm_api_key
+        if key := cfg.llm_api_key or provider_key:
+            agent_kwargs["api_key"] = key
         logger.info("LLM provider: %s", cfg.llm_provider)
     contradiction_halt = cfg.build_contradiction_halt(store)
     if contradiction_halt is not None:
@@ -98,8 +112,18 @@ def _swap_scorer(state: dict[str, Any], model_path: str) -> None:
     cfg: DirectorConfig = state["config"]
     store = state["store"]
     new_cfg = dataclasses.replace(cfg, nli_model=model_path)
-    new_scorer = new_cfg.build_scorer(store=store)
-    new_agent = _build_coherence_agent(new_cfg, new_scorer, store)
+    provider_keys: dict[str, str] | None = state.get("provider_keys")
+    if provider_keys is None:
+        new_scorer = new_cfg.build_scorer(store=store)
+        new_agent = _build_coherence_agent(new_cfg, new_scorer, store)
+    else:
+        new_scorer = new_cfg.build_scorer(store=store, provider_keys=provider_keys)
+        new_agent = _build_coherence_agent(
+            new_cfg,
+            new_scorer,
+            store,
+            provider_key=provider_keys.get(new_cfg.llm_provider),
+        )
     new_batch = BatchProcessor(new_agent, max_concurrency=new_cfg.batch_max_concurrency)
     state["config"] = new_cfg
     state["scorer"] = new_scorer
@@ -145,11 +169,26 @@ async def _serve(app: FastAPI, audit_resources: ExitStack) -> AsyncIterator[None
     """Assemble server state and retain each configured audit sink."""
     cfg = app.state.config
 
-    from .core.license import load_license
+    from .core.license import _WorkerLicenseInputs, load_license
 
-    lic = load_license()
+    managed: _WorkerCredentials | None = getattr(app.state, "managed_credentials", None)
+    if managed is None:
+        lic = load_license()
+    else:
+        key = managed.get("DIRECTOR_LICENSE_KEY") or ""
+        lic = load_license(
+            _worker=_WorkerLicenseInputs(
+                key=key,
+                polar_token=managed.polar_token,
+                legacy_key=functools.partial(
+                    managed.get, "DIRECTOR_LICENSE_SIGNING_KEY"
+                ),
+            )
+        )
     app.state._license = lic
-    if lic.is_commercial:
+    if managed is not None:
+        logger.info("Director-AI licence tier: %s", lic.tier)
+    elif lic.is_commercial:
         logger.info(
             "Director-AI v%s — Licensed to %s (%s tier)",
             __import__("director_ai").__version__,
@@ -212,8 +251,16 @@ async def _serve(app: FastAPI, audit_resources: ExitStack) -> AsyncIterator[None
         logger.info("Enterprise PII Redaction enabled")
 
     store = cfg.build_store()
-    scorer = cfg.build_scorer(store=store)
-    agent = _build_coherence_agent(cfg, scorer, store)
+    if managed is None:
+        scorer = cfg.build_scorer(store=store)
+        agent = _build_coherence_agent(cfg, scorer, store)
+    else:
+        provider_keys = managed.provider_keys(cfg)
+        scorer = cfg.build_scorer(store=store, provider_keys=provider_keys)
+        agent = _build_coherence_agent(
+            cfg, scorer, store, provider_key=provider_keys.get(cfg.llm_provider)
+        )
+        app.state._state["provider_keys"] = provider_keys
     batch_proc = BatchProcessor(agent, max_concurrency=cfg.batch_max_concurrency)
 
     stats = None
@@ -254,9 +301,16 @@ async def _serve(app: FastAPI, audit_resources: ExitStack) -> AsyncIterator[None
         _activate_scorer, app.state._state
     )
 
+    audit_credentials: _AuditCredentials = {}
+    if managed is not None and (
+        cfg.audit_log_path or cfg.audit_postgres_url or cfg.compliance_db_path
+    ):
+        audit_credentials["hmac_secret"] = managed.get("DIRECTOR_AUDIT_HMAC_SECRET")
     if cfg.audit_log_path or cfg.audit_postgres_url:
         audit_logger = AuditLogger(
-            path=cfg.audit_log_path, production_mode=cfg.production_mode
+            path=cfg.audit_log_path,
+            production_mode=cfg.production_mode,
+            **audit_credentials,
         )
         if cfg.audit_postgres_url:
             from .enterprise.audit_pg import PostgresAuditSink
@@ -292,6 +346,7 @@ async def _serve(app: FastAPI, audit_resources: ExitStack) -> AsyncIterator[None
             cfg.compliance_db_path,
             redactor=app.state._state.get("redactor"),
             strict_mode=getattr(cfg, "audit_strict_mode", False),
+            **audit_credentials,
         )
         app.state._state["compliance_log"] = c_log
         app.state._state["compliance_reporter"] = ComplianceReporter(c_log)

@@ -87,6 +87,7 @@ class LLMJudge:
         cost_callback: Callable[[str, int, int], None] | None = None,
         rubric: bool = False,
         ensemble_n: int = 1,
+        api_key: str | None = None,
     ) -> None:
         if not isinstance(rubric, bool):
             raise ValueError("rubric must be a boolean")
@@ -94,6 +95,7 @@ class LLMJudge:
             raise ValueError("ensemble_n must be an integer")
         if not 1 <= ensemble_n <= 5:
             raise ValueError("ensemble_n must be between 1 and 5")
+        self._api_key = api_key
         self.provider = provider
         self.model = model
         self.model_revision = model_revision
@@ -551,7 +553,11 @@ class LLMJudge:
                 if self.provider == "openai":
                     import openai
 
-                    openai_client: Any = openai.OpenAI()
+                    openai_client: Any = (
+                        openai.OpenAI(api_key=self._api_key)
+                        if self._api_key is not None
+                        else openai.OpenAI()
+                    )
                     openai_messages: list[dict[str, str]] = (
                         judge_prompt
                         if isinstance(judge_prompt, list)
@@ -573,7 +579,11 @@ class LLMJudge:
                 if self.provider == "anthropic":
                     import anthropic
 
-                    anthropic_client: Any = anthropic.Anthropic()
+                    anthropic_client: Any = (
+                        anthropic.Anthropic(api_key=self._api_key)
+                        if self._api_key is not None
+                        else anthropic.Anthropic()
+                    )
                     if isinstance(judge_prompt, list):
                         system_prompt = judge_prompt[0]["content"]
                         messages = judge_prompt[1:]
@@ -614,7 +624,7 @@ class LLMJudge:
         logger.warning(
             "LLM judge failed after %d attempts: %s",
             self._JUDGE_RETRY_MAX,
-            last_exc,
+            type(last_exc).__name__ if self._api_key is not None else last_exc,
         )
         return None
 

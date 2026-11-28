@@ -139,6 +139,9 @@ class CoherenceScorer(ReviewPipelineMixin):
         minicheck_variant: str = "deberta-v3-large",
         claim_decomposition_provider: str = "",
         claim_decomposition_model: str = "",
+        llm_judge_api_key: str | None = None,
+        claim_decomposition_api_key: str | None = None,
+        reasoning_api_key: str | None = None,
     ) -> None:
         """Initialise backend, cache, threshold, and escalation state.
 
@@ -237,6 +240,7 @@ class CoherenceScorer(ReviewPipelineMixin):
             claim_decomposer = AtomicClaimDecomposer(
                 provider=claim_decomposition_provider,
                 model=claim_decomposition_model,
+                api_key=claim_decomposition_api_key,
             )
         self._claim_decomposition_provider = claim_decomposition_provider
 
@@ -357,6 +361,7 @@ class CoherenceScorer(ReviewPipelineMixin):
             privacy_mode=privacy_mode,
             rubric=llm_judge_rubric,
             ensemble_n=llm_judge_ensemble,
+            api_key=llm_judge_api_key,
         )
         # Backward-compat aliases used by tests
         self._llm_judge_enabled = self._judge.enabled
@@ -370,6 +375,7 @@ class CoherenceScorer(ReviewPipelineMixin):
             model=reasoning_model,
             model_revision=reasoning_model_revision,
             escalation_margin=reasoning_escalation_margin,
+            api_key=reasoning_api_key,
             device=nli_device,
             privacy_mode=privacy_mode,
         )

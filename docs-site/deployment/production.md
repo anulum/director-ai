@@ -180,6 +180,30 @@ The standalone Rust scorer provides heuristic scoring for profiles
 that allow it. Explicit backend choices still pass through the same
 model requirement check.
 
+## Worker-local credentials
+
+Set `DIRECTOR_SECRETS_BACKEND` to `vault`, `aws` or `azure` on the HTTP
+service and install the corresponding extra. Each worker resolves its own
+credentials when it creates the application. A non-empty credential supplied
+by the operator in the environment takes precedence over the backend.
+Credentials returned by the backend stay with the application. Existing
+production checks still apply, including the audit salt, tenant authentication,
+knowledge-write signing and scorer configuration. Start the managed HTTP CLI
+with `director-ai serve --production` when production mode is selected.
+
+For a Vault Agent file sink, set `VAULT_ADDR` to the Vault address and
+`DIRECTOR_VAULT_TOKEN_FILE` to the sink path. Use a regular file owned by the
+worker's effective user, with no group or other access, such as mode `0600`.
+The file must contain one raw token, with at most a final LF or CRLF. The
+worker reads the current file on each uncached Vault lookup. Replacing the
+file does not change credentials already bound to a running application.
+Restart workers when rotating application credentials.
+
+If `DIRECTOR_VAULT_TOKEN_FILE` is absent, the static `VAULT_TOKEN` mode
+remains available. Setting the file variable selects file mode exclusively.
+An empty or unsafe file or a failed backend request prevents the affected
+startup from proceeding.
+
 ## Calibrate on deployment traffic
 
 Use reviewed requests from the target model, domain and retrieval path.

@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast
 
@@ -541,7 +542,9 @@ class DirectorConfig:
         return cls(**cls._environment_fields(prefix))
 
     @classmethod
-    def _environment_fields(cls, prefix: str = "DIRECTOR_") -> dict[str, Any]:
+    def _environment_fields(
+        cls, prefix: str = "DIRECTOR_", *, values: Mapping[str, str] | None = None
+    ) -> dict[str, Any]:
         """Return the fields the environment sets, parsed as :meth:`from_env` does.
 
         This is the one step that reads ``<prefix><FIELD>`` variables, for
@@ -552,6 +555,8 @@ class DirectorConfig:
         ----------
         prefix : str
             The variable prefix.
+        values : Mapping of str to str or None
+            Optional worker-local input. Its errors do not echo input values.
 
         Returns
         -------
@@ -566,7 +571,8 @@ class DirectorConfig:
         kwargs: dict[str, Any] = {}
         field_map = {f.name.upper(): f for f in cls.__dataclass_fields__.values()}
 
-        for key, value in os.environ.items():
+        environment = os.environ if values is None else values
+        for key, value in environment.items():
             if not key.startswith(prefix):
                 continue
             field_name = key[len(prefix) :]
@@ -586,9 +592,13 @@ class DirectorConfig:
                     # for mypy without suppressing the check.
                     kwargs[fld.name] = _coerce(value, cast(str, fld.type))
                 except (ValueError, TypeError) as exc:
-                    raise ValueError(
-                        f"Invalid value for env var {key}={value!r}: {exc}",
-                    ) from exc
+                    if values is None:
+                        raise ValueError(
+                            f"Invalid value for env var {key}={value!r}: {exc}",
+                        ) from exc
+                else:
+                    continue
+                raise ValueError(f"Invalid value for env var {key}") from None
 
         return kwargs
 
@@ -653,6 +663,17 @@ class DirectorConfig:
         ValueError
             If the profile is unknown, or a variable cannot be parsed.
         """
+        return cls._from_profile_input(name, with_environment=with_environment)
+
+    @classmethod
+    def _from_profile_input(
+        cls,
+        name: str,
+        *,
+        with_environment: bool,
+        values: Mapping[str, str] | None = None,
+    ) -> DirectorConfig:
+        """Build a profile using one input for overrides and production fields."""
         profiles = PROFILE_DEFINITIONS
         if name not in profiles:
             raise ValueError(
@@ -663,9 +684,10 @@ class DirectorConfig:
         # profile value. With neither env var set, production_mode validation
         # fails closed (production_mode requires api_keys or api_key_tenant_map).
         if resolved.get("production_mode"):
-            env_keys = os.environ.get("DIRECTOR_API_KEYS", "").strip()
-            env_map = os.environ.get("DIRECTOR_API_KEY_TENANT_MAP", "").strip()
-            env_hmac = os.environ.get("DIRECTOR_KNOWLEDGE_WRITE_HMAC_KEYS", "").strip()
+            environment = os.environ if values is None else values
+            env_keys = environment.get("DIRECTOR_API_KEYS", "").strip()
+            env_map = environment.get("DIRECTOR_API_KEY_TENANT_MAP", "").strip()
+            env_hmac = environment.get("DIRECTOR_KNOWLEDGE_WRITE_HMAC_KEYS", "").strip()
             if env_keys:
                 resolved["api_keys"] = _parse_api_keys_env(env_keys)
             if env_map:
@@ -673,7 +695,7 @@ class DirectorConfig:
             if env_hmac:
                 resolved["knowledge_write_hmac_keys"] = env_hmac
         if with_environment:
-            overrides = cls._environment_fields()
+            overrides = cls._environment_fields(values=values)
             overrides.pop("profile", None)
             resolved.update(overrides)
         cfg = cls(**resolved)
@@ -714,9 +736,16 @@ class DirectorConfig:
         """Resolve the 'auto' scorer backend to the best available option."""
         return _resolve_scorer_backend(self)
 
-    def build_scorer(self, store: GroundTruthStore | None = None) -> CoherenceScorer:
-        """Construct a CoherenceScorer wired to all relevant config fields."""
-        return _build_scorer(self, store)
+    def build_scorer(
+        self,
+        store: GroundTruthStore | None = None,
+        *,
+        provider_keys: Mapping[str, str] | None = None,
+    ) -> CoherenceScorer:
+        """Build a scorer with optional explicit keys for its cloud providers."""
+        if provider_keys is None:
+            return _build_scorer(self, store)
+        return _build_scorer(self, store, provider_keys=provider_keys)
 
     def build_contradiction_halt(
         self,

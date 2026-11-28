@@ -19,6 +19,7 @@ fields is a distinct responsibility from holding and validating those fields.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -259,9 +260,12 @@ def resolve_scorer_backend(cfg: DirectorConfig) -> str:
 
 
 def build_scorer(
-    cfg: DirectorConfig, store: GroundTruthStore | None = None
+    cfg: DirectorConfig,
+    store: GroundTruthStore | None = None,
+    *,
+    provider_keys: Mapping[str, str] | None = None,
 ) -> CoherenceScorer:
-    """Construct a CoherenceScorer wired to all relevant config fields."""
+    """Construct the scorer and pass explicit worker keys when supplied."""
     from .metrics import metrics
     from .scoring.scorer import CoherenceScorer
 
@@ -318,6 +322,12 @@ def build_scorer(
         "onnx_batch_size": cfg.onnx_batch_size,
         "onnx_flush_timeout_ms": cfg.onnx_flush_timeout_ms,
     }
+    if provider_keys is not None:
+        kw["llm_judge_api_key"] = provider_keys.get(cfg.llm_judge_provider)
+        kw["claim_decomposition_api_key"] = provider_keys.get(
+            cfg.claim_decomposition_provider
+        )
+        kw["reasoning_api_key"] = provider_keys.get(cfg.reasoning_provider)
     if cfg.redis_url:
         try:
             from director_ai.enterprise.redis import RedisScoreCache

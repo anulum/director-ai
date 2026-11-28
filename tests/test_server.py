@@ -29,6 +29,8 @@ try:
 
     from director_ai.core.config import DirectorConfig
     from director_ai.server import create_app
+    from tests.test_secrets_real_surface import VaultEndpoint, _managed_app_environment
+    from tests.test_secrets_real_surface import vault_endpoint as vault_endpoint
 
     _FASTAPI_AVAILABLE = True
 except ImportError:
@@ -618,22 +620,32 @@ class TestServerCoverageGaps:
 
         assert app.state.config.profile == "fast"
 
-    def test_create_app_logs_loaded_managed_secrets(
-        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    def test_managed_startup_uses_operator_auth_without_logging_credentials(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        tmp_path: Path,
+        vault_endpoint: VaultEndpoint,
     ) -> None:
-        """Log the count retrieved from the managed secret backend."""
-        import director_ai.core.secrets as secrets_mod
+        """Keep operator precedence and backend credentials private at startup."""
+        sink = tmp_path / "vault-token"
+        sink.write_text("fixture-token-one", encoding="utf-8")
+        sink.chmod(0o600)
+        _managed_app_environment(monkeypatch, vault_endpoint, sink)
+        monkeypatch.setenv("DIRECTOR_API_KEYS", "synthetic-operator-managed-precedence")
 
-        monkeypatch.setattr(
-            secrets_mod,
-            "hydrate_managed_secrets",
-            lambda: {"DIRECTOR_API_KEY": "loaded"},
-        )
-
-        with caplog.at_level("INFO", logger="DirectorAI.Server"):
-            create_app(self._fast_config())
-
-        assert "Loaded 1 managed secret(s) from backend" in caplog.text
+        with caplog.at_level("INFO"), TestClient(create_app()) as client:
+            refused = client.get("/v1/config", headers={"X-API-Key": "first-key"})
+            accepted = client.get(
+                "/v1/config",
+                headers={"X-API-Key": "synthetic-operator-managed-precedence"},
+            )
+        assert refused.status_code == 401
+        assert accepted.status_code == 200, accepted.text
+        assert set(vault_endpoint.observed) == {"fixture-token-one"}
+        assert "first-key" not in caplog.text
+        assert "synthetic-operator-managed-precedence" not in caplog.text
+        assert "fixture-token-one" not in caplog.text
 
     def test_lifespan_logs_commercial_and_trial_license_branches(
         self, caplog: pytest.LogCaptureFixture

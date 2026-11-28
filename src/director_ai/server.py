@@ -232,16 +232,14 @@ def create_app(config: DirectorConfig | None = None) -> FastAPI:
     """Create and configure the FastAPI application."""
     _check_fastapi()
 
-    # Bridge managed secrets (Vault / AWS / Azure) into the environment before
-    # any config, license, or audit-salt read, so existing os.environ.get(...)
-    # call sites resolve from the backend. No-op for the default env backend.
-    from .core.secrets import hydrate_managed_secrets
+    from ._server_managed_secrets import worker_credentials
 
-    loaded_secrets = hydrate_managed_secrets()
-    if loaded_secrets:
-        logger.info("Loaded %d managed secret(s) from backend", len(loaded_secrets))
-
-    if config is None:
+    managed = worker_credentials()
+    if config is not None:
+        cfg = config
+    elif managed is not None:
+        cfg = managed.build_config()
+    else:
         import os
 
         profile = os.environ.get("DIRECTOR_PROFILE", "")
@@ -249,8 +247,6 @@ def create_app(config: DirectorConfig | None = None) -> FastAPI:
             cfg = DirectorConfig.from_profile(profile, with_environment=True)
         else:
             cfg = DirectorConfig.from_env()
-    else:
-        cfg = config
 
     # Fail fast: a production deployment must carry a per-installation audit salt,
     # never the shared legacy default (cross-tenant fingerprint correlation).
@@ -269,6 +265,7 @@ def create_app(config: DirectorConfig | None = None) -> FastAPI:
         lifespan=server_lifespan,
     )
     app.state.config = cfg
+    app.state.managed_credentials = managed
     app.state.router_mounts = {}
     app.state.start_time = _start_time
 

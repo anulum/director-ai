@@ -33,6 +33,7 @@ import hmac
 import json
 import logging
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -229,6 +230,11 @@ class LicenseInfo:
 
 def validate_key(key: str) -> LicenseInfo:
     """Validate a license key string (DAI-TIER-UUID format)."""
+    return _validate_key(key, show_tier=True)
+
+
+def _validate_key(key: str, *, show_tier: bool) -> LicenseInfo:
+    """Validate key syntax, with optional detail for standalone diagnostics."""
     if not key or not key.startswith("DAI-"):
         return LicenseInfo(message="No license key provided")
 
@@ -238,7 +244,9 @@ def validate_key(key: str) -> LicenseInfo:
 
     tier = parts[1].lower()
     if tier not in TIERS:
-        return LicenseInfo(message=f"Unknown tier: {tier}")
+        return LicenseInfo(
+            message=f"Unknown tier: {tier}" if show_tier else "Unknown tier"
+        )
 
     key_id = parts[2].strip()
     if not key_id:
@@ -274,6 +282,13 @@ def validate_file(path: str | Path) -> LicenseInfo:
         Validation result, including an invalid result for unreadable files
         and malformed JSON roots or field types.
     """
+    return _validate_file(path)
+
+
+def _validate_file(
+    path: str | Path, *, legacy_key: Callable[[], str | None] | None = None
+) -> LicenseInfo:
+    """Validate a licence file using its existing or an explicit legacy signer."""
     try:
         p = Path(path).expanduser()
         try:
@@ -320,12 +335,20 @@ def validate_file(path: str | Path) -> LicenseInfo:
                     f"or set {_LEGACY_HMAC_ENV}=1 during migration."
                 )
             )
-        try:
-            secret = _signing_secret()
-        except RuntimeError:
-            return LicenseInfo(
-                message="Signing key not configured; cannot validate license file"
-            )
+        if legacy_key is not None:
+            explicit = (legacy_key() or "").strip()
+            if not explicit:
+                return LicenseInfo(
+                    message="Signing key not configured; cannot validate license file"
+                )
+            secret = explicit.encode("utf-8")
+        else:
+            try:
+                secret = _signing_secret()
+            except RuntimeError:
+                return LicenseInfo(
+                    message="Signing key not configured; cannot validate license file"
+                )
         sig = data.get("signature", "")
         payload = {k: v for k, v in data.items() if k != "signature"}
         expected_sig = hmac.new(
@@ -370,7 +393,16 @@ def validate_file(path: str | Path) -> LicenseInfo:
     return info
 
 
-def load_license() -> LicenseInfo:
+@dataclass(frozen=True, repr=False)
+class _WorkerLicenseInputs:
+    """Private licence inputs that carry no repr of their credential values."""
+
+    key: str
+    polar_token: Callable[[], str]
+    legacy_key: Callable[[], str | None]
+
+
+def load_license(*, _worker: _WorkerLicenseInputs | None = None) -> LicenseInfo:
     """Load license from environment or file.
 
     Checks in order:
@@ -381,19 +413,31 @@ def load_license() -> LicenseInfo:
     5. Falls back to the open-core community tier (Apache-2.0 core + LicenseRef-BUSL-1.1-ANULUM-TDM
        advanced, free for non-production)
     """
-    key = os.environ.get("DIRECTOR_LICENSE_KEY", "").strip()
+    key = (
+        _worker.key
+        if _worker is not None
+        else os.environ.get("DIRECTOR_LICENSE_KEY", "")
+    ).strip()
     if key:
         polar_org_id = os.environ.get("DIRECTOR_AI_POLAR_ORG_ID", "").strip()
         if polar_org_id:
-            from director_ai.core.polar_license import validate_polar_key
+            from director_ai.core.polar_license import (
+                _validate_polar_key,
+                validate_polar_key,
+            )
 
-            polar_info = validate_polar_key(key, polar_org_id)
+            if _worker is None:
+                polar_info = validate_polar_key(key, polar_org_id)
+            else:
+                polar_info = _validate_polar_key(
+                    key, polar_org_id, worker_token=_worker.polar_token
+                )
             if polar_info.valid:
                 logger.info("License: %s (Polar)", polar_info.message)
                 return polar_info
             logger.warning("Polar license invalid: %s", polar_info.message)
 
-        key_info = validate_key(key)
+        key_info = _validate_key(key, show_tier=_worker is None)
         if key_info.valid:
             logger.warning(
                 "Bare DIRECTOR_LICENSE_KEY is not sufficient; "
@@ -404,17 +448,31 @@ def load_license() -> LicenseInfo:
 
     file_path = os.environ.get("DIRECTOR_LICENSE_FILE", "").strip()
     if file_path:
-        info = validate_file(file_path)
+        if _worker is None:
+            info = validate_file(file_path)
+        else:
+            info = _validate_file(file_path, legacy_key=_worker.legacy_key)
         if info.valid:
-            logger.info("License: %s (file)", info.message)
+            logger.info(
+                "License: %s (file)", info.message if _worker is None else info.tier
+            )
             return info
-        logger.warning("License file invalid: %s", info.message)
+        logger.warning(
+            "License file invalid: %s",
+            info.message if _worker is None else "validation refused",
+        )
 
     default_path = Path.home() / ".director-ai" / "license.json"
     if default_path.exists():
-        info = validate_file(default_path)
+        if _worker is None:
+            info = validate_file(default_path)
+        else:
+            info = _validate_file(default_path, legacy_key=_worker.legacy_key)
         if info.valid:
-            logger.info("License: %s (default file)", info.message)
+            logger.info(
+                "License: %s (default file)",
+                info.message if _worker is None else info.tier,
+            )
             return info
 
     logger.info(

@@ -16,9 +16,9 @@ import json
 import os
 import sys
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import fields
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 if TYPE_CHECKING:
     from director_ai.core.config import DirectorConfig
@@ -157,8 +157,15 @@ def _worker_environment(config: DirectorConfig, profile: str) -> dict[str, str]:
     )
 
 
+class _BindOptions(NamedTuple):
+    """Non-secret configuration needed for the HTTP bind policy."""
+
+    production_mode: bool
+    server_host: str
+
+
 def _resolve_bind_host(
-    config: DirectorConfig | None, host: str, host_explicit: bool
+    config: DirectorConfig | _BindOptions | None, host: str, host_explicit: bool
 ) -> str:
     """Resolve the server bind host from the ``--host`` flag and run mode.
 
@@ -185,6 +192,88 @@ def _resolve_bind_host(
         configured = getattr(config, "server_host", "") or ""
         return "0.0.0.0" if configured in ("", "127.0.0.1") else configured  # nosec B104
     return "127.0.0.1"
+
+
+def _serve_boolean(name: str, default: bool) -> bool:
+    """Read a non-secret startup boolean using the existing coercion."""
+    from director_ai.core.config_env import coerce_env_value
+
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    with suppress(ValueError):
+        return bool(coerce_env_value(raw, "bool"))
+    raise ValueError(f"Invalid value for env var {name}") from None
+
+
+def _managed_worker_environment(
+    *,
+    profile: str,
+    mode: str,
+    run_mode: str,
+    host: str,
+    host_explicit: bool,
+    port: int,
+    workers: int,
+    cors_origins: str,
+) -> dict[str, str]:
+    """Validate the non-secret input the managed HTTP supervisor exports."""
+    from director_ai.core.config_profiles import PROFILE_DEFINITIONS
+
+    if profile != "default" and profile not in PROFILE_DEFINITIONS:
+        raise ValueError(f"Unknown profile {profile!r}")
+    defaults = PROFILE_DEFINITIONS.get(profile, {})
+    mode = mode or os.environ.get("DIRECTOR_MODE", str(defaults.get("mode", "auto")))
+    if mode not in ("general", "grounded", "auto"):
+        raise ValueError("Invalid managed HTTP mode")
+    hardened = _serve_boolean("DIRECTOR_HARDENED", bool(defaults.get("hardened")))
+    production = (
+        _serve_boolean(
+            "DIRECTOR_PRODUCTION_MODE", bool(defaults.get("production_mode"))
+        )
+        or hardened
+    )
+    if run_mode == "production":
+        production = True
+    elif run_mode == "dev" and not hardened:
+        production = False
+    elif production:
+        raise ValueError("Managed HTTP production requires explicit --production")
+    bind = _BindOptions(production, str(defaults.get("server_host", "127.0.0.1")))
+    return {
+        "DIRECTOR_PROFILE": profile,
+        "DIRECTOR_MODE": mode,
+        "DIRECTOR_PRODUCTION_MODE": _as_variable("production_mode", production),
+        "DIRECTOR_SERVER_HOST": _resolve_bind_host(bind, host, host_explicit),
+        "DIRECTOR_SERVER_PORT": str(port),
+        "DIRECTOR_SERVER_WORKERS": str(workers),
+        "DIRECTOR_CORS_ORIGINS": cors_origins
+        or os.environ.get(
+            "DIRECTOR_CORS_ORIGINS", str(defaults.get("cors_origins", ""))
+        ),
+    }
+
+
+def _run_managed_http(launch: Mapping[str, str], *, port: int, workers: int) -> None:
+    """Serve one or more managed HTTP workers through the ordinary factory."""
+    try:
+        import uvicorn
+    except ImportError:
+        print("uvicorn is required: pip install director-ai[server]")
+        sys.exit(1)
+    host = launch["DIRECTOR_SERVER_HOST"]
+    print(
+        f"Starting Director AI server on {host}:{port} "
+        f"(profile={launch['DIRECTOR_PROFILE']}, workers={workers})"
+    )
+    with _environment(launch):
+        uvicorn.run(
+            "director_ai.server:create_app",
+            factory=True,
+            host=host,
+            port=port,
+            workers=workers,
+        )
 
 
 def _cmd_serve(args: list[str]) -> None:
@@ -255,6 +344,27 @@ def _cmd_serve(args: list[str]) -> None:
         else:
             i += 1
 
+    if transport == "http":
+        from director_ai._server_managed_secrets import managed_backend_selected
+
+        if managed_backend_selected(os.environ):
+            try:
+                launch = _managed_worker_environment(
+                    profile=profile,
+                    mode=mode,
+                    run_mode=run_mode,
+                    host=host,
+                    host_explicit=host_explicit,
+                    port=port,
+                    workers=workers,
+                    cors_origins=cors_origins,
+                )
+            except ValueError as error:
+                print(f"Error: {error}")
+                sys.exit(1)
+            _run_managed_http(launch, port=port, workers=workers)
+            return
+
     from director_ai.core.config import DirectorConfig
 
     if profile != "default":
@@ -293,8 +403,6 @@ def _cmd_serve(args: list[str]) -> None:
     )
 
     if workers > 1:
-        import os
-
         os.environ.update(_worker_environment(config, profile))
         uvicorn.run(
             "director_ai.server:create_app",

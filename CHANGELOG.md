@@ -453,6 +453,11 @@ the old behaviour can be had back.
 
 ### Fixed
 
+- Keep managed credentials local to each HTTP application and acquire them
+  in the worker, including when the CLI starts multiple workers. Vault workers
+  can authenticate from an owner-only Vault Agent token file that is reread
+  on uncached lookups.
+
 - Tests cover ten statements that the unanchored coverage exclusion pattern
   `pass` hid: the passport registry's input refusals, the production scaffold
   report's dictionaries, the evidence firewall's passing source-owner check and

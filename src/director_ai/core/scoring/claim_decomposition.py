@@ -113,6 +113,7 @@ class AtomicClaimDecomposer:
         max_tokens: int = _DEFAULT_MAX_TOKENS,
         transport: Transport | None = None,
         cost_callback: Callable[[str, int, int], None] | None = None,
+        api_key: str | None = None,
     ) -> None:
         if provider not in VALID_DECOMPOSITION_PROVIDERS:
             raise ValueError(
@@ -123,6 +124,7 @@ class AtomicClaimDecomposer:
             raise ValueError("model is required for LLM claim decomposition")
         if max_tokens < 1:
             raise ValueError("max_tokens must be >= 1")
+        self._api_key = api_key
         self.provider = provider
         self.model = model
         self.max_tokens = max_tokens
@@ -229,7 +231,11 @@ class AtomicClaimDecomposer:
             try:
                 import openai
 
-                client: Any = openai.OpenAI()
+                client: Any = (
+                    openai.OpenAI(api_key=self._api_key)
+                    if self._api_key is not None
+                    else openai.OpenAI()
+                )
                 result = client.chat.completions.create(
                     model=model,
                     messages=cast(Any, messages),
@@ -253,7 +259,7 @@ class AtomicClaimDecomposer:
         logger.warning(
             "claim decomposition failed after %d attempts: %s",
             _RETRY_MAX,
-            last_exc,
+            type(last_exc).__name__ if self._api_key is not None else last_exc,
         )
         return None
 
@@ -268,7 +274,11 @@ class AtomicClaimDecomposer:
             try:
                 import anthropic
 
-                client: Any = anthropic.Anthropic()
+                client: Any = (
+                    anthropic.Anthropic(api_key=self._api_key)
+                    if self._api_key is not None
+                    else anthropic.Anthropic()
+                )
                 result = client.messages.create(
                     model=model,
                     max_tokens=max_tokens,
@@ -295,6 +305,6 @@ class AtomicClaimDecomposer:
         logger.warning(
             "claim decomposition failed after %d attempts: %s",
             _RETRY_MAX,
-            last_exc,
+            type(last_exc).__name__ if self._api_key is not None else last_exc,
         )
         return None

@@ -15,8 +15,8 @@ import hmac
 import json
 import os
 import time
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -93,6 +93,20 @@ def validate_polar_key(
     endpoint: str | None = None,
 ) -> LicenseInfo:
     """Validate a licence key with Polar's public customer portal endpoint."""
+    return _validate_polar_key(
+        key, organization_id, timeout_seconds=timeout_seconds, endpoint=endpoint
+    )
+
+
+def _validate_polar_key(
+    key: str,
+    organization_id: str | None,
+    *,
+    timeout_seconds: float | None = None,
+    endpoint: str | None = None,
+    worker_token: Callable[[], str] | None = None,
+) -> LicenseInfo:
+    """Validate through the existing wire contract with optional private inputs."""
     clean_key = key.strip()
     if not clean_key:
         return LicenseInfo(message="No Polar license key provided")
@@ -130,8 +144,22 @@ def validate_polar_key(
     if conditions_info.conditions:
         request_body["conditions"] = conditions_info.conditions
 
-    url = endpoint or _validate_url_from_env()
-    headers = _auth_headers(url)
+    if worker_token is None:
+        url = endpoint or _validate_url_from_env()
+        headers = _auth_headers(url)
+    else:
+        configured_url = (
+            endpoint or os.environ.get("DIRECTOR_AI_POLAR_VALIDATE_URL", "").strip()
+        )
+        token = (
+            ""
+            if configured_url.rstrip("/") == POLAR_VALIDATE_URL.rstrip("/")
+            else worker_token()
+        )
+        url = configured_url or (
+            POLAR_SERVER_VALIDATE_URL if token else POLAR_VALIDATE_URL
+        )
+        headers = _auth_headers(url, token_override=token)
 
     timeout = (
         float(timeout_seconds)
@@ -150,7 +178,10 @@ def validate_polar_key(
         else:
             response = requests.post(url, json=request_body, timeout=timeout)
     except requests.RequestException as exc:
-        return LicenseInfo(message=f"Polar validation unavailable: {exc}")
+        message = "Polar validation unavailable"
+        return LicenseInfo(
+            message=f"{message}: {exc}" if worker_token is None else message
+        )
 
     if response.status_code == 404:
         return LicenseInfo(message="Polar license key not found")
@@ -164,11 +195,20 @@ def validate_polar_key(
     try:
         payload = response.json()
     except ValueError as exc:
-        return LicenseInfo(message=f"Polar validation returned invalid JSON: {exc}")
+        message = "Polar validation returned invalid JSON"
+        return LicenseInfo(
+            message=f"{message}: {exc}" if worker_token is None else message
+        )
     if not isinstance(payload, dict):
         return LicenseInfo(message="Polar validation returned invalid payload")
 
-    return _license_info_from_payload(clean_key, payload)
+    info = _license_info_from_payload(clean_key, payload)
+    if worker_token is not None:
+        return replace(
+            info,
+            message="Polar license accepted" if info.valid else "Polar license refused",
+        )
+    return info
 
 
 def activate_polar_key(
@@ -461,9 +501,9 @@ def _polar_access_token() -> str:
     )
 
 
-def _auth_headers(url: str) -> dict[str, str]:
+def _auth_headers(url: str, *, token_override: str | None = None) -> dict[str, str]:
     """Return bearer auth headers when endpoint mode requires them."""
-    token = _polar_access_token()
+    token = _polar_access_token() if token_override is None else token_override
     if not token:
         return {}
     if url.rstrip("/") == POLAR_VALIDATE_URL.rstrip("/"):
