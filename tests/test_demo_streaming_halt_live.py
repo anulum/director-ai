@@ -169,7 +169,8 @@ class TestLiveGenerator:
 class TestAppBuilder:
     """Gradio app construction coverage."""
 
-    def test_build_app_returns_blocks(self) -> None:
+    @pytest.mark.asyncio
+    async def test_build_app_returns_blocks(self) -> None:
         """The demo adapter should construct a real Gradio Blocks instance."""
         app = demo.build_app()
 
