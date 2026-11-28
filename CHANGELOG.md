@@ -193,6 +193,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Standardise the copyright headers of the customer model factory tests
+  and declare ownership of the scorer replay and shared tenant-map JSON
+  fixtures. The licences and fixture data are unchanged.
 - The quality ratchet's configuration rules review the coverage report's
   `exclude_lines` as non-influencing for the three Python profiles, so a
   `configuration_change` record can change those patterns. Every other coverage

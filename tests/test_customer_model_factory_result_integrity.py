@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Commercial license available
-# © Concepts 1996-2026 Miroslav Sotek. All rights reserved.
-# © Code 2020-2026 Miroslav Sotek. All rights reserved.
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Director-Class AI - a stored benchmark result or selection is checked, not trusted
+# Director-AI — Customer model benchmark result and selection integrity tests
 """A serialised benchmark result or selection report is checked when read back.
 
 ``from_dict`` used to take ``ready`` and ``result_hash`` as given, so an edited
