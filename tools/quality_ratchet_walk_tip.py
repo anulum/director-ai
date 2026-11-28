@@ -26,6 +26,7 @@ from tools.quality_ratchet_canaries import run_profile_canaries
 from tools.quality_ratchet_contracts import Snapshot
 from tools.quality_ratchet_succession import (
     CONFIGURATION_REASON,
+    DEPENDENCY_FLOOR_REASON,
     TRANSITIONS_PATH,
     TYPING_POLICY_REASON,
     Transition,
@@ -115,8 +116,8 @@ def range_canary_refusals(
 ) -> tuple[str, ...]:
     """Run at the tip the canaries of every added entry it still applies.
 
-    A configuration change has no canary; the per-commit walk checked it
-    statically at the commit that added it.
+    The commit walk verifies configuration, typing and dependency-floor
+    transitions statically at the commits that add them.
 
     Parameters
     ----------
@@ -140,7 +141,12 @@ def range_canary_refusals(
         if (
             snapshot is None
             or snapshot.identity != entry.new_identity
-            or entry.reason in (CONFIGURATION_REASON, TYPING_POLICY_REASON)
+            or entry.reason
+            in (
+                CONFIGURATION_REASON,
+                TYPING_POLICY_REASON,
+                DEPENDENCY_FLOOR_REASON,
+            )
         ):
             continue
         try:

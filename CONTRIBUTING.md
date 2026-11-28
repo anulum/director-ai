@@ -192,12 +192,22 @@ keys for those profiles are `/tool/setuptools/packages/find/exclude` and
 `/tool/coverage/report/exclude_lines`. Coverage reporting still uses its
 exclusion patterns. Such an entry runs no canary. It records the TOML keys it
 changes, and the check recomputes them. Every changed key must be on the
-reviewed list in `tools/quality_ratchet_configuration.py`. Other keys require
-canaries. The commit that adds the entry may change only the named configuration
+reviewed list in `tools/quality_ratchet_configuration.py`. The commit that adds
+the entry may change only the named configuration
 file, the transitions file, the baseline's identity lines, the reviewed
 packaging metadata and one placeholder `README.md` under an excluded package.
 The walk checks that shape at that commit, and the tip check recomputes the
 TOML diff against the trusted ref.
+
+The separate `dependency_floor_transition` reason covers the reviewed move to
+the stable Transformers 5.0.0 minimum in four existing extras. Both approval
+records are required. The commit walk and tip check independently verify the
+recorded TOML keys and the lock contents. Only the matching requirement
+metadata may change in the lock. Versions, artifacts and the resolved graph
+must agree with the parent. The commit walk verifies the baseline and the
+usual native checks compare actual findings. The transition also refuses
+added Python suppression markers.
+
 The native typing profiles use isolated Python interpreters and the repository's
 configured import roots. Profile identity includes the compiler's resolved
 Python package search paths.

@@ -47,6 +47,7 @@ from tools.quality_ratchet_baseline import (
     resolve_commit,
 )
 from tools.quality_ratchet_configuration_check import commit_configuration_refusals
+from tools.quality_ratchet_dependency_floor import commit_dependency_floor_refusals
 from tools.quality_ratchet_gate import (
     POLICY_PATH,
     policy_origin,
@@ -63,6 +64,7 @@ from tools.quality_ratchet_historical import (
 )
 from tools.quality_ratchet_succession import (
     CONFIGURATION_REASON,
+    DEPENDENCY_FLOOR_REASON,
     TRANSITIONS_PATH,
     TYPING_POLICY_REASON,
     Transition,
@@ -331,6 +333,22 @@ def check_step(
                 refusals.update(
                     commit_typing_refusals(
                         root, parent, commit, typing, previous.profiles
+                    )
+                )
+            dependency_floor = [
+                entry
+                for entry in transitions[inherited:]
+                if entry.reason == DEPENDENCY_FLOOR_REASON
+            ]
+            if dependency_floor and parent is not None:
+                refusals.update(
+                    commit_dependency_floor_refusals(
+                        root,
+                        parent,
+                        commit,
+                        dependency_floor,
+                        previous.profiles,
+                        candidate.profiles,
                     )
                 )
     except (KeyError, ValueError) as error:

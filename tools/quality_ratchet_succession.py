@@ -42,6 +42,8 @@ It admits only module patterns added to an existing ``ignore_missing_imports``
 override, for optional extras; :mod:`tools.quality_ratchet_typing_policy`
 holds the closed rules, and both approvals are always required.
 """
+DEPENDENCY_FLOOR_REASON = "dependency_floor_transition"
+"""The closed transition for the reviewed stable Transformers floor."""
 REASONS = frozenset(
     {
         "security_release",
@@ -50,6 +52,7 @@ REASONS = frozenset(
         "engine_hardening",
         CONFIGURATION_REASON,
         TYPING_POLICY_REASON,
+        DEPENDENCY_FLOOR_REASON,
     }
 )
 PREIMAGE_PROFILES = frozenset(
@@ -241,7 +244,7 @@ class Transition:
     drops : tuple[Drop, ...]
         Findings removed from unchanged sources by a documented fix.
     canary : CanaryEvidence | None
-        The canary run under both identities; None for a configuration change.
+        The canary run under both identities; None for a static transition.
     packet_digest : str
         Digest of the approved transition evidence packet.
     authority_approval_digest : str
@@ -251,8 +254,8 @@ class Transition:
         only for a configuration change that uses no TOML path for the first
         time in the file.
     configuration_paths : dict[str, tuple[str, ...]]
-        For a configuration or typing-policy change, the changed TOML
-        pointers of each file; empty for every other reason.
+        The changed TOML pointers per file for a static transition, or an
+        empty mapping for a canary-backed transition.
     typing_packages : dict[str, str]
         For a typing-policy change, each added top-level package mapped to
         the distribution that provides it; empty for every other reason.

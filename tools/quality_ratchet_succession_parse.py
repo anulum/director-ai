@@ -26,6 +26,7 @@ from tools.ci_workflow_inventory import object_mapping
 from tools.quality_ratchet_configuration import (
     CONFIGURATION_FIELDS,
     NON_INFLUENCING,
+    PYPROJECT,
     under,
 )
 from tools.quality_ratchet_contracts import (
@@ -33,12 +34,14 @@ from tools.quality_ratchet_contracts import (
     repository_path,
     sha256_digest,
 )
+from tools.quality_ratchet_dependency_floor import FLOOR_POINTERS, FLOOR_PROFILES
 from tools.quality_ratchet_succession import (
     ABSENT,
     ARTEFACTS_POINTER,
     CANARY_MEMBERS,
     CONFIGURATION_MEMBERS,
     CONFIGURATION_REASON,
+    DEPENDENCY_FLOOR_REASON,
     ENGINE_FIELD,
     ENTRY_MEMBERS,
     KEY_MEMBERS,
@@ -418,6 +421,56 @@ def _typing_transition(
     )
 
 
+def _dependency_floor_transition(
+    item: dict[str, object],
+    profile: str,
+    identities: tuple[str, str],
+    preimages: tuple[dict[str, object], dict[str, object]],
+    changes: tuple[FieldChange, ...],
+) -> Transition:
+    """Validate a stable floor entry and require both approval digests."""
+    if (
+        item["canary"] is not None
+        or item["verification_records"] != {}
+        or item["drops"] != []
+        or item["message_only"] != []
+    ):
+        raise ValueError(
+            "A dependency floor transition cannot declare findings or canaries"
+        )
+    if (
+        profile not in FLOOR_PROFILES
+        or len(changes) != 1
+        or CONFIGURATION_FIELDS[profile].get(changes[0].path) != PYPROJECT
+    ):
+        raise ValueError(
+            "A dependency floor transition changes only a Python PyProject digest"
+        )
+    sha256_digest(changes[0].old)
+    sha256_digest(changes[0].new)
+    if object_mapping(item["configuration_paths"]) != {PYPROJECT: list(FLOOR_POINTERS)}:
+        raise ValueError(
+            "A dependency floor transition records only the reviewed optional extras"
+        )
+    packet, authority, rigor = _approvals(item, optional_rigor=False)
+    return Transition(
+        profile,
+        DEPENDENCY_FLOOR_REASON,
+        *identities,
+        *preimages,
+        changes,
+        {},
+        sha256_digest(item["evidence_digest"]),
+        (),
+        (),
+        None,
+        packet,
+        authority,
+        rigor,
+        {PYPROJECT: FLOOR_POINTERS},
+    )
+
+
 def parse_transition(value: object) -> Transition:
     """Validate one transition entry completely.
 
@@ -443,9 +496,10 @@ def parse_transition(value: object) -> Transition:
     item = object_mapping(value)
     configuration = item.get("reason") == CONFIGURATION_REASON
     typing = item.get("reason") == TYPING_POLICY_REASON
+    dependency_floor = item.get("reason") == DEPENDENCY_FLOOR_REASON
     members = (
         CONFIGURATION_MEMBERS
-        if configuration
+        if configuration or dependency_floor
         else TYPING_POLICY_MEMBERS
         if typing
         else ENTRY_MEMBERS
@@ -472,6 +526,10 @@ def parse_transition(value: object) -> Transition:
         )
     if typing:
         return _typing_transition(
+            item, profile, (old_identity, new_identity), (old, new), changes
+        )
+    if dependency_floor:
+        return _dependency_floor_transition(
             item, profile, (old_identity, new_identity), (old, new), changes
         )
     records = {
@@ -545,5 +603,6 @@ def parse_transitions(data: bytes) -> tuple[Transition, ...]:
                 "A configuration path used for the first time needs the statistics "
                 "approval"
             )
-        used |= recorded
+        if entry.reason != DEPENDENCY_FLOOR_REASON:
+            used |= recorded
     return entries
