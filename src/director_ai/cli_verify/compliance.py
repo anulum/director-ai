@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import Mapping
-from contextlib import closing
+from contextlib import ExitStack, closing
 from datetime import UTC
 from typing import TYPE_CHECKING, Any
 
@@ -301,16 +301,13 @@ def _cmd_compliance(args: list[str]) -> None:
         )
         sys.exit(1)
 
-    if sub not in {"report", "status", "drift", "anchor", "verify-anchors"}:
-        print(f"Unknown compliance subcommand: {sub}")
-        sys.exit(1)
-
     from director_ai.compliance.audit_log import AuditLog
     from director_ai.compliance.drift_detector import DriftDetector
     from director_ai.compliance.reporter import ComplianceReporter
 
-    with closing(AuditLog(db_path)) as log:
+    with ExitStack() as stack:
         if sub == "report":
+            log = stack.enter_context(closing(AuditLog(db_path)))
             reporter = ComplianceReporter(log)
             report = reporter.generate_report(since=since, until=until)
             if context_path is not None:
@@ -366,6 +363,7 @@ def _cmd_compliance(args: list[str]) -> None:
                 print(report.to_markdown())
 
         elif sub == "status":
+            log = stack.enter_context(closing(AuditLog(db_path)))
             reporter = ComplianceReporter(log)
             report = reporter.generate_report(since=since, until=until)
             n = report.total_interactions
@@ -379,6 +377,7 @@ def _cmd_compliance(args: list[str]) -> None:
             )
 
         elif sub == "drift":
+            log = stack.enter_context(closing(AuditLog(db_path)))
             detector = DriftDetector(log)
             result = detector.analyze(since=since, until=until)
             status = f"DETECTED ({result.severity})" if result.detected else "none"
@@ -390,6 +389,7 @@ def _cmd_compliance(args: list[str]) -> None:
             )
 
         elif sub == "anchor":
+            log = stack.enter_context(closing(AuditLog(db_path)))
             import os
             from datetime import datetime
 
@@ -425,7 +425,8 @@ def _cmd_compliance(args: list[str]) -> None:
                 f"(TSA serial {anchor.serial_number}, {url})"
             )
 
-        else:  # verify-anchors is the remaining validated subcommand.
+        elif sub == "verify-anchors":
+            stack.enter_context(closing(AuditLog(db_path)))
             import os
 
             from director_ai.compliance.timestamp_anchor import (
@@ -482,6 +483,9 @@ def _cmd_compliance(args: list[str]) -> None:
             else:
                 print(f"Anchor verification FAILED at head {bad} [{mode}]")
                 sys.exit(1)
+        else:
+            print(f"Unknown compliance subcommand: {sub}")
+            sys.exit(1)
 
 
 def _cmd_cost_report(args: list[str]) -> None:
