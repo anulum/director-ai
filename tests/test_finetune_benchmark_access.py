@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
 
@@ -56,7 +57,10 @@ def _job(tmp_path: Path, model: Path, state: str = "completed") -> None:
         config={"base_model": _ALIAS},
         model_path=str(model),
     )
-    with sqlite3.connect(tmp_path / "models" / "finetune_jobs.sqlite3") as db:
+    with (
+        closing(sqlite3.connect(tmp_path / "models" / "finetune_jobs.sqlite3")) as db,
+        db,
+    ):
         db.execute(
             "INSERT OR REPLACE INTO finetune_jobs VALUES (?, ?, ?)",
             (record.job_id, record.state, json.dumps(asdict(record))),

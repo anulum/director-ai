@@ -20,6 +20,7 @@ from __future__ import annotations
 import sqlite3
 import time
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -361,7 +362,7 @@ class TestComputedReportWithLiveState:
             assert untouched.verify_chain() == (True, None)
         finally:
             untouched.close()
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn, conn:
             conn.execute("UPDATE audit_log SET score = 0.01 WHERE id = 1")
             conn.commit()
         reopened = AuditLog(str(db_path), hmac_secret=_SECRET)

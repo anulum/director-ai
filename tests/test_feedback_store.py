@@ -15,6 +15,9 @@ from __future__ import annotations
 
 import sqlite3
 import sys
+from collections.abc import Iterator
+from contextlib import closing
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -24,13 +27,17 @@ from director_ai.core.calibration.feedback_store import FeedbackStore
 
 
 class TestFeedbackStoreBasic:
-    def test_empty_store(self, tmp_path):
+    """Check the persistent correction store's basic lifecycle and queries."""
+
+    def test_empty_store(self, tmp_path: Path) -> None:
+        """Read an empty store before any correction is reported."""
         store = FeedbackStore(tmp_path / "test.db")
         assert store.count() == 0
         assert store.get_corrections() == []
         store.close()
 
-    def test_report_and_retrieve(self, tmp_path):
+    def test_report_and_retrieve(self, tmp_path: Path) -> None:
+        """Round-trip correction, domain and review metadata."""
         store = FeedbackStore(tmp_path / "test.db")
         store.report(
             "What is X?",
@@ -52,14 +59,16 @@ class TestFeedbackStoreBasic:
         assert corrections[0].tenant_id == "tenant-a"
         store.close()
 
-    def test_multiple_reports(self, tmp_path):
+    def test_multiple_reports(self, tmp_path: Path) -> None:
+        """Retain every correction across repeated inserts."""
         store = FeedbackStore(tmp_path / "test.db")
         for i in range(10):
             store.report(f"q{i}", f"a{i}", i % 2 == 0, i % 3 == 0, i / 10)
         assert store.count() == 10
         store.close()
 
-    def test_domain_filter(self, tmp_path):
+    def test_domain_filter(self, tmp_path: Path) -> None:
+        """Filter corrections and counts by domain."""
         store = FeedbackStore(tmp_path / "test.db")
         store.report("q1", "a1", True, True, domain="medical")
         store.report("q2", "a2", True, False, domain="finance")
@@ -70,14 +79,16 @@ class TestFeedbackStoreBasic:
         assert len(medical) == 2
         store.close()
 
-    def test_limit(self, tmp_path):
+    def test_limit(self, tmp_path: Path) -> None:
+        """Limit the returned correction rows."""
         store = FeedbackStore(tmp_path / "test.db")
         for i in range(20):
             store.report(f"q{i}", f"a{i}", True, True)
         assert len(store.get_corrections(limit=5)) == 5
         store.close()
 
-    def test_closed_store_rejects_operations(self, tmp_path):
+    def test_closed_store_rejects_operations(self, tmp_path: Path) -> None:
+        """Reject queries after close and allow repeated close."""
         store = FeedbackStore(tmp_path / "test.db")
         store.close()
 
@@ -88,7 +99,10 @@ class TestFeedbackStoreBasic:
 
 
 class TestDisagreements:
-    def test_get_disagreements(self, tmp_path):
+    """Check retrieval of disagreements between the guard and human review."""
+
+    def test_get_disagreements(self, tmp_path: Path) -> None:
+        """Return only rows where human and guard decisions disagree."""
         store = FeedbackStore(tmp_path / "test.db")
         store.report("q1", "a1", True, True)  # agree
         store.report("q2", "a2", True, False)  # disagree (FP)
@@ -98,7 +112,8 @@ class TestDisagreements:
         assert len(disagreements) == 2
         store.close()
 
-    def test_disagreements_limit(self, tmp_path):
+    def test_disagreements_limit(self, tmp_path: Path) -> None:
+        """Apply the requested limit to disagreements."""
         store = FeedbackStore(tmp_path / "test.db")
         for i in range(10):
             store.report(f"q{i}", f"a{i}", True, False)
@@ -107,7 +122,10 @@ class TestDisagreements:
 
 
 class TestExport:
-    def test_export_training_data(self, tmp_path):
+    """Check portable correction exports and artifact logging contracts."""
+
+    def test_export_training_data(self, tmp_path: Path) -> None:
+        """Export feedback in the training row format."""
         store = FeedbackStore(tmp_path / "test.db")
         store.report("q1", "a1", True, True, domain="med")
         store.report("q2", "a2", True, False, domain="fin")
@@ -119,7 +137,10 @@ class TestExport:
         assert "domain" in data[0]
         store.close()
 
-    def test_export_calibration_rows_preserve_operational_fields(self, tmp_path):
+    def test_export_calibration_rows_preserve_operational_fields(
+        self, tmp_path: Path
+    ) -> None:
+        """Retain scoring, review and tenant fields in calibration rows."""
         store = FeedbackStore(tmp_path / "test.db")
         store.report(
             "q1",
@@ -154,18 +175,23 @@ class TestExport:
 
     def test_export_parquet_uses_optional_pyarrow_and_atomic_replace(
         self,
-        tmp_path,
-        monkeypatch,
-    ):
-        writes = []
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Write parquet through a temporary file before exposing the result."""
+        writes: list[tuple[object, Path]] = []
 
         class FakeTable:
             @classmethod
-            def from_pylist(cls, rows):
+            def from_pylist(
+                cls, rows: list[dict[str, object]]
+            ) -> dict[str, list[dict[str, object]]]:
+                """Retain input rows for the fake parquet writer."""
                 assert rows[0]["prompt"] == "q1"
                 return {"rows": rows}
 
-        def write_table(table, path):
+        def write_table(table: object, path: Path) -> None:
+            """Record the temporary write and create its test artifact."""
             writes.append((table, path))
             path.write_bytes(b"PAR1")
 
@@ -191,9 +217,10 @@ class TestExport:
 
     def test_export_parquet_missing_dependency_is_actionable(
         self,
-        tmp_path,
-        monkeypatch,
-    ):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Report the optional dependency when parquet export is unavailable."""
         monkeypatch.setitem(sys.modules, "pyarrow", None)
         monkeypatch.setitem(sys.modules, "pyarrow.parquet", None)
         store = FeedbackStore(tmp_path / "test.db")
@@ -205,13 +232,16 @@ class TestExport:
 
     def test_export_parquet_rejects_masked_optional_modules(
         self,
-        tmp_path,
-        monkeypatch,
-    ):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Reject a partially available parquet dependency."""
+
         class FakeTable:
             pass
 
-        def import_masked_module(name):
+        def import_masked_module(name: str) -> SimpleNamespace | None:
+            """Expose the table module while keeping its writer unavailable."""
             if name == "pyarrow":
                 return SimpleNamespace(Table=FakeTable)
             return None
@@ -226,12 +256,13 @@ class TestExport:
 
     def test_log_export_artifact_to_mlflow_requires_explicit_run(
         self,
-        tmp_path,
-        monkeypatch,
-    ):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Log the export with its metadata inside an active MLflow run."""
         artifact = tmp_path / "feedback.parquet"
         artifact.write_bytes(b"PAR1")
-        logged = []
+        logged: list[tuple[str, object]] = []
 
         fake_mlflow = SimpleNamespace(
             active_run=lambda: object(),
@@ -261,12 +292,13 @@ class TestExport:
 
     def test_log_export_artifact_to_mlflow_allows_empty_metadata(
         self,
-        tmp_path,
-        monkeypatch,
-    ):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Log an MLflow artifact without a metadata payload."""
         artifact = tmp_path / "feedback.parquet"
         artifact.write_bytes(b"PAR1")
-        logged = []
+        logged: list[tuple[str, object]] = []
         fake_mlflow = SimpleNamespace(
             active_run=lambda: object(),
             log_artifact=lambda path, artifact_path=None: logged.append(
@@ -284,9 +316,10 @@ class TestExport:
 
     def test_log_export_artifact_to_mlflow_requires_active_run(
         self,
-        tmp_path,
-        monkeypatch,
-    ):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Reject artifact logging outside an active MLflow run."""
         artifact = tmp_path / "feedback.parquet"
         artifact.write_bytes(b"PAR1")
         monkeypatch.setitem(
@@ -303,22 +336,27 @@ class TestExport:
 
     def test_log_export_artifact_to_wandb_logs_with_active_run(
         self,
-        tmp_path,
-        monkeypatch,
-    ):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Forward the artifact, path and metadata to the active W&B run."""
         artifact_path = tmp_path / "feedback.parquet"
         artifact_path.write_bytes(b"PAR1")
-        files = []
 
         class FakeArtifact:
-            def __init__(self, name, type, metadata=None):
+            def __init__(
+                self, name: str, type: str, metadata: dict[str, object] | None = None
+            ) -> None:
+                """Store the artifact metadata forwarded by the export."""
                 self.name = name
                 self.type = type
                 self.metadata = metadata
 
-            def add_file(self, path):
+            def add_file(self, path: str) -> None:
+                """Record the exact artifact file submitted for logging."""
                 files.append(path)
 
+        files: list[FakeArtifact | str] = []
         fake_run = SimpleNamespace(log_artifact=lambda artifact: files.append(artifact))
         fake_wandb = SimpleNamespace(run=fake_run, Artifact=FakeArtifact)
         monkeypatch.setitem(sys.modules, "wandb", fake_wandb)
@@ -337,14 +375,16 @@ class TestExport:
             "path": str(artifact_path),
         }
         assert files[0] == str(artifact_path)
+        assert isinstance(files[1], FakeArtifact)
         assert files[1].metadata == {"rows": 2}
         store.close()
 
     def test_log_export_artifact_to_wandb_requires_active_run(
         self,
-        tmp_path,
-        monkeypatch,
-    ):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Reject artifact logging outside an active W&B run."""
         artifact_path = tmp_path / "feedback.parquet"
         artifact_path.write_bytes(b"PAR1")
         monkeypatch.setitem(
@@ -359,7 +399,8 @@ class TestExport:
 
         store.close()
 
-    def test_log_export_artifact_rejects_missing_file(self, tmp_path):
+    def test_log_export_artifact_rejects_missing_file(self, tmp_path: Path) -> None:
+        """Reject an export path whose artifact does not exist."""
         store = FeedbackStore(tmp_path / "test.db")
 
         with pytest.raises(FileNotFoundError):
@@ -367,7 +408,8 @@ class TestExport:
 
         store.close()
 
-    def test_log_export_artifact_rejects_unknown_backend(self, tmp_path):
+    def test_log_export_artifact_rejects_unknown_backend(self, tmp_path: Path) -> None:
+        """Reject a logging backend that the store does not support."""
         artifact_path = tmp_path / "feedback.parquet"
         artifact_path.write_bytes(b"PAR1")
         store = FeedbackStore(tmp_path / "test.db")
@@ -377,27 +419,26 @@ class TestExport:
 
         store.close()
 
-    def test_existing_database_gets_legacy_columns_added(self, tmp_path):
+    def test_existing_database_gets_legacy_columns_added(self, tmp_path: Path) -> None:
+        """Add review and tenant columns to a real legacy database."""
         db_path = tmp_path / "legacy.db"
-        conn = sqlite3.connect(db_path)
-        conn.execute("""
-            CREATE TABLE corrections (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                prompt TEXT NOT NULL,
-                response TEXT NOT NULL,
-                guardrail_score REAL NOT NULL DEFAULT 0.0,
-                guardrail_approved INTEGER NOT NULL,
-                human_approved INTEGER NOT NULL,
-                domain TEXT NOT NULL DEFAULT '',
-                timestamp REAL NOT NULL
-            )
-        """)
-        conn.commit()
-        conn.close()
+        with closing(sqlite3.connect(db_path)) as conn, conn:
+            conn.execute("""
+                CREATE TABLE corrections (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    prompt TEXT NOT NULL,
+                    response TEXT NOT NULL,
+                    guardrail_score REAL NOT NULL DEFAULT 0.0,
+                    guardrail_approved INTEGER NOT NULL,
+                    human_approved INTEGER NOT NULL,
+                    domain TEXT NOT NULL DEFAULT '',
+                    timestamp REAL NOT NULL
+                )
+            """)
 
         store = FeedbackStore(db_path)
 
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn:
             columns = {row[1] for row in conn.execute("PRAGMA table_info(corrections)")}
         assert {"review_id", "tenant_id"} <= columns
         store.close()
@@ -407,7 +448,8 @@ class TestFeedbackStoreParametrised:
     """Parametrised feedback store tests."""
 
     @pytest.mark.parametrize("n_reports", [1, 5, 10, 50])
-    def test_various_report_counts(self, tmp_path, n_reports):
+    def test_various_report_counts(self, tmp_path: Path, n_reports: int) -> None:
+        """Persist the requested range of correction counts."""
         store = FeedbackStore(tmp_path / f"test_{n_reports}.db")
         for i in range(n_reports):
             store.report(f"q{i}", f"a{i}", True, True)
@@ -415,7 +457,8 @@ class TestFeedbackStoreParametrised:
         store.close()
 
     @pytest.mark.parametrize("domain", ["medical", "finance", "legal", ""])
-    def test_various_domains(self, tmp_path, domain):
+    def test_various_domains(self, tmp_path: Path, domain: str) -> None:
+        """Round-trip each domain and the empty-domain default."""
         store = FeedbackStore(tmp_path / f"test_{domain}.db")
         store.report("q", "a", True, True, domain=domain)
         corrections = store.get_corrections(domain=domain if domain else None)
@@ -423,7 +466,8 @@ class TestFeedbackStoreParametrised:
         store.close()
 
     @pytest.mark.parametrize("limit", [1, 3, 5, 10])
-    def test_various_limits(self, tmp_path, limit):
+    def test_various_limits(self, tmp_path: Path, limit: int) -> None:
+        """Return the requested number of rows from a larger store."""
         store = FeedbackStore(tmp_path / f"test_lim_{limit}.db")
         for i in range(20):
             store.report(f"q{i}", f"a{i}", True, True)
@@ -435,7 +479,8 @@ class TestFeedbackStoreParametrised:
 class TestFeedbackStorePerformanceDoc:
     """Document feedback store pipeline performance."""
 
-    def test_report_fast(self, tmp_path):
+    def test_report_fast(self, tmp_path: Path) -> None:
+        """Measure repeat writes through the persisted feedback store."""
         import time
 
         store = FeedbackStore(tmp_path / "perf.db")
@@ -446,7 +491,8 @@ class TestFeedbackStorePerformanceDoc:
         assert per_call_ms < 50, f"report() took {per_call_ms:.1f}ms/call"
         store.close()
 
-    def test_store_integrates_with_calibrator(self, tmp_path):
+    def test_store_integrates_with_calibrator(self, tmp_path: Path) -> None:
+        """Feed persisted corrections to the online calibrator."""
         from director_ai.core.calibration.online_calibrator import OnlineCalibrator
 
         store = FeedbackStore(tmp_path / "cal.db")
@@ -457,7 +503,8 @@ class TestFeedbackStorePerformanceDoc:
         assert report.correction_count == 25
         store.close()
 
-    def test_export_has_required_fields(self, tmp_path):
+    def test_export_has_required_fields(self, tmp_path: Path) -> None:
+        """Include the required training fields in the export."""
         store = FeedbackStore(tmp_path / "export.db")
         store.report("q", "a", True, False, domain="test")
         data = store.export_training_data()
@@ -477,31 +524,31 @@ class TestFeedbackStorePerformanceDoc:
 class TestEnsureColumnGuards:
     """KIMI-A: DDL pieces are strictly validated before f-string composition."""
 
-    def _conn(self):
-        import sqlite3
+    @pytest.fixture
+    def conn(self) -> Iterator[sqlite3.Connection]:
+        """Create a fresh corrections table for one migration case."""
+        with closing(sqlite3.connect(":memory:")) as connection:
+            connection.execute("CREATE TABLE corrections (id INTEGER PRIMARY KEY)")
+            yield connection
 
-        conn = sqlite3.connect(":memory:")
-        conn.execute("CREATE TABLE corrections (id INTEGER PRIMARY KEY)")
-        return conn
-
-    def test_rejects_unsafe_identifier(self):
+    def test_rejects_unsafe_identifier(self, conn: sqlite3.Connection) -> None:
+        """Reject a non-identifier in the column name."""
         from director_ai.core.calibration.feedback_store import _ensure_column
 
         with pytest.raises(ValueError, match="unsafe SQL column identifier"):
-            _ensure_column(self._conn(), "name; drop table corrections", "TEXT")
+            _ensure_column(conn, "name; drop table corrections", "TEXT")
 
-    def test_rejects_unsafe_ddl_clause(self):
+    def test_rejects_unsafe_ddl_clause(self, conn: sqlite3.Connection) -> None:
+        """Reject an unapproved migration clause."""
         from director_ai.core.calibration.feedback_store import _ensure_column
 
         with pytest.raises(ValueError, match="unsafe SQL column DDL"):
-            _ensure_column(
-                self._conn(), "safe_name", "TEXT); DROP TABLE corrections; --"
-            )
+            _ensure_column(conn, "safe_name", "TEXT); DROP TABLE corrections; --")
 
-    def test_accepts_the_known_migration_shape(self):
+    def test_accepts_the_known_migration_shape(self, conn: sqlite3.Connection) -> None:
+        """Apply the approved migration idempotently."""
         from director_ai.core.calibration.feedback_store import _ensure_column
 
-        conn = self._conn()
         _ensure_column(conn, "tenant_id", "TEXT NOT NULL DEFAULT ''")
         columns = {row[1] for row in conn.execute("PRAGMA table_info(corrections)")}
         assert "tenant_id" in columns

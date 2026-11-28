@@ -14,6 +14,7 @@ import json
 import sqlite3
 import zipfile
 from collections.abc import Iterator
+from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
 
@@ -185,7 +186,10 @@ def test_benchmark_malformed_dataset_maps_native_attribute_error(
         config={"base_model": "factcg-deberta-v3-large"},
         model_path=str(model),
     )
-    with sqlite3.connect(tmp_path / "models" / "finetune_jobs.sqlite3") as db:
+    with (
+        closing(sqlite3.connect(tmp_path / "models" / "finetune_jobs.sqlite3")) as db,
+        db,
+    ):
         db.execute(
             "INSERT INTO finetune_jobs VALUES (?, ?, ?)",
             (job_id, job.state, json.dumps(asdict(job))),
@@ -223,7 +227,10 @@ def test_local_training_cap_preserves_authored_refusal_and_cleans_upload(
     tmp_path: Path,
 ) -> None:
     """The actual persistent job cap refuses a valid upload without a worker."""
-    with sqlite3.connect(tmp_path / "models" / "finetune_jobs.sqlite3") as db:
+    with (
+        closing(sqlite3.connect(tmp_path / "models" / "finetune_jobs.sqlite3")) as db,
+        db,
+    ):
         for index in range(4):
             job = FinetuneJob(job_id=f"occupied-{index}", state="training")
             db.execute(
