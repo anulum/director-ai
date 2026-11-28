@@ -542,11 +542,13 @@ class AnchorStore:
     """
 
     def __init__(self, db_path: str | Path) -> None:
+        """Open the database and initialise the persistent anchor table."""
         self._db_path = str(db_path)
         self._conn: sqlite3.Connection | None = sqlite3.connect(
             self._db_path, check_same_thread=False
         )
-        self._conn.execute("""
+        try:
+            self._conn.execute("""
             CREATE TABLE IF NOT EXISTS audit_anchor (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 anchored_hash TEXT NOT NULL,
@@ -558,7 +560,10 @@ class AnchorStore:
                 created_at REAL NOT NULL
             )
         """)
-        self._conn.commit()
+            self._conn.commit()
+        except BaseException:
+            self.close()
+            raise
 
     def record(self, anchor: TimestampAnchor) -> int:
         """Persist ``anchor`` and return its row id."""

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import Mapping
+from contextlib import closing
 from datetime import UTC
 from typing import TYPE_CHECKING, Any
 
@@ -304,189 +305,183 @@ def _cmd_compliance(args: list[str]) -> None:
     from director_ai.compliance.drift_detector import DriftDetector
     from director_ai.compliance.reporter import ComplianceReporter
 
-    log = AuditLog(db_path)
-
-    if sub == "report":
-        reporter = ComplianceReporter(log)
-        report = reporter.generate_report(since=since, until=until)
-        if context_path is not None:
-            # Full Article 15 technical documentation: the operator-authored
-            # context (system purpose, risk/data-governance/oversight summaries)
-            # cannot be derived from telemetry, so it is supplied as a file. With
-            # it, emit the complete regulator-grade record rather than a summary.
-            context = _load_article15_context(context_path)
-            if fmt == "json":
-                print(json.dumps(report.to_article15_template(context), indent=2))
-            else:
-                print(report.to_article15_markdown(context))
-        elif fmt == "json":
-            print(
-                json.dumps(
-                    {
-                        "total_interactions": report.total_interactions,
-                        "hallucination_rate": report.overall_hallucination_rate,
-                        "hallucination_rate_ci": report.overall_hallucination_rate_ci,
-                        "avg_score": report.avg_score,
-                        "drift_detected": report.drift_detected,
-                        "incident_count": report.incident_count,
-                    },
-                    indent=2,
+    with closing(AuditLog(db_path)) as log:
+        if sub == "report":
+            reporter = ComplianceReporter(log)
+            report = reporter.generate_report(since=since, until=until)
+            if context_path is not None:
+                # Full Article 15 technical documentation: the operator-authored
+                # context (system purpose, risk/data-governance/oversight summaries)
+                # cannot be derived from telemetry, so it is supplied as a file. With
+                # it, emit the complete regulator-grade record rather than a summary.
+                context = _load_article15_context(context_path)
+                if fmt == "json":
+                    print(json.dumps(report.to_article15_template(context), indent=2))
+                else:
+                    print(report.to_article15_markdown(context))
+            elif fmt == "json":
+                print(
+                    json.dumps(
+                        {
+                            "total_interactions": report.total_interactions,
+                            "hallucination_rate": report.overall_hallucination_rate,
+                            "hallucination_rate_ci": report.overall_hallucination_rate_ci,
+                            "avg_score": report.avg_score,
+                            "drift_detected": report.drift_detected,
+                            "incident_count": report.incident_count,
+                        },
+                        indent=2,
+                    )
                 )
-            )
-        elif fmt in ("html", "pdf"):
-            from director_ai.compliance.report_templates import (
-                render_compliance_html,
-                render_compliance_pdf,
-            )
-
-            report_data = {
-                "title": "EU AI Act Article 15 Report",
-                "period": f"{since or 'start'} to {until or 'now'}",
-                "hallucination_rate": report.overall_hallucination_rate,
-                "total_reviews": report.total_interactions,
-                "approved_count": getattr(report, "approved_count", 0),
-                "rejected_count": getattr(report, "rejected_count", 0),
-                "avg_score": report.avg_score,
-                "avg_latency_ms": getattr(report, "avg_latency_ms", 0),
-                "drift_detected": report.drift_detected,
-                "models": getattr(report, "model_breakdown", []),
-            }
-            if fmt == "html":
-                print(render_compliance_html(report_data))
-            else:
-                out = output_path or "compliance_report.pdf"
-                with open(out, "wb") as fh:
-                    fh.write(render_compliance_pdf(report_data))
-                print(f"Wrote PDF compliance report to {out}")
-        else:
-            print(report.to_markdown())
-
-    elif sub == "status":
-        reporter = ComplianceReporter(log)
-        report = reporter.generate_report(since=since, until=until)
-        n = report.total_interactions
-        hr = report.overall_hallucination_rate
-        drift = "YES" if report.drift_detected else "no"
-        print(
-            f"Interactions: {n:,} | "
-            f"Hallucination rate: {hr:.2%} | "
-            f"Incidents: {report.incident_count:,} | "
-            f"Drift: {drift}"
-        )
-
-    elif sub == "drift":
-        detector = DriftDetector(log)
-        result = detector.analyze(since=since, until=until)
-        status = f"DETECTED ({result.severity})" if result.detected else "none"
-        print(
-            f"Drift: {status} | "
-            f"z={result.z_score:.2f} p={result.p_value:.4f} | "
-            f"Rate change: {result.rate_change:+.2%} | "
-            f"Windows: {len(result.windows)}"
-        )
-
-    elif sub == "anchor":
-        import os
-        from datetime import datetime
-
-        from director_ai.compliance.timestamp_anchor import (
-            AnchorStore,
-            Rfc3161Anchorer,
-            try_anchor_chain_head,
-        )
-
-        url = tsa_url or os.environ.get("DIRECTOR_AUDIT_ANCHOR_TSA_URL", "")
-        if not url:
-            print(
-                "No TSA URL — pass --tsa-url URL or set DIRECTOR_AUDIT_ANCHOR_TSA_URL."
-            )
-            log.close()
-            sys.exit(1)
-        head = log.current_head()
-        store = AnchorStore(db_path)
-        try:
-            anchor = try_anchor_chain_head(
-                head, Rfc3161Anchorer(url, timeout_s=timeout_s), store
-            )
-        finally:
-            store.close()
-        if anchor is None:
-            if head == "0" * 64:
-                print("Audit chain is empty — nothing to anchor.")
-            else:
-                print(f"Anchoring failed (TSA unreachable or rejected): {url}")
-            log.close()
-            sys.exit(1)
-        when = datetime.fromtimestamp(anchor.gen_time, tz=UTC).isoformat()
-        print(
-            f"Anchored chain head {anchor.anchored_hash[:16]}… at {when} "
-            f"(TSA serial {anchor.serial_number}, {url})"
-        )
-
-    elif sub == "verify-anchors":
-        import os
-
-        from director_ai.compliance.timestamp_anchor import (
-            AnchorStore,
-            load_trusted_roots,
-        )
-
-        roots_path = tsa_roots or os.environ.get("DIRECTOR_AUDIT_ANCHOR_TSA_ROOTS", "")
-        trusted_roots = load_trusted_roots(roots_path) if roots_path else None
-        if (tsa_crls or tsa_ocsp) and not trusted_roots:
-            print(
-                "Revocation evidence requires --tsa-roots (or its environment setting)."
-            )
-            log.close()
-            sys.exit(1)
-        revocation_evidence = None
-        if tsa_crls or tsa_ocsp:
-            from director_ai.compliance.anchor_revocation import (
-                RevocationEvidenceError,
-                load_revocation_evidence,
-            )
-
-            try:
-                revocation_evidence = load_revocation_evidence(
-                    crl_paths=tsa_crls,
-                    ocsp_paths=tsa_ocsp,
+            elif fmt in ("html", "pdf"):
+                from director_ai.compliance.report_templates import (
+                    render_compliance_html,
+                    render_compliance_pdf,
                 )
-            except RevocationEvidenceError as exc:
-                print(f"Revocation evidence invalid: {exc}")
-                log.close()
+
+                report_data = {
+                    "title": "EU AI Act Article 15 Report",
+                    "period": f"{since or 'start'} to {until or 'now'}",
+                    "hallucination_rate": report.overall_hallucination_rate,
+                    "total_reviews": report.total_interactions,
+                    "approved_count": getattr(report, "approved_count", 0),
+                    "rejected_count": getattr(report, "rejected_count", 0),
+                    "avg_score": report.avg_score,
+                    "avg_latency_ms": getattr(report, "avg_latency_ms", 0),
+                    "drift_detected": report.drift_detected,
+                    "models": getattr(report, "model_breakdown", []),
+                }
+                if fmt == "html":
+                    print(render_compliance_html(report_data))
+                else:
+                    out = output_path or "compliance_report.pdf"
+                    with open(out, "wb") as fh:
+                        fh.write(render_compliance_pdf(report_data))
+                    print(f"Wrote PDF compliance report to {out}")
+            else:
+                print(report.to_markdown())
+
+        elif sub == "status":
+            reporter = ComplianceReporter(log)
+            report = reporter.generate_report(since=since, until=until)
+            n = report.total_interactions
+            hr = report.overall_hallucination_rate
+            drift = "YES" if report.drift_detected else "no"
+            print(
+                f"Interactions: {n:,} | "
+                f"Hallucination rate: {hr:.2%} | "
+                f"Incidents: {report.incident_count:,} | "
+                f"Drift: {drift}"
+            )
+
+        elif sub == "drift":
+            detector = DriftDetector(log)
+            result = detector.analyze(since=since, until=until)
+            status = f"DETECTED ({result.severity})" if result.detected else "none"
+            print(
+                f"Drift: {status} | "
+                f"z={result.z_score:.2f} p={result.p_value:.4f} | "
+                f"Rate change: {result.rate_change:+.2%} | "
+                f"Windows: {len(result.windows)}"
+            )
+
+        elif sub == "anchor":
+            import os
+            from datetime import datetime
+
+            from director_ai.compliance.timestamp_anchor import (
+                AnchorStore,
+                Rfc3161Anchorer,
+                try_anchor_chain_head,
+            )
+
+            url = tsa_url or os.environ.get("DIRECTOR_AUDIT_ANCHOR_TSA_URL", "")
+            if not url:
+                print(
+                    "No TSA URL — pass --tsa-url URL or set DIRECTOR_AUDIT_ANCHOR_TSA_URL."
+                )
                 sys.exit(1)
-        if revocation_evidence is not None:
-            mode = "root-pinned + revocation-evidenced"
-        elif trusted_roots:
-            mode = "root-pinned (trusted-TSA-attested)"
-        else:
-            mode = "token-only"
-        store = AnchorStore(db_path)
-        try:
-            count = len(store.all())
-            ok, bad = store.verify_against_chain(
-                trusted_roots=trusted_roots,
-                revocation_evidence=revocation_evidence,
-            )
-        finally:
-            store.close()
-        if count == 0:
-            print("No timestamp anchors recorded yet.")
-        elif ok:
+            head = log.current_head()
+            store = AnchorStore(db_path)
+            try:
+                anchor = try_anchor_chain_head(
+                    head, Rfc3161Anchorer(url, timeout_s=timeout_s), store
+                )
+            finally:
+                store.close()
+            if anchor is None:
+                if head == "0" * 64:
+                    print("Audit chain is empty — nothing to anchor.")
+                else:
+                    print(f"Anchoring failed (TSA unreachable or rejected): {url}")
+                sys.exit(1)
+            when = datetime.fromtimestamp(anchor.gen_time, tz=UTC).isoformat()
             print(
-                f"All {count} timestamp anchor(s) verify against the audit chain "
-                f"[{mode}]."
+                f"Anchored chain head {anchor.anchored_hash[:16]}… at {when} "
+                f"(TSA serial {anchor.serial_number}, {url})"
             )
+
+        elif sub == "verify-anchors":
+            import os
+
+            from director_ai.compliance.timestamp_anchor import (
+                AnchorStore,
+                load_trusted_roots,
+            )
+
+            roots_path = tsa_roots or os.environ.get(
+                "DIRECTOR_AUDIT_ANCHOR_TSA_ROOTS", ""
+            )
+            trusted_roots = load_trusted_roots(roots_path) if roots_path else None
+            if (tsa_crls or tsa_ocsp) and not trusted_roots:
+                print(
+                    "Revocation evidence requires --tsa-roots (or its environment setting)."
+                )
+                sys.exit(1)
+            revocation_evidence = None
+            if tsa_crls or tsa_ocsp:
+                from director_ai.compliance.anchor_revocation import (
+                    RevocationEvidenceError,
+                    load_revocation_evidence,
+                )
+
+                try:
+                    revocation_evidence = load_revocation_evidence(
+                        crl_paths=tsa_crls,
+                        ocsp_paths=tsa_ocsp,
+                    )
+                except RevocationEvidenceError as exc:
+                    print(f"Revocation evidence invalid: {exc}")
+                    sys.exit(1)
+            if revocation_evidence is not None:
+                mode = "root-pinned + revocation-evidenced"
+            elif trusted_roots:
+                mode = "root-pinned (trusted-TSA-attested)"
+            else:
+                mode = "token-only"
+            store = AnchorStore(db_path)
+            try:
+                count = len(store.all())
+                ok, bad = store.verify_against_chain(
+                    trusted_roots=trusted_roots,
+                    revocation_evidence=revocation_evidence,
+                )
+            finally:
+                store.close()
+            if count == 0:
+                print("No timestamp anchors recorded yet.")
+            elif ok:
+                print(
+                    f"All {count} timestamp anchor(s) verify against the audit chain "
+                    f"[{mode}]."
+                )
+            else:
+                print(f"Anchor verification FAILED at head {bad} [{mode}]")
+                sys.exit(1)
+
         else:
-            print(f"Anchor verification FAILED at head {bad} [{mode}]")
-            log.close()
+            print(f"Unknown compliance subcommand: {sub}")
             sys.exit(1)
-
-    else:
-        print(f"Unknown compliance subcommand: {sub}")
-        sys.exit(1)
-
-    log.close()
 
 
 def _cmd_cost_report(args: list[str]) -> None:

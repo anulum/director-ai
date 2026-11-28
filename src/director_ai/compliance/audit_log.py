@@ -101,7 +101,8 @@ class AuditLog:
         redactor: _Redactor | None = None,
         strict_mode: bool = False,
         allow_raw: bool = False,
-    ):
+    ) -> None:
+        """Open and initialise the SQLite store before accepting audit entries."""
         self._db_path = str(db_path)
         self._lock = threading.Lock()
         self._redactor = redactor
@@ -131,8 +132,9 @@ class AuditLog:
         self._conn: sqlite3.Connection | None = sqlite3.connect(
             self._db_path, check_same_thread=False
         )
-        self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute("""
+        try:
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("""
             CREATE TABLE IF NOT EXISTS audit_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 prompt TEXT NOT NULL,
@@ -153,25 +155,30 @@ class AuditLog:
                 chain_tag TEXT
             )
         """)
-        # Older databases predate the tamper-evident chain columns; add them so
-        # the seal can extend an existing compliance trail (legacy rows stay
-        # unsealed and are skipped by verify_chain).
-        existing = {
-            row[1] for row in self._conn.execute("PRAGMA table_info(audit_log)")
-        }
-        for column in _CHAIN_COLUMNS:
-            if not _SQL_IDENTIFIER_RE.fullmatch(column):
-                raise ValueError(f"unsafe SQL column identifier: {column!r}")
-            if column not in existing:
-                self._conn.execute(f"ALTER TABLE audit_log ADD COLUMN {column} TEXT")
-        self._conn.execute("""
+            # Older databases predate the tamper-evident chain columns; add them so
+            # the seal can extend an existing compliance trail (legacy rows stay
+            # unsealed and are skipped by verify_chain).
+            existing = {
+                row[1] for row in self._conn.execute("PRAGMA table_info(audit_log)")
+            }
+            for column in _CHAIN_COLUMNS:
+                if not _SQL_IDENTIFIER_RE.fullmatch(column):
+                    raise ValueError(f"unsafe SQL column identifier: {column!r}")
+                if column not in existing:
+                    self._conn.execute(
+                        f"ALTER TABLE audit_log ADD COLUMN {column} TEXT"
+                    )
+            self._conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_log(timestamp)
         """)
-        self._conn.execute("""
+            self._conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_audit_model ON audit_log(model)
         """)
-        self._conn.commit()
-        self._prev_hash = self._load_chain_head()
+            self._conn.commit()
+            self._prev_hash = self._load_chain_head()
+        except BaseException:
+            self.close()
+            raise
 
     @property
     def seal_is_durable(self) -> bool:
