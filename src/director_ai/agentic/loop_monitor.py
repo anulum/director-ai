@@ -87,7 +87,7 @@ class LoopMonitor:
     max_tokens : int
         Token budget (cumulative input + output tokens).
     max_wall_seconds : float
-        Wall clock time limit in seconds.
+        Positive wall clock time limit in seconds, representable as a finite float.
     circular_threshold : int
         Number of times the same action+args hash can repeat before flagging.
     goal_drift_threshold : float
@@ -121,12 +121,15 @@ class LoopMonitor:
         _require_count("max_steps", max_steps)
         _require_count("max_tokens", max_tokens)
         _require_count("circular_threshold", circular_threshold)
-        if not _is_real(max_wall_seconds) or not (
-            math.isfinite(max_wall_seconds) and max_wall_seconds > 0
-        ):
-            raise ValueError(
-                f"max_wall_seconds must be a finite number > 0; got {max_wall_seconds!r}"
+        wall_limit_error = "max_wall_seconds must be a finite number > 0"
+        try:
+            valid_wall_limit = _is_real(max_wall_seconds) and (
+                math.isfinite(max_wall_seconds) and max_wall_seconds > 0
             )
+        except OverflowError as exc:
+            raise ValueError(wall_limit_error) from exc
+        if not valid_wall_limit:
+            raise ValueError(f"{wall_limit_error}; got {max_wall_seconds!r}")
         if not _is_real(goal_drift_threshold) or not (
             0.0 <= goal_drift_threshold <= 1.0
         ):

@@ -77,11 +77,25 @@ class TestBudgetValidation:
         with pytest.raises(ValueError, match=name):
             _monitor(**{name: value})
 
+    @pytest.mark.parametrize(
+        "seconds",
+        [
+            pytest.param(10**400, id="positive-overflow"),
+            pytest.param(-(10**400), id="negative-overflow"),
+        ],
+    )
+    def test_unrepresentable_wall_limit_is_refused(self, seconds: int) -> None:
+        """Report the documented error when the limit exceeds float range."""
+        with pytest.raises(ValueError, match="max_wall_seconds"):
+            LoopMonitor(goal="Review invoices", max_wall_seconds=seconds)
+
     def test_the_boundaries_are_accepted(self) -> None:
         """The drift threshold's ends and the smallest counts are valid limits."""
         for threshold in (0.0, 1.0):
             _monitor(goal_drift_threshold=threshold)
         _monitor(max_steps=1, max_tokens=1, circular_threshold=1, max_wall_seconds=1)
+        large_limit = LoopMonitor(goal="Review invoices", max_wall_seconds=10**300)
+        assert not large_limit.check_step("Review invoice amounts").should_halt
 
 
 class TestBasicOperation:
