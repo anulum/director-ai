@@ -90,6 +90,7 @@ CLAUDE.md
 !/training/train_distillation.py
 !/training/requirements-distil.in
 !/training/requirements-distil.txt
+!/training/requirements-benchmark-tools.txt
 !/training/vertex_model_benchmark.py
 
 /models/

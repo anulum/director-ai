@@ -33,7 +33,7 @@ gcloud services enable \
 | Region | `europe-west4` |
 | Bucket | `gs://gotm-director-ai-training` |
 | Artifact Registry | `europe-west4-docker.pkg.dev/gotm-director-ai/director-ai-training` |
-| Image | `director-ai-benchmarks:<git-sha>` (also `:cache`) |
+| Plain benchmark image | `director-ai-benchmarks:<full-commit-sha>` (also `:cache`) |
 | GPU quotas (europe-west4) | T4 usable; L4 submits but can queue; V100/P100 rejected by Vertex CustomJob quota as of 2026-04-28; A100 unavailable |
 
 ## One-shot full run
@@ -45,10 +45,13 @@ benchmarks/run_vertex_benchmarks.sh
 
 This:
 
-1. `gcloud builds submit` — builds the container remotely from
-   `training/Dockerfile.benchmarks`. ~18 min cold, ~4 min warm.
-2. `gcloud ai custom-jobs create` — launches a T4 worker with the
-   built image.
+1. The launcher archives the commit checked out at the launcher path,
+   then submits the snapshot and its Cloud Build config. Local edits and
+   untracked files are excluded. The build takes about 18 minutes cold
+   and 4 minutes warm.
+2. `gcloud ai custom-jobs create` launches a T4 worker with the built
+   image by digest. Its `CustomJobSpec` carries the full Git commit and
+   branch, or `detached` for a detached checkout.
 3. Container runs `benchmarks/run_in_container.sh`, which invokes
    the orchestrator and uploads `/workspace/output/*` to
    `gs://gotm-director-ai-training/benchmarks/<timestamp>-<sha>/`.
@@ -59,7 +62,7 @@ The benchmark image runs with UID and GID 10001. For a local bind mount over
 ## Common invocations
 
 ```bash
-# Quick single-case run (skips image build if image for this SHA already exists)
+# Quick single-case run using an existing successful build of this commit
 benchmarks/run_vertex_benchmarks.sh --only rust_parity_safety --skip-build
 
 # L4 (faster than T4, same cost tier)
@@ -74,6 +77,11 @@ benchmarks/run_vertex_benchmarks.sh \
   --baseline gs://gotm-director-ai-training/benchmarks/baseline/run_report.json \
   --strict
 ```
+
+For `--skip-build`, the account must be able to list Cloud Build records.
+The launcher uses the digest recorded by a successful build of the exact
+commit and image repository. If no such record exists, run once with
+the build enabled.
 
 ## Credibility Campaign
 

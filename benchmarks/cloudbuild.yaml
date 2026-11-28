@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 # Director-AI — Cloud Build config for the benchmark container
 #
-# Invoked by benchmarks/run_vertex_benchmarks.sh:
-#   gcloud builds submit --config=benchmarks/cloudbuild.yaml \
-#     --substitutions=_IMAGE_TAG=$(git rev-parse --short HEAD) \
-#     .
-#
-# Produces a multi-tagged image under the gotm-director-ai
-# project's Artifact Registry (europe-west4). The tag is the
-# short git SHA by default; --substitutions can override.
+# Publishes the supplied image tag and the cache tag to Artifact Registry.
+# The plain benchmark launcher archives the commit and supplies its full SHA.
+# Managed model launchers may supply their own tags.
 
 substitutions:
   _REGION: europe-west4
   _REPO: director-ai-training
   _IMAGE_NAME: director-ai-benchmarks
   _IMAGE_TAG: latest
+  _DIRECTOR_SOURCE_COMMIT: unbound-source
 
 options:
   # Cloud Build machine — the default n1-standard-1 is too small
@@ -45,6 +41,7 @@ steps:
     args:
       - build
       - --file=training/Dockerfile.benchmarks
+      - --label=li.anulum.director-ai.source-commit=${_DIRECTOR_SOURCE_COMMIT}
       - --tag=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_IMAGE_NAME}:${_IMAGE_TAG}
       - --tag=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_IMAGE_NAME}:cache
       - --cache-from=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_IMAGE_NAME}:cache
