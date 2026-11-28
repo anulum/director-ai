@@ -301,6 +301,10 @@ def _cmd_compliance(args: list[str]) -> None:
         )
         sys.exit(1)
 
+    if sub not in {"report", "status", "drift", "anchor", "verify-anchors"}:
+        print(f"Unknown compliance subcommand: {sub}")
+        sys.exit(1)
+
     from director_ai.compliance.audit_log import AuditLog
     from director_ai.compliance.drift_detector import DriftDetector
     from director_ai.compliance.reporter import ComplianceReporter
@@ -478,10 +482,6 @@ def _cmd_compliance(args: list[str]) -> None:
             else:
                 print(f"Anchor verification FAILED at head {bad} [{mode}]")
                 sys.exit(1)
-
-        else:
-            print(f"Unknown compliance subcommand: {sub}")
-            sys.exit(1)
 
 
 def _cmd_cost_report(args: list[str]) -> None:
