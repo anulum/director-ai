@@ -25,6 +25,7 @@ import re
 import subprocess
 import tomllib
 from collections.abc import Mapping, Sequence
+from configparser import ConfigParser
 from pathlib import Path
 from typing import NamedTuple
 
@@ -32,6 +33,7 @@ import pytest
 
 from tools.audit_ci_workflow_modularity import read_workflow
 from tools.ci_workflow_inventory import object_mapping
+from tools.pytest_lane_collection import LANE_ROOTS
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -48,17 +50,17 @@ LANES: dict[str, Lane] = {
     "tests/": Lane("ci-python.yml", r"-m pytest tests/ -v --tb=short", ("tests/",)),
     "tools/quality_ratchet_rust_tests/": Lane(
         "ci-rust.yml",
-        r"python -m pytest tools/quality_ratchet_rust_tests$",
+        r"python -m pytest tools/quality_ratchet_rust_tests ",
         ("tools/quality_ratchet_rust_tests/",),
     ),
     "formal/HaltMonitor/tests/": Lane(
         "ci-lean.yml",
-        r"python -m pytest formal/HaltMonitor/tests$",
+        r"python -m pytest formal/HaltMonitor/tests ",
         ("formal/HaltMonitor/tests/",),
     ),
     "packages/director-ai-lite/tests/": Lane(
         "ci-lite.yml",
-        r"cd packages/director-ai-lite\nPYTHONPATH=src pytest tests/ -q",
+        r"cd packages/director-ai-lite\nPYTHONPATH=src:../.. python -m pytest tests/ -q",
         ("packages/director-ai-lite/tests/",),
     ),
     "tools/quality_ratchet_julia_tests/": Lane(
@@ -68,7 +70,7 @@ LANES: dict[str, Lane] = {
     ),
     "tools/quality_ratchet_required_tests/": Lane(
         "ci-quality.yml",
-        r"^\s*tools/quality_ratchet_required_tests$",
+        r"^\s*tools/quality_ratchet_required_tests ",
         ("tools/quality_ratchet_required_tests/",),
     ),
     "tools/run_training_standalone_tests/": Lane(
@@ -78,7 +80,7 @@ LANES: dict[str, Lane] = {
     ),
     "tools/guardrails_contract_tests/": Lane(
         "ci-extras.yml",
-        r"^\s*tools/guardrails_contract_tests$",
+        r"^\s*tools/guardrails_contract_tests ",
         ("tools/guardrails_contract_tests/",),
     ),
 }
@@ -166,8 +168,8 @@ def config_refusals(
     Parameters
     ----------
     pyprojects : Mapping[str, str]
-        Each tracked ``pyproject.toml`` with a ``[tool.pytest.ini_options]``
-        table, by path.
+        Each tracked ``pyproject.toml`` by path. The native and INI-compatible
+        pytest option tables are inspected independently.
     conftests : Mapping[str, str]
         Each tracked ``conftest.py``, by path.
     declared : frozenset[str]
@@ -181,18 +183,22 @@ def config_refusals(
     """
     refusals = []
     for path, text in pyprojects.items():
-        options = (
-            tomllib.loads(text).get("tool", {}).get("pytest", {}).get("ini_options", {})
-        )
-        addopts = options.get("addopts", "")
-        joined = addopts if isinstance(addopts, str) else " ".join(map(str, addopts))
-        for match in re.finditer(SELECTION, joined):
-            if f"{path}: {match.group().strip()}" not in declared:
-                refusals.append(
-                    f"{path} addopts select tests with {match.group().strip()}"
-                )
-        if "norecursedirs" in options and f"{path}: norecursedirs" not in declared:
-            refusals.append(f"{path} sets norecursedirs")
+        tool = object_mapping(tomllib.loads(text).get("tool", {}))
+        native = object_mapping(tool.get("pytest", {}))
+        ini = object_mapping(native.get("ini_options", {}))
+        for options in (native, ini):
+            addopts = options.get("addopts", "")
+            joined = (
+                " ".join(map(str, addopts))
+                if isinstance(addopts, list)
+                else str(addopts)
+            )
+            for match in re.finditer(SELECTION, joined):
+                option = match.group().strip()
+                if f"{path}: {option}" not in declared:
+                    refusals.append(f"{path} addopts select tests with {option}")
+            if "norecursedirs" in options and f"{path}: norecursedirs" not in declared:
+                refusals.append(f"{path} sets norecursedirs")
     for path, text in conftests.items():
         names = set()
         for node in ast.parse(text).body:
@@ -240,8 +246,18 @@ def _run_scripts(workflow: str) -> list[str]:
 
 def test_the_repository_lanes_are_complete_and_disjoint() -> None:
     """Collect each tracked test file in exactly one lane, by a command that names it."""
+    lane_by_root = {root: name for name, roots in LANE_ROOTS.items() for root in roots}
+    assert LANES.keys() == lane_by_root.keys()
     scripts = {lane.workflow: _run_scripts(lane.workflow) for lane in LANES.values()}
     assert lane_refusals(LANES, _test_files(), scripts) == []
+    for root, lane in LANES.items():
+        verification = (
+            f"-p tools.pytest_lane_collection --collection-lane={lane_by_root[root]}"
+        )
+        assert any(
+            re.search(lane.command, script, re.M) and verification in script
+            for script in scripts[lane.workflow]
+        ), root
 
 
 DIRECTORY_LANE = Lane("ci.yml", r"pytest suite/", ("suite/",))
@@ -359,7 +375,6 @@ def test_the_repository_pytest_configuration_excludes_nothing() -> None:
     pyprojects = {
         path: (ROOT / path).read_text(encoding="utf-8")
         for path in _tracked("pyproject.toml")
-        if "[tool.pytest.ini_options]" in (ROOT / path).read_text(encoding="utf-8")
     }
     conftests = {
         path: (ROOT / path).read_text(encoding="utf-8")
@@ -368,6 +383,37 @@ def test_the_repository_pytest_configuration_excludes_nothing() -> None:
 
     assert pyprojects and conftests
     assert config_refusals(pyprojects, conftests) == []
+
+
+def test_no_alternate_pytest_configuration_overrides_the_project() -> None:
+    """Keep tracked configuration files from shadowing pyproject pytest options."""
+    for name in ("pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml"):
+        assert not _tracked(name), f"{name} can override the project test configuration"
+    for name in ("tox.ini", "setup.cfg"):
+        for path in _tracked(name):
+            config = ConfigParser(interpolation=None)
+            config.read(ROOT / path, encoding="utf-8")
+            assert {"pytest", "tool:pytest"}.isdisjoint(config.sections()), path
+
+
+def _workflow_nodes(workflow: Mapping[str, object]) -> list[Mapping[str, object]]:
+    """Return the workflow, jobs and steps that can define an environment."""
+    nodes = [workflow]
+    for value in object_mapping(workflow.get("jobs", {})).values():
+        job = object_mapping(value)
+        nodes.append(job)
+        steps = job.get("steps", [])
+        assert isinstance(steps, list)
+        nodes.extend(object_mapping(step) for step in steps)
+    return nodes
+
+
+def test_no_workflow_environment_selects_pytest_cases() -> None:
+    """Keep implicit pytest command-line options out of job environments."""
+    for path in sorted((ROOT / ".github/workflows").glob("*.y*ml")):
+        workflow = read_workflow(path)
+        for node in _workflow_nodes(workflow):
+            assert "PYTEST_ADDOPTS" not in object_mapping(node.get("env", {})), path
 
 
 @pytest.mark.parametrize(
@@ -472,6 +518,42 @@ def test_each_configuration_exclusion_is_refused(
     )
 
     assert refusal in refusals
+
+
+@pytest.mark.parametrize(
+    ("pyproject", "expected"),
+    [
+        (
+            '[tool.pytest]\naddopts = ["-v", "-k", "not slow"]\n',
+            ["pyproject.toml addopts select tests with -k"],
+        ),
+        (
+            '[tool.pytest]\nnorecursedirs = ["tests/old"]\n',
+            ["pyproject.toml sets norecursedirs"],
+        ),
+        (
+            '[tool.pytest]\naddopts = ""\n'
+            + PYTEST_TABLE
+            + 'addopts = "--ignore=tests/test_x.py"\n',
+            ["pyproject.toml addopts select tests with --ignore="],
+        ),
+        (
+            '[tool.pytest]\naddopts = "-m slow"\n'
+            + PYTEST_TABLE
+            + 'addopts = "--ignore=tests/test_x.py"\n',
+            [
+                "pyproject.toml addopts select tests with -m",
+                "pyproject.toml addopts select tests with --ignore=",
+            ],
+        ),
+    ],
+    ids=["native-addopts", "native-norecursedirs", "legacy-shadowing", "both-tables"],
+)
+def test_pytest_tables_each_refuse_exclusions(
+    pyproject: str, expected: list[str]
+) -> None:
+    """Report exclusions from both option tables when their keys overlap."""
+    assert config_refusals({"pyproject.toml": pyproject}, {}) == expected
 
 
 def test_a_declared_exclusion_is_allowed() -> None:

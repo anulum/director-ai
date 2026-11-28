@@ -52,7 +52,7 @@ jobs:
         run: |
           DIRECTOR_QUALITY_LEAN="$(command -v lean)"
           export DIRECTOR_QUALITY_LEAN
-          python -m pytest formal/HaltMonitor/tests
+          python -m pytest formal/HaltMonitor/tests -p tools.pytest_lane_collection --collection-lane=lean
 
       - name: Build and check Lean proofs
         working-directory: formal/HaltMonitor

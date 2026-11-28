@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from tools.ci_workflow_inventory import ROOT, load_ci_workflow_policy
+from tools.pytest_lane_collection import COLLECTION_BEFORE_PARTITION
 from tools.pytest_partition_schedule import partition_assignments
 from tools.pytest_partition_schedule import partition_for_nodeid as partition_for_nodeid
 from tools.pytest_partition_timings import read_timing_snapshot
@@ -165,6 +166,7 @@ def pytest_collection_modifyitems(
         return
     state = _partition
     state.collected = [item.nodeid for item in items]
+    config.stash[COLLECTION_BEFORE_PARTITION] = tuple(item.path for item in items)
     if len(set(state.collected)) != len(state.collected):
         raise pytest.UsageError("Duplicate native pytest case IDs")
     selected: list[pytest.Item] = []

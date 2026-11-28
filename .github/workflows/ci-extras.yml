@@ -204,6 +204,7 @@ jobs:
       - name: Run tests with coverage
         run: |
           TEST_TARGETS=()
+          COLLECTION_ARGS=()
           case ",${{ matrix.extras }}," in
             *,server,*)
               TEST_TARGETS+=(
@@ -254,6 +255,7 @@ jobs:
           esac
           case ",${{ matrix.extras }}," in
             *,finetune,*|*,train,*|*,managed-training,*)
+              COLLECTION_ARGS=(-p tools.pytest_lane_collection --collection-lane=training)
               TEST_TARGETS+=(
                 tests/test_finetune.py
                 tests/test_finetune_api.py
@@ -313,7 +315,7 @@ jobs:
             echo "::error::No extras-specific tests configured for ${{ matrix.extras }}"
             exit 1
           fi
-          uv run --no-sync python -m pytest "${TEST_TARGETS[@]}" -v --tb=short \
+          uv run --no-sync python -m pytest "${COLLECTION_ARGS[@]}" "${TEST_TARGETS[@]}" -v --tb=short \
             --cov=director_ai \
             --cov-report=term-missing \
             --cov-report=xml \
@@ -351,4 +353,4 @@ jobs:
           PYTHONPATH: src:.
         run: |
           python -m pytest -v --tb=short \
-            tools/guardrails_contract_tests
+            tools/guardrails_contract_tests -p tools.pytest_lane_collection --collection-lane=guardrails

@@ -135,4 +135,4 @@ jobs:
           ruff check tools/quality_ratchet_rust.py tools/quality_ratchet_rust_declarations.py tools/quality_ratchet_rust_tests
           ruff format --check tools/quality_ratchet_rust.py tools/quality_ratchet_rust_declarations.py tools/quality_ratchet_rust_tests
           mypy --strict tools/quality_ratchet_rust.py tools/quality_ratchet_rust_declarations.py tools/quality_ratchet_rust_tests
-          python -m pytest tools/quality_ratchet_rust_tests
+          python -m pytest tools/quality_ratchet_rust_tests -p tools.pytest_lane_collection --collection-lane=rust

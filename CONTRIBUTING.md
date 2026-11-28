@@ -452,6 +452,13 @@ standalone training runner test with the training extras.
 `tests/test_tools/test_ci_test_lanes.py` declares every lane with the command
 that collects it and requires each tracked test file to sit in exactly one.
 
+The complete lanes compare the files observed by their actual pytest process
+with the tracked files in the lane. Python workers verify the collection
+before partition selection. An existing optional module skip counts only if
+pytest reports it for that file. A missing file, an unexpected file, or an
+empty lane fails the job. Supplemental training extras check the standalone
+runner directory alongside their intentional reruns of main-suite tests.
+
 `Test (Python 3.11)` and `Lint & Format` remain the branch-protection names
 through one aggregate job definition. Both require every applicable category.
 Only declared PR skips for push-only Docker and main-only notification are

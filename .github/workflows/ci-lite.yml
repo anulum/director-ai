@@ -48,5 +48,5 @@ jobs:
           # The env has only the dev toolchain (no director-ai), so running the
           # suite against the source proves the package is genuinely standalone.
           cd packages/director-ai-lite
-          PYTHONPATH=src pytest tests/ -q \
+          PYTHONPATH=src:../.. python -m pytest tests/ -q -p tools.pytest_lane_collection --collection-lane=lite \
             --cov=director_ai_lite --cov-report=term-missing --cov-fail-under=100

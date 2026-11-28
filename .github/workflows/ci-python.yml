@@ -128,6 +128,7 @@ jobs:
           PARTITION_INDEX: ${{ matrix.partition }}
         run: |
           coverage run --parallel-mode --source=director_ai -m pytest tests/ -v --tb=short \
+            -p tools.pytest_lane_collection --collection-lane=python \
             -p tools.pytest_partition --partition-index "$PARTITION_INDEX" \
             --partition-report partition.json --partition-revision "$GITHUB_SHA" \
             --partition-timings "$RUNNER_TEMP/director-test-timings/snapshot.json" \
