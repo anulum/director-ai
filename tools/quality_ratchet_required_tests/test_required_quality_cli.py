@@ -138,8 +138,9 @@ def require_cli(
     *arguments: str,
     executables: tuple[tuple[str, str], ...] = (),
     environment: dict[str, str] | None = None,
+    profile: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """Run the public required-mode command using the actual native executables."""
+    """Run the public quality command using the actual native executables."""
     tool_arguments = [argument for pair in executables for argument in pair]
     return subprocess.run(
         [
@@ -147,7 +148,7 @@ def require_cli(
             "-B",
             "-m",
             "tools.check_quality_ratchet",
-            "--all",
+            *(("--all",) if profile is None else ("--profile", profile)),
             "--root",
             str(root),
             command,
@@ -205,6 +206,12 @@ def test_required_first_record_and_committed_check(
     assert set(
         object_mapping(object_mapping(json.loads(current.stdout))["profiles"])
     ) == set(REQUIRED_PROFILES)
+    selected = require_cli(root, "check", profile="python-docs")
+    assert selected.returncode == 0, selected.stderr
+    selected_result = object_mapping(json.loads(selected.stdout))
+    assert selected_result["profile"] == "python-docs"
+    assert selected_result["refusals"] == []
+    _verify_required_scope_during_selected_check(root)
     _verify_authority_changes_during_capture(root, tmp_path, executables)
     (root / "src/legacy.py").write_text("def missing(value):\n    return value + 1\n")
     notebook = root / "notebooks/record.ipynb"
@@ -216,6 +223,12 @@ def test_required_first_record_and_committed_check(
         original_launcher.replace('help = "RNG seed (omit for non-deterministic)"', "")
     )
     regression = require_cli(root, "check", executables=executables)
+    selected_regression = require_cli(root, "check", profile="python-docs")
+    assert selected_regression.returncode == 1, selected_regression.stderr
+    assert (
+        "New or modified source has native findings: src/legacy.py"
+        in selected_regression.stdout
+    )
     notebook.write_text(original_cells)
     launcher.write_text(original_launcher)
     assert regression.returncode == 1, regression.stderr
@@ -288,6 +301,32 @@ def test_required_first_record_and_committed_check(
         "Required baseline authority or profile set changed"
         in incomplete_authority.stderr
     )
+
+
+def _verify_required_scope_during_selected_check(root: Path) -> None:
+    """Verify the other stored profile identities during a selected capture."""
+    baseline = root / BASELINE_PATH
+    original = baseline.read_bytes()
+    payload = object_mapping(json.loads(original))
+    profiles = object_mapping(payload["profiles"])
+    proto = object_mapping(profiles["protobuf-docs"])
+    proto["identity"] = "f" * 64
+    profiles["protobuf-docs"] = proto
+    payload["profiles"] = profiles
+    try:
+        baseline.write_text(json.dumps(payload))
+        changed = require_cli(root, "check", profile="python-docs")
+        assert changed.returncode == 1, changed.stderr
+        assert object_mapping(json.loads(changed.stdout))["refusals"] == [
+            "Native quality tool, configuration or scope identity changed"
+        ]
+        del profiles["protobuf-docs"]
+        baseline.write_text(json.dumps(payload))
+        incomplete = require_cli(root, "check", profile="python-docs")
+        assert incomplete.returncode == 2
+        assert "Required baseline authority or profile set changed" in incomplete.stderr
+    finally:
+        baseline.write_bytes(original)
 
 
 def test_required_capture_refuses_missing_profile(

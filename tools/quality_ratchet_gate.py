@@ -303,6 +303,55 @@ def compare_required_baselines(
     return tuple(sorted(violations))
 
 
+def compare_required_profile(
+    previous: Baseline,
+    candidate: Baseline,
+    actual: Snapshot,
+    origin: str,
+    transitions: tuple[Transition, ...] = (),
+    *,
+    selected_profile: str,
+) -> tuple[str, ...]:
+    """Check one native capture against both complete required baselines.
+
+    Parameters
+    ----------
+    previous : Baseline
+        Complete trusted baseline stored in the original Git commit.
+    candidate : Baseline
+        Complete proposed baseline with shrink-only historical allowances.
+    actual : Snapshot
+        The selected profile's completed native capture.
+    origin : str
+        Historical origin declared in the original policy.
+    transitions : tuple[Transition, ...]
+        Exact identity changes declared in validated transition records.
+    selected_profile : str
+        Profile chosen by the CLI, independent of the returned snapshot.
+
+    Returns
+    -------
+    tuple[str, ...]
+        Refusals for the stored baselines and the selected actual profile.
+
+    Raises
+    ------
+    ValueError
+        If either stored baseline lacks the required authority or profile set.
+    """
+    required_baseline_scope(previous, origin)
+    required_baseline_scope(candidate, origin)
+    refusals = set(compare_baselines(previous, candidate, transitions))
+    for trusted in (previous, candidate):
+        refusals.update(
+            f"{selected_profile}: {violation}"
+            for violation in compare_snapshots(
+                trusted.profiles[selected_profile], actual, transitions
+            )
+        )
+    return tuple(sorted(refusals))
+
+
 def qualify_adoption(
     root: Path, base: str, baseline: Baseline, actual: Snapshot
 ) -> None:

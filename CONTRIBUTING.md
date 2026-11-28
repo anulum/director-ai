@@ -215,7 +215,9 @@ Python package search paths.
 Use `python -m tools.check_quality_ratchet --profile PROFILE capture
 --output SNAPSHOT` to produce a diagnostic snapshot for one profile.
 Use `--all capture` for a complete diagnostic bundle. Captures never
-establish baseline authority.
+establish baseline authority. Use `--profile PROFILE check` to validate one
+native profile against the repository's full committed policy and baseline.
+The required CI check still runs all profiles using `--all check`.
 
 The `notebook-types` profile type-checks Python code cells with MyPy in notebook
 order and reports findings at their original cell and line. The native Python

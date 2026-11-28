@@ -33,6 +33,7 @@ from tools.quality_ratchet_gate import (
     POLICY_PATH,
     check_native_baseline,
     compare_required_baselines,
+    compare_required_profile,
     policy_origin,
     qualify_required_record,
     required_authority,
@@ -96,8 +97,10 @@ def _profile_summary(actual: Snapshot) -> dict[str, object]:
     }
 
 
-def _run_required(root: Path, args: argparse.Namespace) -> int:
-    """Run the complete required profile set against trusted baseline authority."""
+def _run_required(
+    root: Path, args: argparse.Namespace, *, selected_profile: str | None = None
+) -> int:
+    """Run a required analysis, using all profiles unless checking one."""
     previous = None
     candidate = None
     transitions: tuple[Transition, ...] = ()
@@ -114,10 +117,16 @@ def _run_required(root: Path, args: argparse.Namespace) -> int:
             candidate = parse_baseline(source_path(root, BASELINE_PATH).read_bytes())
             required_baseline_scope(candidate, origin)
     before = required_input_state(root)
-    actual = portable_baseline(
-        Baseline(origin, capture_required_profiles(root, args)), root
-    )
-    required_baseline_scope(actual, origin)
+    if selected_profile is None:
+        actual = portable_baseline(
+            Baseline(origin, capture_required_profiles(root, args)), root
+        )
+        required_baseline_scope(actual, origin)
+    else:
+        snapshot = portable_snapshot(
+            capture_profile(root, args, selected_profile), root
+        )
+        actual = Baseline(origin, {selected_profile: snapshot})
     verify_required_captures(root, actual, before)
     if source_path(root, POLICY_PATH).read_bytes() != policy:
         raise ValueError("Required quality policy changed during analysis")
@@ -136,9 +145,22 @@ def _run_required(root: Path, args: argparse.Namespace) -> int:
         write_original_json(args.output, baseline_payload(actual))
     else:
         proposed = candidate if candidate is not None else actual
-        refusals = compare_required_baselines(
-            previous, proposed, actual, origin, transitions
-        ) + canary_refusals(root, args, previous.profiles, actual.profiles, transitions)
+        if selected_profile is None:
+            refusals = compare_required_baselines(
+                previous, proposed, actual, origin, transitions
+            )
+        else:
+            refusals = compare_required_profile(
+                previous,
+                proposed,
+                actual.profiles[selected_profile],
+                origin,
+                transitions,
+                selected_profile=selected_profile,
+            )
+        refusals += canary_refusals(
+            root, args, previous.profiles, actual.profiles, transitions
+        )
         if args.canaries_since is not None:
             since = resolve_commit(root, args.canaries_since)
             refusals = tuple(
@@ -156,18 +178,18 @@ def _run_required(root: Path, args: argparse.Namespace) -> int:
             )
         if not refusals and args.command == "record":
             write_original_json(args.output, baseline_payload(actual))
-    print(
-        json.dumps(
-            {
-                "complete": True,
-                "profiles": {
-                    name: _profile_summary(snapshot)
-                    for name, snapshot in actual.profiles.items()
-                },
-                "refusals": refusals,
-            }
-        )
+    summary = (
+        {
+            "complete": True,
+            "profiles": {
+                name: _profile_summary(snapshot)
+                for name, snapshot in actual.profiles.items()
+            },
+        }
+        if selected_profile is None
+        else _profile_summary(actual.profiles[selected_profile])
     )
+    print(json.dumps({**summary, "refusals": refusals}))
     return 1 if refusals else 0
 
 
@@ -217,6 +239,14 @@ def main(argv: list[str] | None = None) -> int:
         root = args.root.resolve(strict=True)
         if args.all:
             return _run_required(root, args)
+        if args.command == "check":
+            committed = read_committed_baseline(
+                root, resolve_commit(root, args.base_ref)
+            )
+            if committed is not None and set(committed.profiles) == set(
+                REQUIRED_PROFILES
+            ):
+                return _run_required(root, args, selected_profile=args.profile)
         actual = portable_snapshot(capture_profile(root, args, args.profile), root)
         if args.command == "capture":
             write_original_json(args.output, snapshot_payload(actual))
