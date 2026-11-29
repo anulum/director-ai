@@ -59,7 +59,9 @@ filing = "The fictional issuer made its quarterly filing on 15 December."
 store = GroundTruthStore()
 store.add("quarterly filing", filing)
 scorer = CoherenceScorer(threshold=0.30, ground_truth_store=store, use_nli=False)
-approved, score = scorer.review("When did the issuer make its quarterly filing?", filing)
+approved, score = scorer.review(
+    "When did the issuer make its quarterly filing?", filing
+)
 assert approved
 print(f"Coherence: {score.score:.2f}")
 ```
@@ -114,7 +116,9 @@ store.add("return policy", "Returns require a receipt.")
 scorer = CoherenceScorer(
     threshold=0.3, soft_limit=0.5, ground_truth_store=store, use_nli=False
 )
-approved, score = scorer.review("What is the return policy?", "Returns require a receipt.")
+approved, score = scorer.review(
+    "What is the return policy?", "Returns require a receipt."
+)
 if score.warning:
     logging.warning("Low coherence: %s", score.score)
 ```

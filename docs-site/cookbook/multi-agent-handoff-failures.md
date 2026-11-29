@@ -114,11 +114,18 @@ directly:
 from director_ai.integrations.langgraph_swarm import guardian_edge
 
 edge_guardian = SwarmGuardian()
-edge_guardian.register_agent(AgentProfile(agent_id="researcher", coherence_threshold=0.65))
+edge_guardian.register_agent(
+    AgentProfile(agent_id="researcher", coherence_threshold=0.65)
+)
 edge_guardian.register_agent(AgentProfile(agent_id="writer", coherence_threshold=0.55))
-edge = guardian_edge(edge_guardian, "researcher", "writer", scorer=HandoffScorer(threshold=0.4))
+edge = guardian_edge(
+    edge_guardian, "researcher", "writer", scorer=HandoffScorer(threshold=0.4)
+)
 
-state = {"context": context, "messages": [{"role": "assistant", "content": research_output}]}
+state = {
+    "context": context,
+    "messages": [{"role": "assistant", "content": research_output}],
+}
 print(edge(state))  # __end__
 ```
 

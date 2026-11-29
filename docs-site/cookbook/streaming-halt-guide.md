@@ -50,7 +50,7 @@ kernel = StreamingKernel(
 session = kernel.stream_tokens(tokens, coherence_callback=coherence)
 assert session.halted
 assert session.halt_reason.startswith("hard_limit")
-prefix = "".join(session.tokens[:session.halt_index])
+prefix = "".join(session.tokens[: session.halt_index])
 assert prefix == "Report verified."
 assert session.events[-1].token == " Unsupported claim."
 print("halted:", session.halt_reason)

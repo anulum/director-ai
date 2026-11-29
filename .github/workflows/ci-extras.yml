@@ -73,7 +73,8 @@ jobs:
             UV_EXTRAS+=(--extra "$extra")
           done
           if [[ ",$EXTRAS," == *,server,* ]]; then
-            UV_EXTRAS+=(--extra enterprise)
+            # Server tests exercise the Vault client against a local fixture.
+            UV_EXTRAS+=(--extra enterprise --extra vault)
           fi
           uv sync --locked "${UV_EXTRAS[@]}"
           uv run maturin develop --release --manifest-path backfire-kernel/crates/backfire-ffi/Cargo.toml

@@ -36,7 +36,9 @@ draft = (
 result = VerifiedScorer().verify(response=draft, source=source, atomic=True)
 assert result.claims
 assert result.supported_count >= 1
-assert result.contradicted_count + result.fabricated_count + result.unverifiable_count >= 1
+assert (
+    result.contradicted_count + result.fabricated_count + result.unverifiable_count >= 1
+)
 for item in result.claims:
     print(f"{item.verdict}: {item.claim}")
     if item.matched_source:
@@ -74,13 +76,18 @@ backend splits a compound query and fuses the result lists.
 
 ```python
 from director_ai.core.retrieval.query_decomposition import QueryDecompositionBackend
-from director_ai.core.retrieval.vector_store import InMemoryBackend, VectorGroundTruthStore
+from director_ai.core.retrieval.vector_store import (
+    InMemoryBackend,
+    VectorGroundTruthStore,
+)
 
 store = VectorGroundTruthStore(backend=QueryDecompositionBackend(InMemoryBackend()))
-store.ingest([
-    "Fable Supply recorded 12 shipments in April.",
-    "Fable Supply delivered from the North depot.",
-])
+store.ingest(
+    [
+        "Fable Supply recorded 12 shipments in April.",
+        "Fable Supply delivered from the North depot.",
+    ]
+)
 context = store.retrieve_context("April shipments and North depot", top_k=2)
 assert context is not None
 assert "12 shipments" in context

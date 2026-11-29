@@ -95,6 +95,13 @@ Rispondi = "Rispondi"
 Sie = "Sie"
 Tage = "Tage"
 
+[type.scorer-decision-baseline]
+extend-glob = ["scorer_decision_baseline.json"]
+
+[type.scorer-decision-baseline.extend-words]
+# Fictional river in the frozen scorer baseline.
+Varn = "Varn"
+
 [files]
 extend-exclude = [
     "*.npz",
