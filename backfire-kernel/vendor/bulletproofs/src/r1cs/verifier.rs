@@ -464,7 +464,7 @@ impl<T: BorrowMut<Transcript>> Verifier<T> {
             .borrow_mut()
             .build_rng()
             .finalize(&mut thread_rng());
-        let r = Scalar::random(&mut rng);
+        let r = crate::sample_scalar(&mut rng);
 
         let xx = x * x;
         let rxx = r * xx;

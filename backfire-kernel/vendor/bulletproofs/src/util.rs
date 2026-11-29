@@ -10,6 +10,13 @@ use zeroize::Zeroize;
 
 use crate::inner_product_proof::inner_product;
 
+/// Sample a scalar using the existing rand_core 0.6 proof RNG.
+pub fn sample_scalar(rng: &mut (impl rand_core::CryptoRngCore + ?Sized)) -> Scalar {
+    let mut bytes = [0u8; 64];
+    rng.fill_bytes(&mut bytes);
+    Scalar::from_bytes_mod_order_wide(&bytes)
+}
+
 /// Represents a degree-1 vector polynomial \\(\mathbf{a} + \mathbf{b} \cdot x\\).
 pub struct VecPoly1(pub Vec<Scalar>, pub Vec<Scalar>);
 

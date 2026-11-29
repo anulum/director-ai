@@ -445,12 +445,12 @@ impl<'g, T: BorrowMut<Transcript>> Prover<'g, T> {
         // We are performing a single-party circuit proof, so party index is 0.
         let gens = bp_gens.share(0);
 
-        let i_blinding1 = Scalar::random(&mut rng);
-        let o_blinding1 = Scalar::random(&mut rng);
-        let s_blinding1 = Scalar::random(&mut rng);
+        let i_blinding1 = crate::sample_scalar(&mut rng);
+        let o_blinding1 = crate::sample_scalar(&mut rng);
+        let s_blinding1 = crate::sample_scalar(&mut rng);
 
-        let mut s_L1: Vec<Scalar> = (0..n1).map(|_| Scalar::random(&mut rng)).collect();
-        let mut s_R1: Vec<Scalar> = (0..n1).map(|_| Scalar::random(&mut rng)).collect();
+        let mut s_L1: Vec<Scalar> = (0..n1).map(|_| crate::sample_scalar(&mut rng)).collect();
+        let mut s_R1: Vec<Scalar> = (0..n1).map(|_| crate::sample_scalar(&mut rng)).collect();
 
         // A_I = <a_L, G> + <a_R, H> + i_blinding * B_blinding
         let A_I1 = RistrettoPoint::multiscalar_mul(
@@ -507,16 +507,16 @@ impl<'g, T: BorrowMut<Transcript>> Prover<'g, T> {
 
         let (i_blinding2, o_blinding2, s_blinding2) = if has_2nd_phase_commitments {
             (
-                Scalar::random(&mut rng),
-                Scalar::random(&mut rng),
-                Scalar::random(&mut rng),
+                crate::sample_scalar(&mut rng),
+                crate::sample_scalar(&mut rng),
+                crate::sample_scalar(&mut rng),
             )
         } else {
             (Scalar::ZERO, Scalar::ZERO, Scalar::ZERO)
         };
 
-        let mut s_L2: Vec<Scalar> = (0..n2).map(|_| Scalar::random(&mut rng)).collect();
-        let mut s_R2: Vec<Scalar> = (0..n2).map(|_| Scalar::random(&mut rng)).collect();
+        let mut s_L2: Vec<Scalar> = (0..n2).map(|_| crate::sample_scalar(&mut rng)).collect();
+        let mut s_R2: Vec<Scalar> = (0..n2).map(|_| crate::sample_scalar(&mut rng)).collect();
 
         let (A_I2, A_O2, S2) = if has_2nd_phase_commitments {
             (
@@ -603,11 +603,11 @@ impl<'g, T: BorrowMut<Transcript>> Prover<'g, T> {
 
         let t_poly = util::VecPoly3::special_inner_product(&l_poly, &r_poly);
 
-        let t_1_blinding = Scalar::random(&mut rng);
-        let t_3_blinding = Scalar::random(&mut rng);
-        let t_4_blinding = Scalar::random(&mut rng);
-        let t_5_blinding = Scalar::random(&mut rng);
-        let t_6_blinding = Scalar::random(&mut rng);
+        let t_1_blinding = crate::sample_scalar(&mut rng);
+        let t_3_blinding = crate::sample_scalar(&mut rng);
+        let t_4_blinding = crate::sample_scalar(&mut rng);
+        let t_5_blinding = crate::sample_scalar(&mut rng);
+        let t_6_blinding = crate::sample_scalar(&mut rng);
 
         let T_1 = self.pc_gens.commit(t_poly.t1, t_1_blinding).compress();
         let T_3 = self.pc_gens.commit(t_poly.t3, t_3_blinding).compress();
