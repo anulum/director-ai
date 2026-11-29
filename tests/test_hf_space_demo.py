@@ -36,7 +36,7 @@ license: apache-2.0
         encoding="utf-8",
     )
     (demo / "requirements.txt").write_text(
-        "director-ai>=3.21.0,<4.0.0\ngradio>=6.29.1,<7.0\n",
+        "director-ai>=4.0.0,<5.0.0\ngradio>=6.29.1,<7.0\n",
         encoding="utf-8",
     )
     (demo / "hf_space_manifest.toml").write_text(
@@ -176,7 +176,7 @@ def test_hf_space_demo_rejects_requirement_drift(tmp_path: Path) -> None:
     """The validator should require pinned Space runtime dependencies."""
     _write_minimal_space(tmp_path, _valid_push_script())
     (tmp_path / "demo" / "requirements.txt").write_text(
-        "director-ai>=3.21.0,<4.0.0\n",
+        "director-ai>=4.0.0,<5.0.0\n",
         encoding="utf-8",
     )
 

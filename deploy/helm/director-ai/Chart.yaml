@@ -10,7 +10,7 @@ name: director-ai
 description: Hallucination guardrail for LLM applications
 type: application
 version: 0.2.0
-appVersion: "3.21.0"
+appVersion: "4.0.0"
 home: https://github.com/anulum/director-ai
 sources:
   - https://github.com/anulum/director-ai

@@ -1,4 +1,4 @@
-# Public API — Director-AI v3.21.0
+# Public API — Director-AI v4.0.0
 
 Frozen API surface. Breaking changes to items listed here require a major version bump.
 

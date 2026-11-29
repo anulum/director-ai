@@ -8,7 +8,7 @@
 
 # Director-AI Rust FFI Pipeline (Backfire Kernel)
 
-> **Crate**: `backfire-kernel` | **Director-AI release**: 3.21.0 | **License**: Apache-2.0
+> **Crate**: `backfire-kernel` | **Director-AI release**: 4.0.0 | **License**: Apache-2.0
 
 ---
 

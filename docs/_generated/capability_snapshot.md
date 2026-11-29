@@ -5,7 +5,7 @@
 
 | Surface | Current inventory |
 |---|---:|
-| Package version | 3.21.0 |
+| Package version | 4.0.0 |
 | Public API exports | 227 |
 | Python capability source modules | 626 |
 | Python capability classes | 1231 |

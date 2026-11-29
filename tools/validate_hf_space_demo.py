@@ -76,7 +76,7 @@ def _validate_requirements(root: Path) -> list[str]:
         return errors
     lines = {line.strip() for line in text.splitlines() if line.strip()}
     required = {
-        "director-ai>=3.21.0,<4.0.0",
+        "director-ai>=4.0.0,<5.0.0",
         "gradio>=6.29.1,<7.0",
     }
     missing = sorted(required - lines)

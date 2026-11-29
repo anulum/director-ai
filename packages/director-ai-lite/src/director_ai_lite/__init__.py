@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from .guard import StreamGuard, StreamResult, guard, streaming_guard
 
-__version__ = "3.21.0"
+__version__ = "4.0.0"
 
 __all__ = [
     "StreamGuard",

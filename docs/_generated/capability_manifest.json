@@ -6278,7 +6278,7 @@
     "name": "director-ai",
     "readme": "README.md",
     "requires_python": ">=3.11.5",
-    "version": "3.21.0"
+    "version": "4.0.0"
   },
   "project_label": "Director-AI",
   "quality_gates": {
