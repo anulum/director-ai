@@ -27,7 +27,7 @@ pyo3 = { workspace = true }
 sha2 = { workspace = true }
 hmac = { workspace = true }
 bulletproofs = { version = "5.0", path = "../../vendor/bulletproofs" }
-curve25519-dalek = "4.1"
+curve25519-dalek = "5.1"
 merlin = "3"
 rand = "0.8"
 

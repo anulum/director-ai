@@ -112,7 +112,7 @@ fn generate_test_vectors() {
 
     let values = vec![0u64, 1, 2, 3, 4, 5, 6, 7];
     let blindings = (0..8)
-        .map(|_| Scalar::random(&mut test_rng))
+        .map(|_| bulletproofs::sample_scalar(&mut test_rng))
         .collect::<Vec<_>>();
 
     for n in &[8, 16, 32, 64] {

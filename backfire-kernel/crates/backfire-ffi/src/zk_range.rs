@@ -71,7 +71,7 @@ pub fn rust_bulletproof_prove_threshold(
     let mut blindings: Vec<Scalar> = Vec::with_capacity(values.len());
     let mut aggregate: u128 = 0;
     for &v in &values {
-        let r = Scalar::random(&mut rng);
+        let r = bulletproofs::sample_scalar(&mut rng);
         commitments.push(pc_gens.commit(Scalar::from(v), r));
         blindings.push(r);
         aggregate = aggregate

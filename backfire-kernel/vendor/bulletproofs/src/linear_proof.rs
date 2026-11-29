@@ -100,8 +100,8 @@ impl LinearProof {
             let c_L = inner_product(&a_L, &b_R);
             let c_R = inner_product(&a_R, &b_L);
 
-            let s_j = Scalar::random(rng);
-            let t_j = Scalar::random(rng);
+            let s_j = crate::sample_scalar(rng);
+            let t_j = crate::sample_scalar(rng);
 
             // L = a_L * G_R + s_j * B + c_L * F
             let L = RistrettoPoint::vartime_multiscalar_mul(
@@ -141,8 +141,8 @@ impl LinearProof {
             r = r + x_j * s_j + x_j_inv * t_j;
         }
 
-        let s_star = Scalar::random(rng);
-        let t_star = Scalar::random(rng);
+        let s_star = crate::sample_scalar(rng);
+        let t_star = crate::sample_scalar(rng);
         let S = (t_star * B + s_star * b[0] * F + s_star * G[0]).compress();
         transcript.append_point(b"S", &S);
 
@@ -282,7 +282,7 @@ impl LinearProof {
 
         // 3. Compute the challenge inverses: 1/x_k, ..., 1/x_1
         let mut challenges_inv = challenges.clone();
-        Scalar::batch_invert(&mut challenges_inv);
+        Scalar::invert_batch_alloc(&mut challenges_inv);
 
         Ok((challenges, challenges_inv, b[0]))
     }
@@ -421,13 +421,13 @@ mod tests {
 
         // a and b are the vectors for which we want to prove c = <a,b>
         // a is a private vector, b is a public vector
-        let a: Vec<_> = (0..n).map(|_| Scalar::random(&mut rng)).collect();
-        let b: Vec<_> = (0..n).map(|_| Scalar::random(&mut rng)).collect();
+        let a: Vec<_> = (0..n).map(|_| crate::sample_scalar(&mut rng)).collect();
+        let b: Vec<_> = (0..n).map(|_| crate::sample_scalar(&mut rng)).collect();
 
         let mut prover_transcript = Transcript::new(b"linearprooftest");
 
         // C = <a, G> + r * B + <a, b> * F
-        let r = Scalar::random(&mut rng);
+        let r = crate::sample_scalar(&mut rng);
         let c = inner_product(&a, &b);
         let C = RistrettoPoint::vartime_multiscalar_mul(
             a.iter().chain(iter::once(&r)).chain(iter::once(&c)),

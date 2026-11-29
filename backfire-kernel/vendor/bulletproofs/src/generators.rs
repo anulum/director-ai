@@ -43,11 +43,11 @@ impl PedersenGens {
 
 impl Default for PedersenGens {
     fn default() -> Self {
+        let blinding_bytes: [u8; 64] =
+            <Sha3_512 as digest::Digest>::digest(RISTRETTO_BASEPOINT_COMPRESSED.as_bytes()).into();
         PedersenGens {
             B: RISTRETTO_BASEPOINT_POINT,
-            B_blinding: RistrettoPoint::hash_from_bytes::<Sha3_512>(
-                RISTRETTO_BASEPOINT_COMPRESSED.as_bytes(),
-            ),
+            B_blinding: RistrettoPoint::from_uniform_bytes(&blinding_bytes),
         }
     }
 }

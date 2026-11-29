@@ -65,7 +65,7 @@ features = ["alloc"]
 default-features = false
 
 [dependencies.curve25519-dalek]
-version = "4.1.1"
+version = "5.1"
 features = [
     "digest",
     "group",
@@ -78,7 +78,7 @@ version = "0.10"
 default-features = false
 
 [dependencies.group]
-version = "0.13"
+version = "0.14"
 default-features = false
 
 [dependencies.merlin]
@@ -123,7 +123,7 @@ version = "1"
 version = "0.3"
 
 [dev-dependencies.curve25519-dalek]
-version = "4.1.1"
+version = "5.1"
 features = [
     "digest",
     "group",
