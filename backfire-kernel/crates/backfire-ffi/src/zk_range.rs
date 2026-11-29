@@ -30,14 +30,17 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use rand::rngs::OsRng;
 
+/// Domain label shared by the prover and verifier.
 const TRANSCRIPT_LABEL: &[u8] = b"director-ai/zk-attestation/bulletproof/v1";
 
+/// Bind the caller context to a fresh range-proof transcript.
 fn transcript(context: &[u8]) -> Transcript {
     let mut t = Transcript::new(TRANSCRIPT_LABEL);
     t.append_message(b"context", context);
     t
 }
 
+/// Validate the bit width accepted by the range-proof backend.
 fn check_bits(bits: usize) -> PyResult<()> {
     if matches!(bits, 8 | 16 | 32 | 64) {
         Ok(())
@@ -160,12 +163,15 @@ pub fn rust_bulletproof_verify_threshold(
         .is_ok())
 }
 
+/// Exercise proof creation, verification and input validation through the FFI API.
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Context shared by the prover and verifier in these tests.
     const CTX: &[u8] = b"test-context";
 
+    /// Verify a proof produced with the same threshold and context.
     #[test]
     fn prove_then_verify_round_trips() {
         let (proof, commitments) =
@@ -174,6 +180,7 @@ mod tests {
         assert!(rust_bulletproof_verify_threshold(&proof, commitments, 50, 16, CTX).unwrap());
     }
 
+    /// Refuse proof verification when its bound inputs do not match.
     #[test]
     fn verify_rejects_wrong_threshold_context_and_tampering() {
         let (proof, commitments) =
@@ -205,6 +212,7 @@ mod tests {
         assert!(!rust_bulletproof_verify_threshold(&proof, bad_commitments, 50, 16, CTX).unwrap());
     }
 
+    /// Report malformed inputs as a verification refusal.
     #[test]
     fn verify_handles_malformed_inputs_without_raising() {
         let (proof, commitments) =
@@ -222,6 +230,7 @@ mod tests {
         );
     }
 
+    /// Refuse unsupported proof parameters before proof creation.
     #[test]
     fn prove_rejects_bad_parameters() {
         // Unsupported bit width (prover and verifier).
