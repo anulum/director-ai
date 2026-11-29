@@ -150,7 +150,7 @@ print(json.dumps({
 
     payload = json.loads(completed.stdout)
     assert payload == {
-        "version": "3.21.0",
+        "version": "4.0.0",
         "exports": {
             "CoherenceAgent": True,
             "CoherenceScorer": True,

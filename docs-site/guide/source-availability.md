@@ -26,7 +26,7 @@ curl https://your-server:8080/v1/source
 ```json
 {
   "license": "Apache-2.0 AND LicenseRef-BUSL-1.1-ANULUM-TDM",
-  "version": "3.21.0",
+  "version": "4.0.0",
   "repository_url": "https://github.com/anulum/director-ai",
   "instructions": "git clone https://github.com/anulum/director-ai"
 }

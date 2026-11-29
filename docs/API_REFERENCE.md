@@ -10,7 +10,7 @@
 
 Advanced/Labs uses are subject to the [permanent Use Limitation](../docs-site/licensing.md); text and data mining and machine-learning uses require prior written permission.
 
-> **Version**: 3.21.0 | **License**: Apache-2.0 core / LicenseRef-BUSL-1.1-ANULUM-TDM advanced | Commercial licensing available
+> **Version**: 4.0.0 | **License**: Apache-2.0 core / LicenseRef-BUSL-1.1-ANULUM-TDM advanced | Commercial licensing available
 >
 > **Note**: The canonical API docs are at [anulum.github.io/director-ai](https://anulum.github.io/director-ai/api/). This file is a legacy reference.
 

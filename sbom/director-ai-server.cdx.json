@@ -6,9 +6,9 @@
     "component": {
       "type": "application",
       "name": "director-ai",
-      "version": "3.21.0",
-      "bom-ref": "pkg:pypi/director-ai@3.21.0",
-      "purl": "pkg:pypi/director-ai@3.21.0"
+      "version": "4.0.0",
+      "bom-ref": "pkg:pypi/director-ai@4.0.0",
+      "purl": "pkg:pypi/director-ai@4.0.0"
     },
     "properties": [
       {

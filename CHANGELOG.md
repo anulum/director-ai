@@ -15,6 +15,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-11-29
+
+**Director-AI 4.0** binds gateway tenant identity to the authenticated API key,
+refuses to forward unscored output by default, and improves managed credentials
+and audit exports. Model teams can trace training and replay inputs and verify
+the exact ONNX artifact that they deploy.
+
+### Upgrade from 3.21
+
+1. **Bind each API key to its tenant.** Set
+   `DIRECTOR_API_KEY_TENANT_MAP` before routing multi-tenant traffic through the
+   Go gateway. Remove caller-controlled `X-Tenant-ID` overrides. A conflicting
+   header returns 403. Per-request coherence thresholds can only tighten the
+   configured policy. A malformed threshold returns 400 or gRPC
+   `INVALID_ARGUMENT`.
+2. **Update client error handling.** With scoring enabled, an unsupported
+   stream returns 406 `stream_scoring_unavailable`. An unavailable scorer
+   returns 503 `scoring_unavailable` without the upstream body. Applications
+   that deliberately allow unscored output can select
+   `DIRECTOR_STREAM_POLICY=passthrough_unscored` or
+   `DIRECTOR_SCORING_FAILURE=fail_open` for the corresponding case.
+3. **Check Python and extras.** Use Python 3.11.5 or later. The `finetune`,
+   `nli`, `nli-lite` and `train` extras require stable Transformers 5.x.
+   Upgrade Core, Lite, Pro and Full together where you use them.
+4. **Update consumers of the streaming kernels.** After a halt, call
+   `reactivate()` before reusing the kernel for another stream. If you run
+   tenant-scoped contradiction checks, supply a tenant-aware
+   `retrieve_scoped` callback.
+5. **Review the Advanced/Labs licence terms** before using that source for
+   text and data mining or machine learning. The Apache-licensed Core
+   retains its existing licence.
+
 ### Added
 
 - A repository-wide test refuses string statements across all statement suites
@@ -3771,7 +3803,8 @@ Production stable release. Research modules permanently removed.
 - Demo script for end-to-end flow validation
 - Documentation: Manifesto, Architecture, Roadmap, Technical Spec, API Reference
 
-[Unreleased]: https://github.com/anulum/director-ai/compare/v3.21.0...HEAD
+[Unreleased]: https://github.com/anulum/director-ai/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/anulum/director-ai/compare/v3.21.0...v4.0.0
 [3.21.0]: https://github.com/anulum/director-ai/compare/v3.20.0...v3.21.0
 [3.20.0]: https://github.com/anulum/director-ai/compare/v3.19.0...v3.20.0
 [3.19.0]: https://github.com/anulum/director-ai/compare/v3.18.1...v3.19.0

@@ -48,7 +48,7 @@ license: apache-2.0
         encoding="utf-8",
     )
     (demo / "requirements.txt").write_text(
-        "director-ai>=3.21.0,<4.0.0\ngradio>=6.29.1,<7.0\n",
+        "director-ai>=4.0.0,<5.0.0\ngradio>=6.29.1,<7.0\n",
         encoding="utf-8",
     )
     (demo / "hf_space_manifest.toml").write_text(
