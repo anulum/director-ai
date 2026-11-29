@@ -22,9 +22,9 @@ PyTorch wheels drop sm_6x support and the scorer crashes.
 
 :func:`select_torch_device` walks every visible CUDA device and
 returns the first one whose ``(major, minor)`` capability meets
-the lowest generic architecture reported by PyTorch. If no CUDA device qualifies, it falls
-back to ``"cpu"`` with a one-shot warning so operators know their
-GPU is sitting idle.
+the lowest generic architecture reported by PyTorch. The CPU fallback
+warns once about incompatible CUDA devices and about detected or configured
+accelerators outside this selector's support boundary.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ from typing import Any
 logger = logging.getLogger("DirectorAI.Device")
 
 _warn_lock = threading.Lock()
-_warned_unsupported: set[int] = set()
+_warned_unsupported: set[int | str] = set()
 
 
 def _minimum_capability() -> tuple[int, int]:
@@ -112,17 +112,17 @@ def select_torch_device(preferred: str | None = None) -> str:
             return "cpu"
         if lowered.startswith("cuda") and _cuda_usable_for(lowered):
             return preferred
-        # fall through — preferred was cuda-shaped but the device is
-        # unusable; pick the best available instead of crashing.
+        # Fall through to the available devices when the preference cannot
+        # be used.
     count = _visible_device_count()
-    if count == 0:
-        return "cpu"
-    min_cap = _minimum_capability()
-    for idx in range(count):
-        cap = _capability(idx)
-        if cap is not None and cap >= min_cap:
-            return f"cuda:{idx}"
-    _warn_once_unsupported(count, min_cap)
+    if count:
+        min_cap = _minimum_capability()
+        for idx in range(count):
+            cap = _capability(idx)
+            if cap is not None and cap >= min_cap:
+                return f"cuda:{idx}"
+        _warn_once_unsupported(count, min_cap)
+    _warn_non_cuda_fallback(preferred)
     return "cpu"
 
 
@@ -186,6 +186,46 @@ def _warn_once_unsupported(count: int, min_cap: tuple[int, int]) -> None:
         min_cap[0],
         min_cap[1],
         count,
+    )
+
+
+def _non_cuda_hint(preferred: str | None) -> str | None:
+    """Describe a non-CUDA accelerator signalled by the caller or PyTorch."""
+    requested = (preferred or "").partition(":")[0].lower()
+    if requested in {"mps", "xpu", "xla", "tpu"}:
+        return f"Requested {requested.upper()} accelerator"
+    if os.environ.get("PJRT_DEVICE", "").strip().upper() not in {"", "CPU"}:
+        return "Configured XLA accelerator"
+
+    try:
+        import torch
+
+        accelerator = torch.accelerator.current_accelerator()
+        if (
+            accelerator is not None
+            and accelerator.type not in {"cpu", "cuda"}
+            and torch.accelerator.is_available()
+        ):
+            return f"Available {accelerator.type.upper()} accelerator"
+    except Exception:
+        # Optional diagnostics must preserve the CPU fallback if a provider fails.
+        return None
+    return None
+
+
+def _warn_non_cuda_fallback(preferred: str | None) -> None:
+    """Log each non-CUDA fallback reason once without changing selection."""
+    hint = _non_cuda_hint(preferred)
+    if hint is None:
+        return
+    with _warn_lock:
+        if hint in _warned_unsupported:
+            return
+        _warned_unsupported.add(hint)
+    logger.warning(
+        "%s is outside the PyTorch device selector's support. Using CPU. "
+        "Set DIRECTOR_FORCE_CPU=1 to silence this at startup.",
+        hint,
     )
 
 

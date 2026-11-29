@@ -107,6 +107,12 @@ Run `director-ai doctor` after setting `DIRECTOR_*` environment variables. It
 warns when config requests optional components that are not installed, for
 example `DIRECTOR_SCORER_BACKEND=onnx` without `onnxruntime` or an ONNX path.
 
+The PyTorch device selector uses a compatible CUDA device when available.
+If it falls back to CPU, it logs a one-time notice for an available non-CUDA
+accelerator reported by PyTorch, such as Apple MPS or Intel XPU, or for a
+configured XLA accelerator. Set `DIRECTOR_FORCE_CPU=1` to choose CPU
+explicitly and silence this notice.
+
 ## Links
 
 - [Installation](../installation.md)
