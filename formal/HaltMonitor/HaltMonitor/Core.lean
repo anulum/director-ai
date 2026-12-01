@@ -14,31 +14,22 @@ A minimal, self-contained model of the `stream_output` loop in
 token generator, queries a coherence callback for each token, and
 halts if the returned score drops below `hard_limit`.
 
-We abstract that into a function on `List (Token × Score)` and prove
-three safety properties in `HaltMonitor.Properties`:
+The model takes a list of scored tokens. Its recursion stops at the
+first failing item and returns the prefix accumulated before that item.
+`HaltMonitor.Properties` proves that a fully emitted stream preserves
+the input's token order, that every score in such a stream meets the
+threshold, and that a failing score forces a halted result.
 
-1. **Halt is irrevocable.** Once a token fails the threshold, the
-   output is the `halted` prefix — later tokens cannot recover.
-2. **Emitted tokens always pass the threshold.** If a token appears
-   in the emitted prefix, its score was `≥ hard_limit`.
-3. **Soundness w.r.t. a failing score.** If any input token's score
-   is `< hard_limit`, the output is `halted` (not `emitted`).
-
-The model intentionally ignores timeouts, callbacks, and the mutable
-`_active` flag from the Python class. Those are orchestration
-details; the threshold check is the safety core and the only part
-that benefits from a formal guarantee.
+The model assumes the scores are already available. The proof scope
+is the threshold comparison over exact rationals.
 -/
 
 namespace HaltMonitor
 
-/-- Token type — a single unit of output. The HaltMonitor in Python
-treats tokens as strings, but the model is polymorphic. -/
+/-- A string token, matching the Python streaming API. -/
 abbrev Token := String
 
-/-- Coherence score. Rational so the model stays decidable and
-runnable; the production Python implementation uses `Float` but that
-is a boundary-precision concern, not a safety one. -/
+/-- A rational coherence score with exact, decidable threshold comparisons. -/
 abbrev Score := Rat
 
 /-- Input item: a token with its scorer output. -/
@@ -56,7 +47,9 @@ present in `ts`, matching the Python behaviour where the halt
 message is returned instead of the offending token.
 -/
 inductive Output where
+  /-- All scores meet the threshold. The result carries every token in order. -/
   | emitted : List Token → Output
+  /-- A score falls below the threshold. The result carries the preceding prefix. -/
   | halted  : List Token → Output
   deriving DecidableEq, Repr
 
@@ -90,6 +83,7 @@ def Output.isEmitted : Output → Bool
 def Item.passes (hardLimit : Score) (it : Item) : Prop :=
   ¬ (it.2 < hardLimit)
 
+/-- Decide whether the item's rational score meets the supplied threshold. -/
 instance (hardLimit : Score) (it : Item) :
     Decidable (Item.passes hardLimit it) := by
   unfold Item.passes

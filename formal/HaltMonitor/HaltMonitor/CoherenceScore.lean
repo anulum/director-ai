@@ -9,35 +9,35 @@
 /-!
 # Coherence score range
 
-The `HaltMonitor` model in `HaltMonitor.Core` reasons about an *abstract*
-`Score` flowing through the streaming-halt loop. This file gives that score a
-concrete model at the level of `CoherenceScorer.calculate_coherence` in
-`src/director_ai/core/scoring/scorer.py`, and proves the property the rest of
-the pipeline (thresholding, halting, monotonicity) silently assumes:
+This model captures the weighted path of `combine_weighted_coherence` in
+`src/director_ai/core/scoring/heuristic_coherence.py`. It shows how the
+divergence bounds and weight constraints below imply the score bound.
 
-> **The composite coherence score always lies in the unit interval `[0,1]`.**
+> **Under these constraints, the coherence score lies in `[0,1]`.**
 
-The Python computation modelled here is the core path of
-`_score_and_evidence`:
+The model uses exact rational arithmetic. The Python function evaluates
+the weighted expression with floating-point values, then applies route
+calibration when applicable and clamps the result. Its raw-support route
+uses the complement of the factual divergence directly. The weighted path uses:
 
 ```python
-total_divergence = self.W_LOGIC * h_logic + self.W_FACT * h_fact
+total_divergence = w_logic * h_logic + w_fact * h_factual
 coherence = 1.0 - total_divergence
 ```
 
-with `W_LOGIC + W_FACT == 1`, both weights non-negative, and each divergence
-component already clamped to `[0,1]` upstream (`max(0.0, min(1.0, …))`). That
+with `w_logic + w_fact == 1`, both weights non-negative, and each divergence
+component in `[0,1]`. That
 makes `total_divergence` a **convex combination** of two unit-interval values,
 hence itself in `[0,1]`, so `coherence = 1 − total_divergence ∈ [0,1]`.
 
-The rescaling branch in the Python code applies an explicit
-`max(0.0, min(1.0, …))`; `clampUnit` models that clamp and is proved to land in
-`[0,1]` unconditionally, and to be the identity on scores that are already in
-range (so clamping never perturbs a valid score).
+The Python function clamps its result to `[0,1]` after optional calibration.
+`clampUnit` models that clamp for rational inputs. Its output lies in the
+unit interval for every input, and a value already in the interval passes
+through unchanged.
 
-This is FVGK programme phase 1: the abstract `Score` of the halt model is now
-backed by a scorer-level model whose output range is machine-checked, not
-assumed. All proofs are core Lean 4 (no Mathlib).
+The halt model accepts arbitrary rational scores. This separate scorer model
+proves the range for the weighted calculation under the assumptions above.
+All proofs use core Lean 4.
 -/
 
 namespace HaltMonitor
@@ -182,11 +182,11 @@ score that is already valid, only reins in out-of-range ones. -/
 theorem clampUnit_id_of_mem {x : Rat} (h0 : 0 ≤ x) (h1 : x ≤ 1) :
     clampUnit x = x := by
   unfold clampUnit
-  rw [if_neg (Rat.not_lt.mpr h0), if_neg (Rat.not_lt.mpr h1)]
+  rw [ite_eq_right (Rat.not_lt.mpr h0), ite_eq_right (Rat.not_lt.mpr h1)]
 
-/-- Clamping a coherence score is therefore a no-op: the model already proves the
-score is in range, so the production clamp is a defensive belt-and-braces, never
-a correction. -/
+/-- The clamp preserves every score produced by this rational model.
+The result follows from the score bounds above and applies to the weighted
+calculation with the stated constraints on inputs and weights. -/
 theorem CoherenceScore.clamp_score_eq (c : CoherenceScore) :
     clampUnit c.score = c.score :=
   clampUnit_id_of_mem c.score_nonneg c.score_le_one

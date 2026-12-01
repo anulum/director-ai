@@ -370,7 +370,7 @@ the full surface.
 | **`director.v1` wire schema** | `schemas/proto/` | Frozen protobuf messages shared by Python and Go |
 | **CoherenceScoring gRPC** | `src/director_ai/grpc_scoring.py` | `ScoreClaim` unary + `ScoreStream` bidi RPCs over `director.v1` |
 | **Julia threshold tuner** | `tools/julia_tuner/` | Offline bootstrap + Bayesian threshold analysis with uncertainty bands |
-| **Lean 4 formal proof** | `formal/HaltMonitor/` | Machine-checked guarantee that sub-threshold tokens cannot be emitted |
+| **Lean 4 formal proofs** | `formal/HaltMonitor/` | Machine-checked models for streaming threshold decisions, threshold monotonicity and coherence score bounds |
 
 Python stands on its own — every non-Python component is additive and
 toggled by an env var, flag, or optional dependency. See

@@ -1,10 +1,8 @@
 # Director-AI Formal Models
 
-Machine-checked Lean 4 models of safety-critical components in
-Director-AI. The goal is not to reimplement production logic in Lean,
-but to isolate the few pieces whose behaviour is a safety claim — and
-prove the claim once, against a minimal model, so that any future
-refactor has to justify why the Python behaviour still matches.
+Lean 4 checks the threshold and score properties of two small rational
+models. The proof manifest maps their theorems to the Python and Rust
+surfaces exercised by runtime contract fixtures.
 
 ## Layout
 
@@ -13,59 +11,52 @@ formal/
 ├── HaltMonitor/                      # Lake project
 │   ├── lakefile.toml
 │   ├── lean-toolchain                # pins Lean 4.34.1
-│   ├── HaltMonitor.lean              # entry — imports Core + Properties
+│   ├── HaltMonitor.lean              # imports all model and proof modules
+│   ├── proof_manifest.toml           # theorem and runtime contract map
 │   └── HaltMonitor/
-│       ├── Core.lean                 # model of the halt loop
-│       └── Properties.lean           # safety theorems
+│       ├── Core.lean                 # streaming threshold model
+│       ├── Properties.lean           # emitted and halted results
+│       ├── Monotonicity.lean         # effects of changing the threshold
+│       └── CoherenceScore.lean       # weighted score and clamp bounds
 └── README.md                         # this file
 ```
 
-## HaltMonitor
+## Streaming threshold decisions
 
-The Python loop in
-`src/director_ai/core/runtime/kernel.py::HaltMonitor.stream_output`
-is the safety floor of Director-AI. It decides, per token, whether
-the current coherence score still clears `hard_limit`. Everything
-else in the file — thread event, timeouts, callbacks — is
-orchestration; a bug there degrades reliability but does not let a
-below-threshold token through. The threshold check does, so that is
-the only piece we model.
+The model follows the threshold comparison in
+[`HaltMonitor.stream_output`](../src/director_ai/core/runtime/kernel.py).
+It takes a threshold and a stream of tokens with supplied rational scores.
+A score equal to the threshold passes. The first score below the threshold
+halts the model and the result carries the preceding token prefix.
 
 ### What is proved
 
-Let `run : Score → List (Token × Score) → Output` walk an input
-stream, comparing each score to `hardLimit`, and return either
-`emitted tokens` (full stream passed) or `halted prefix` (some
-token failed the check).
+`run_emitted_preserves_input` and `run_emitted_implies_all_pass` show
+that a fully emitted result preserves every input token in order and every
+input score meets the threshold. `run_any_fail_implies_not_emitted` and
+`run_any_fail_implies_halted` establish a halted result if any score fails.
 
-1. **`run_emitted_preserves_input`** — when `run ...` returns
-   `emitted ts`, `ts` is exactly the token projection of the input.
-   No token is fabricated, duplicated, or reordered.
-2. **`run_emitted_implies_all_pass`** — when `run ...` returns
-   `emitted ts`, every input item has a score `≥ hardLimit`.
-3. **`run_any_fail_implies_not_emitted`** — if any input item has a
-   score `< hardLimit`, no emitted output exists.
-4. **`run_any_fail_implies_halted`** — strengthened: the result is
-   `halted prefix` for some prefix.
+`passes_antitone` says that an item passing a higher threshold passes any
+lower one. `run_all_pass_emitted` establishes that a fully passing stream
+emits in full. `run_threshold_monotone` then shows that lowering the
+threshold preserves a fully emitted result for the same scored input.
 
-Together these formalise "no token whose score is below
-`hard_limit` is ever emitted" — the safety claim made in the
-HaltMonitor docstring.
+## Coherence score bounds
 
-### What is NOT proved
+The separate scorer model mirrors the weighted computation in
+[`combine_weighted_coherence`](../src/director_ai/core/scoring/heuristic_coherence.py).
+It assumes both input divergences lie in `[0,1]` and the two nonnegative
+weights sum to one. `CoherenceScore.score_mem_unit` proves that the
+resulting score lies in `[0,1]`. `clampUnit_mem_unit` bounds the result of
+clamping any rational input, and `clampUnit_id_of_mem` proves that clamping
+preserves a value already in range.
 
-- Token and total timeouts (orchestration, not safety).
-- Thread-safety of `_active.set/clear` (orchestration).
-- Behaviour under a faulty `coherence_callback` that raises
-  exceptions (the Python implementation halts; the model assumes
-  the callback returns).
-- Floating-point precision. The model uses `ℚ` so comparisons are
-  exact; Python uses `float`, which can round. The precision
-  boundary is a Python-side concern — a scorer returning
-  `hard_limit - ε` for tiny `ε` is already well below the design
-  tolerance.
+Both models use exact rationals. Floating-point precision, scorer
+behaviour, timeouts, handling of callbacks and thread coordination belong
+to runtime verification. See the [proof manifest](HaltMonitor/proof_manifest.toml)
+for the theorem-to-contract map.
 
-### Building and checking
+## Building and checking
 
 ```bash
 cd formal/HaltMonitor

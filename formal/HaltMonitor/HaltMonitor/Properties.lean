@@ -11,17 +11,16 @@ import HaltMonitor.Core
 /-!
 # Safety theorems for the HaltMonitor model
 
-Three guarantees are proved:
+The theorems cover the two result constructors of the rational model.
 
 * `run_emitted_preserves_input` — when the result is `emitted`, the
   emitted tokens equal the projected input tokens.
 * `run_emitted_implies_all_pass` — when the result is `emitted`,
   every input item passes the threshold.
+* `run_any_fail_implies_not_emitted` — if any input item fails the
+  threshold, the run cannot produce an `emitted` result.
 * `run_any_fail_implies_halted` — if any input item fails the
-  threshold, the result is `halted`, not `emitted`.
-
-Together these formalise the informal claim "no token whose
-coherence score falls below `hard_limit` is ever emitted".
+  threshold, the run produces a `halted` result.
 -/
 
 namespace HaltMonitor

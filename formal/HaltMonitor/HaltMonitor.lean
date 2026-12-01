@@ -10,3 +10,12 @@ import HaltMonitor.Core
 import HaltMonitor.Properties
 import HaltMonitor.Monotonicity
 import HaltMonitor.CoherenceScore
+
+/-!
+# HaltMonitor proof library
+
+The library includes a rational model of scored-token streaming, its
+threshold and emission theorems, and a separate model of coherence score
+bounds under the input and weight constraints described in
+`HaltMonitor.CoherenceScore`.
+-/

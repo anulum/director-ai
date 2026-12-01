@@ -12,18 +12,16 @@ import HaltMonitor.Properties
 /-!
 # Threshold monotonicity for the HaltMonitor model
 
-The safety theorems in `HaltMonitor.Properties` fix the threshold and reason
-about a single run. This file proves how the monitor behaves as the threshold
-*moves* — the formal counterpart of "`approved()` is monotone with respect to the
-threshold" (Verified-AI FVGK programme, phase 1):
+The theorems in `HaltMonitor.Properties` reason about a single threshold.
+The theorems here describe the effect of changing that threshold while
+holding the scored input stream fixed.
 
 * `passes_antitone` — passing a stricter (higher) threshold implies passing any
   looser (lower) one.
 * `run_all_pass_emitted` — the converse of `run_emitted_implies_all_pass`: if
   every item passes, the run emits the whole input.
-* `run_threshold_monotone` — lowering the threshold can never turn an emitting
-  stream into a halting one. Equivalently, raising the threshold is the only way
-  to introduce a halt: tightening is safe-by-construction.
+* `run_threshold_monotone` — lowering the threshold preserves a fully
+  emitted result for the same scored input stream.
 -/
 
 namespace HaltMonitor

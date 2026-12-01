@@ -78,9 +78,10 @@ source packages, and the WASM artefact.
 
 ## Proof Artefact Boundary
 
-`formal/HaltMonitor/proof_manifest.toml` records the theorem boundary:
+`formal/HaltMonitor/proof_manifest.toml` maps the Lean theorems to the
+runtime surfaces they model.
 
-| Theorem | Runtime claim |
+| Theorem | Model property |
 |---------|---------------|
 | `run_emitted_preserves_input` | Emitted streams preserve input token order. |
 | `run_emitted_implies_all_pass` | Emitted streams contain only threshold-passing items. |
@@ -91,14 +92,15 @@ source packages, and the WASM artefact.
 | `run_threshold_monotone` | Lowering the threshold never turns an emitting stream into a halting one. |
 | `CoherenceScore.score_nonneg` | The composite coherence score is never negative. |
 | `CoherenceScore.score_le_one` | The composite coherence score never exceeds one. |
-| `CoherenceScore.score_mem_unit` | The composite coherence score always lies in `[0,1]`. |
-| `clampUnit_mem_unit` | The score clamp lands in `[0,1]` for any input, so the rescaling path cannot emit an out-of-range score. |
+| `CoherenceScore.score_mem_unit` | The composite score lies in `[0,1]` under the model's input and weight constraints. |
+| `clampUnit_mem_unit` | Clamping any rational number produces a value in `[0,1]`. |
 
-The first seven theorems model the streaming-halt loop
-(`HaltMonitor.Core`/`Properties`/`Monotonicity`); the last four model the
-coherence scorer (`HaltMonitor.CoherenceScore`), giving the abstract `Score` a
-machine-checked unit-interval range that mirrors
-`CoherenceScorer.calculate_coherence` in `core/scoring/scorer.py`.
+The streaming model compares supplied rational scores with a threshold.
+The separate coherence model bounds the result of the weighted calculation
+in `combine_weighted_coherence` when the input divergences are in
+`[0,1]` and the nonnegative weights sum to one. These statements use exact
+rational arithmetic. Python and Rust runtime behaviour has separate
+contract fixtures.
 
 The proof root stays outside user installation. It supports release evidence
 and contract fixtures; it is not part of the first-run path.

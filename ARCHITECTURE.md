@@ -205,7 +205,7 @@ director-ai/
 │   └── src/DirectorThresholdTuner.jl   Bayesian + bootstrap threshold
 │
 └── formal/HaltMonitor/            Lean 4 safety proofs
-    └── HaltMonitor/{Core,Properties}.lean
+    └── HaltMonitor/{Core,Properties,Monotonicity,CoherenceScore}.lean
 ```
 
 ## Language roles
@@ -216,7 +216,7 @@ director-ai/
 | Rust     | `backfire-kernel/` | hot-path compute via PyO3 |
 | Go       | `gateway/go/` | concurrent HTTP front door with optional scoring sidecar |
 | Julia    | `tools/julia_tuner/` | offline threshold tuning with uncertainty bands |
-| Lean 4   | `formal/HaltMonitor/` | machine-checked proof that no sub-threshold token is emitted |
+| Lean 4   | `formal/HaltMonitor/` | machine-checked rational models of streaming threshold decisions, threshold monotonicity and coherence score bounds |
 
 ## Public Runtime Boundary
 
