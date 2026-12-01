@@ -107,7 +107,10 @@ ENV PYTHONUNBUFFERED=1 \
     DIRECTOR_USE_NLI=true \
     DIRECTOR_ONNX_PATH=/app/models/onnx
 
-RUN adduser --disabled-password --gecos "" appuser
+RUN adduser --disabled-password --gecos "" appuser \
+    && mkdir -p /app/director-models/_uploads \
+    && chown -R appuser:appuser /app/director-models \
+    && chmod 0444 /app/models/onnx/director_onnx_manifest.json
 USER appuser
 
 EXPOSE 8080
