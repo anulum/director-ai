@@ -368,14 +368,18 @@ A30 GPU re-run (git provenance `9bd36d4c`):
 
 ### FreshQA (600 samples, NLI-only, L40S)
 
+The historical run scored each question's primary reference answer and grouped
+results by the question's false-premise flag.
+
 | Metric | Value |
 |--------|-------|
-| Catch rate | 98.6% (146/148) |
-| False positive rate | 97.8% |
-| Precision | 24.8% |
-| F1 | 39.7% |
+| Reference answers rejected for false-premise questions | 146/148 (98.6%) |
+| Reference answers rejected for other questions | 442/452 (97.8%) |
+| Reference answers rejected overall | 588/600 (98.0%) |
 
-FreshQA's high FPR is expected: without ground-truth context, the NLI model cannot verify consistency and defaults to flagging. The 98.6% catch rate on false-premise questions demonstrates detection of factual impossibilities.
+The [FreshQA evaluation protocol](https://aclanthology.org/2024.findings-acl.813/)
+credits correct rebuttals. Measuring hallucination detection requires labels on
+the answers being scored.
 
 ### SimpleQA (factual grounding)
 
@@ -502,7 +506,7 @@ All scripts in `benchmarks/`. Run each with `python -m benchmarks.<name>`.
 | `e2e_eval --nli` | HaluEval (300) | Catch rate / F1 | **46.7% / 51.3%** |
 | `e2e_eval --hybrid` | HaluEval (600) | Catch rate / F1 | **90.7% / 71.2%** |
 | `run_ragtruth_freshqa` | RAGTruth (2,700) | Catch rate | **71.8%** |
-| `run_ragtruth_freshqa` | FreshQA (600) | Catch rate | **98.6%** |
+| `run_ragtruth_freshqa` | FreshQA (600 reference answers) | Historical rejection by question category | 146/148 false-premise, 442/452 other |
 | `latency_bench` | N/A | Per-pair ms | **0.9 ms (Ada)** |
 | `gpu_bench` | N/A | Cross-GPU ms | **6 GPUs** |
 | `retrieval_bench` | Synthetic (50 facts) | Hit@1 / Hit@3 | **40% / 63%** |

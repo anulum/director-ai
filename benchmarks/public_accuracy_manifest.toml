@@ -126,18 +126,18 @@ claim_boundary = "Prepared internal validation harness only; do not publish a Ha
 [[benchmark_mode_cards]]
 id = "pure_nli_ragtruth_freshqa"
 mode_family = "pure_nli"
-claim_scope = "Open weak lanes: NLI-only RAGTruth response grounding and FreshQA false-premise flagging"
-public_metric = "RAGTruth: 49.3% catch at 40.9% FPR, 43.7% F1 on 2,700 samples. FreshQA: 98.6% catch at 97.8% FPR on 600 samples (context-free flagging)"
+claim_scope = "NLI-only RAGTruth response grounding and historical FreshQA reference-answer rejection by question category"
+public_metric = "RAGTruth: 49.3% catch at 40.9% FPR, 43.7% F1 on 2,700 samples. FreshQA reference answers rejected: 146/148 (98.6%) for false-premise questions, 442/452 (97.8%) for other questions, 588/600 (98.0%) overall."
 public_tables = ["benchmark_report_ragtruth_freshqa"]
 datasets = ["ragtruth", "freshqa"]
-runner_files = ["benchmarks/run_ragtruth_freshqa.py", "benchmarks/ragtruth_eval.py", "benchmarks/freshqa_eval.py"]
+runner_files = ["benchmarks/run_ragtruth_freshqa.py"]
 commands = ["python benchmarks/run_ragtruth_freshqa.py"]
 result_files = [
   "benchmarks/results/ragtruth_nli_results.json",
   "benchmarks/results/freshqa_nli_results.json",
 ]
 metrics = ["catch_rate", "false_positive_rate", "precision", "f1", "avg_latency_ms"]
-claim_boundary = "Open accuracy lanes, not product claims: RAGTruth NLI-only performance is weak (README caveat) and the FreshQA catch rate is inseparable from its near-total FPR, so neither catch rate may be quoted without its FPR or presented as a customer-domain hallucination catch rate."
+claim_boundary = "Report RAGTruth catch rate with its FPR. The archived FreshQA metric keys use a question-level premise flag as ground truth and describe rejection by question category. Answer-level hallucination labels are required to measure FreshQA hallucination detection."
 
 [[benchmark_mode_cards]]
 id = "pure_nli_fever_prepared"
@@ -209,11 +209,11 @@ label_fields = ["source_text", "response", "hallucination_labels_processed"]
 [[datasets]]
 id = "freshqa"
 name = "FreshQA"
-source = "FreshQA Google Sheets CSV export (run_ragtruth_freshqa.py FRESHQA_SHEET_ID); freshllms/freshqa on HuggingFace is the alternative loader in freshqa_eval.py"
-split = "600-question snapshot (committed artefact produced from the sheet export)"
-access = "public sheet/HuggingFace downloads"
+source = "FreshQA Google Sheets CSV export identified by FRESHQA_SHEET_ID in the historical runner"
+split = "600 questions in the archived run"
+access = "Public spreadsheet download. The runner fetches the current export, which may differ from the input to the archived run."
 local_cache = []
-size_note = "600 questions (148 false-premise, 452 valid) for false-premise detection"
+size_note = "600 primary reference answers to 148 false-premise questions and 452 other questions. The premise flag is question metadata."
 label_fields = ["question", "false_premise"]
 
 [[datasets]]
@@ -411,7 +411,7 @@ result_files = [
   "benchmarks/results/freshqa_nli_results.json",
 ]
 metrics = ["catch_rate", "false_positive_rate", "precision", "f1", "avg_latency_ms"]
-notes = "Deliberately weak lanes kept public for positioning honesty: the README flags RAGTruth NLI-only as an open accuracy lane, and FreshQA's catch rate is inseparable from its near-total FPR. Numbers must always be quoted with their FPR."
+notes = "Report RAGTruth catch rate with its FPR. FreshQA archive counts measure primary reference-answer rejection by question category. The historical catch_rate and false_positive_rate keys are rejection rates for false-premise and other questions, respectively."
 
 [[public_accuracy_tables]]
 id = "docs_site_benchmark_runner_matrix"

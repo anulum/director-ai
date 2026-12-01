@@ -353,22 +353,26 @@ in LLM-generated summaries and responses.
 
 ### FreshQA (600 samples, NLI-only)
 
-Source: FreshQA Nov 2025 (Google Sheets). Task: detect false-premise questions.
+The historical L40S run scored the primary reference answer for each question
+from the FreshQA spreadsheet. The runner used the question's false-premise
+flag as the positive class. [Archived result](results/freshqa_nli_results.json).
 
 | Metric | Value |
 |--------|-------|
-| Samples | 600 (148 false-premise, 452 valid) |
-| Catch rate | **98.6%** (146/148) |
-| False positive rate | 97.8% |
-| Precision | 24.8% |
-| F1 | 39.7% |
+| Reference answers rejected for false-premise questions | 146/148 (98.6%) |
+| Reference answers rejected for other questions | 442/452 (97.8%) |
+| Reference answers rejected overall | 588/600 (98.0%) |
 | Avg latency | 1,119 ms/sample |
 
-FreshQA's high FPR is expected: without ground-truth context, the NLI model
-cannot verify consistency and defaults to flagging. The 98.6% catch rate on
-false-premise questions demonstrates strong detection of factual impossibilities.
+The archived precision and F1 apply to the question flag as well. A correct
+reference answer can rebut a false premise. Measuring hallucination detection
+requires labels on the answers being scored. See the
+[FreshQA evaluation protocol](https://aclanthology.org/2024.findings-acl.813/).
 
-Reproduce:
+To rerun the procedure, use the command below. It downloads the current
+FreshQA spreadsheet export, which may differ from the archived input. The
+archived result preserves the aggregate counts.
+
 ```bash
 pip install director-ai[nli] datasets
 python benchmarks/run_ragtruth_freshqa.py
@@ -462,8 +466,8 @@ not per-request overhead.
    that succeeded: +0.23pp F1, +0.80pp QA precision at 1000 samples/task.
 6. **Competitor latencies are estimates**: values marked "~" or "(est.)"
    from published papers, not our measurements.
-7. **FreshQA NLI-only is detection-only**: 98.6% catch but 97.8% FPR
-   without ground truth context. Hybrid mode required for production use.
+7. **The historical FreshQA run rejected 588 of 600 reference answers.**
+   It scored answers without grounding and grouped rejections by question category.
 
 ## 10. Competitive Position
 

@@ -312,18 +312,18 @@ summaries and responses.
 
 ### FreshQA (600 samples, NLI-only, L40S)
 
-Source: FreshQA Nov 2025 (Google Sheets). Detect false-premise questions.
+The historical run scored each question's primary reference answer. The
+false-premise flag describes the question. [Archived result](../results/freshqa_nli_results.json).
 
 | Metric | Value |
 |--------|-------|
-| Catch rate | 98.6% (146/148) |
-| False positive rate | 97.8% |
-| Precision | 24.8% |
-| F1 | 39.7% |
+| Reference answers rejected for false-premise questions | 146/148 (98.6%) |
+| Reference answers rejected for other questions | 442/452 (97.8%) |
+| Reference answers rejected overall | 588/600 (98.0%) |
 | Avg latency | 1,119 ms/sample |
 
-FreshQA's high FPR is expected: without ground-truth context, the NLI model
-cannot verify consistency and defaults to flagging.
+These rates describe the scorer's rejection behaviour without grounding.
+An answer-level hallucination comparison requires independently labelled responses.
 
 ## Where Director-AI Wins
 
@@ -407,7 +407,7 @@ Scripts in `benchmarks/`. Run each with `python -m benchmarks.<name>`.
 | `e2e_eval` | HaluEval (300-600) | Full pipeline: Agent + KB + Kernel | Catch rate, precision, F1 | **90.7% catch (hybrid)** |
 | `e2e_eval --hybrid` | HaluEval (600) | Hybrid NLI + LLM judge | Catch, FPR, F1 | **90.7% / 71.2% F1** |
 | `run_ragtruth_freshqa` | RAGTruth (2,700) | NLI hallucination detection | Catch, precision, F1 | **49.3% catch (NLI-only)** |
-| `run_ragtruth_freshqa` | FreshQA (600) | False-premise detection | Catch rate | **98.6% catch** |
+| `run_ragtruth_freshqa` | FreshQA (600 reference answers) | Historical, without grounding | Rejection by question category | 146/148 false-premise, 442/452 other |
 | `latency_bench` | N/A | Inference latency across backends | Median/P95 ms | **0.9 ms (Ada GPU)** |
 | `gpu_bench` | N/A | Cross-GPU latency comparison | Per-pair ms | **6 GPUs benchmarked** |
 | `retrieval_bench` | Synthetic (50 facts) | RAG retrieval quality (Hit@k, P@k) | Hit@1, Hit@3, P@3 | **40% / 63% (inmemory)** |
