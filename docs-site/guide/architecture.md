@@ -139,6 +139,10 @@ Soft-halt mode (`halt_mode="soft"`) finishes the current sentence before halting
 
 ## Vector Backend ABC
 
+Installed vector-store plugins declare the `director_ai.vector_backends`
+entry-point group. The first lookup or listing discovers the group, and
+an existing registration takes precedence over a duplicate plugin name.
+
 All vector backends implement three methods:
 
 ```python

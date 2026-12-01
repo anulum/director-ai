@@ -169,6 +169,10 @@ native callback contract, see [Rust Python bindings](../guide/rust-ffi.md).
 
 ### Backend registry and scaling helpers
 
+Installed implementations use the `director_ai.backends` entry-point group.
+The first lookup or listing discovers the group. An existing registration
+takes precedence over a plugin with the same name.
+
 Programmatic access to the same registry the `scorer_model` knob uses:
 
 - `ScorerBackend` — abstract base class every backend implements.

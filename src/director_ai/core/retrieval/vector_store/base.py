@@ -108,20 +108,12 @@ def _load_vector_entry_points() -> None:
     try:
         from importlib.metadata import entry_points
 
-        eps = entry_points()
-        group: Any = (
-            eps.get("director_ai.vector_backends", [])
-            if isinstance(eps, dict)
-            else eps.select(group="director_ai.vector_backends")
-        )
-        for ep in group:
+        for ep in entry_points(group="director_ai.vector_backends"):
             try:
                 cls = ep.load()
-                if (
-                    ep.name not in _VECTOR_REGISTRY
-                ):  # pragma: no cover — plugin-gated: third-party entry points
+                if ep.name not in _VECTOR_REGISTRY:
                     register_vector_backend(ep.name, cls)
-            except (  # pragma: no cover - defensive: plugin entry-point load failure
+            except (
                 ImportError,
                 AttributeError,
                 TypeError,

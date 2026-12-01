@@ -84,24 +84,16 @@ def _load_entry_points() -> None:
     try:
         from importlib.metadata import entry_points
 
-        eps = entry_points()
-        group: Any = (
-            eps.get("director_ai.backends", [])
-            if isinstance(eps, dict)
-            else eps.select(group="director_ai.backends")
-        )
-        for ep in group:
+        for ep in entry_points(group="director_ai.backends"):
             try:
                 cls = ep.load()
-                if (
-                    ep.name not in _REGISTRY
-                ):  # pragma: no cover — plugin-gated: third-party entry points
+                if ep.name not in _REGISTRY:
                     register_backend(ep.name, cls)
             except (
                 ImportError,
                 AttributeError,
                 TypeError,
-            ) as exc:  # pragma: no cover — plugin-gated: entry-point load failure
+            ) as exc:
                 logger.warning(
                     "Failed to load backend entry point %s: %s",
                     ep.name,

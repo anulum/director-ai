@@ -748,6 +748,11 @@ Knowledge-base diagnostics: `KBHealthCheck` runs store diagnostics
 
 ## Scorer Backend Registry
 
+Installed scorer plugins declare the `director_ai.backends` entry-point
+group. The first lookup or listing discovers that group and keeps the class
+already registered for any duplicate name. Vector stores use the separate
+`director_ai.vector_backends` group.
+
 Alternative scorer implementations register under a name and are resolved
 at configuration time:
 

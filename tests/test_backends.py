@@ -16,7 +16,9 @@ import importlib
 import importlib.machinery
 import sys
 import types
+import warnings
 from collections.abc import Callable
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -473,12 +475,67 @@ class TestBackendWrappers:
 class TestEntryPointDiscovery:
     """Backends discovered through entry points and wired into scoring."""
 
-    def test_entry_points_loaded_flag(self) -> None:
-        """Entry points are loaded once."""
-        import director_ai.core.scoring.backends as mod
+    @pytest.mark.parametrize("backend_kind", ["scorer", "vector"])
+    def test_discovers_installed_backends_with_deprecations_fatal(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        backend_kind: str,
+    ) -> None:
+        """Discover real distribution metadata on the first public lookup."""
+        dist = tmp_path / "director_registry_probe-1.0.dist-info"
+        dist.mkdir()
+        (dist / "METADATA").write_text(
+            "Metadata-Version: 2.1\nName: director-registry-probe\nVersion: 1.0\n",
+            encoding="utf-8",
+        )
+        (dist / "entry_points.txt").write_text(
+            "[director_ai.backends]\n"
+            "metadata-scorer = director_ai.core.scoring.backends:LiteBackend\n"
+            "lite = director_ai.core.scoring.backends:RulesBackendWrapper\n"
+            "bad-metadata-scorer = director_ai.core.vector_store:InMemoryBackend\n"
+            "\n[director_ai.vector_backends]\n"
+            "metadata-vector = director_ai.core.vector_store:InMemoryBackend\n"
+            "memory = director_ai.core.retrieval.parent_child:ParentChildBackend\n"
+            "bad-metadata-vector = director_ai.core.scoring.backends:LiteBackend\n",
+            encoding="utf-8",
+        )
+        monkeypatch.syspath_prepend(str(tmp_path))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            if backend_kind == "scorer":
+                from director_ai.core.scoring import backends
 
-        mod._load_entry_points()
-        assert mod._ENTRY_POINTS_LOADED is True
+                monkeypatch.setattr(backends, "_REGISTRY", dict(backends._REGISTRY))
+                monkeypatch.setattr(backends, "_ENTRY_POINTS_LOADED", False)
+                assert get_backend("metadata-scorer") is LiteBackend
+                assert get_backend("lite") is LiteBackend
+                assert list_backends()["metadata-scorer"] is LiteBackend
+                assert "bad-metadata-scorer" not in list_backends()
+            else:
+                from director_ai.core.retrieval.vector_store import base
+
+                monkeypatch.setattr(
+                    base, "_VECTOR_REGISTRY", dict(base._VECTOR_REGISTRY)
+                )
+                monkeypatch.setattr(base, "_VECTOR_EP_LOADED", False)
+                assert (
+                    base.get_vector_backend("metadata-vector") is base.InMemoryBackend
+                )
+                assert base.get_vector_backend("memory") is base.InMemoryBackend
+                assert (
+                    base.list_vector_backends()["metadata-vector"]
+                    is base.InMemoryBackend
+                )
+                assert "bad-metadata-vector" not in base.list_vector_backends()
+        assert (
+            sum(
+                f"entry point bad-metadata-{backend_kind}:" in message
+                for message in caplog.messages
+            )
+            == 1
+        )
 
 
 def test_backend_registry_allows_explicit_replacement() -> None:
