@@ -7,6 +7,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI - Lite Scorer v2 reproducible run planner
 
+"""Validate a Lite Scorer v2 manifest and derive the commands for a run."""
+
 from __future__ import annotations
 
 import argparse
@@ -502,6 +504,23 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Print the executable plan or report the manifest errors.
+
+    Parameters
+    ----------
+    argv : list of str or None
+        Arguments following the program name. Use process arguments if omitted.
+
+    Returns
+    -------
+    int
+        Zero after printing a valid plan, or one if manifest validation fails.
+
+    Raises
+    ------
+    SystemExit
+        If argument parsing prints help or rejects invalid command syntax.
+    """
     args = _build_parser().parse_args(argv)
     plan, errors = build_lite_scorer_v2_run_plan(args.root, args.manifest)
     if errors:

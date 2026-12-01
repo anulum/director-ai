@@ -6,6 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI - Lite Scorer v2 plan validation tests
 
+"""Validate Lite Scorer v2 evidence and its public claim boundary."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -25,6 +27,7 @@ validate_lite_scorer_v2_plan = MODULE.validate_lite_scorer_v2_plan
 
 
 def test_lite_scorer_v2_plan_validates_current_package() -> None:
+    """Validate the shipped plan and evidence packet using the normal checker."""
     assert validate_lite_scorer_v2_plan(ROOT) == []
 
 
@@ -37,6 +40,7 @@ def test_lite_scorer_v2_release_gate_refuses_unbound_archive() -> None:
 
 
 def test_lite_scorer_v2_plan_rejects_public_score_claim(tmp_path: Path) -> None:
+    """Refuse a plan that enables a public score claim."""
     (tmp_path / "benchmarks").mkdir()
     (tmp_path / "docs-site" / "guide").mkdir(parents=True)
     (tmp_path / "docs-site").mkdir(exist_ok=True)
@@ -91,6 +95,7 @@ claim_boundary = "Evidence packet placeholder only; no public score claim."
 
 
 def test_lite_scorer_v2_plan_rejects_unverified_public_claims(tmp_path: Path) -> None:
+    """Reject unverified accuracy or latency wording in the public scoring guide."""
     (tmp_path / "benchmarks").mkdir()
     (tmp_path / "docs-site" / "guide").mkdir(parents=True)
     (tmp_path / "benchmarks" / "lite_scorer_v2_plan.toml").write_text(
@@ -144,6 +149,7 @@ claim_boundary = "Evidence packet placeholder only; no public score claim."
 
 
 def test_lite_scorer_v2_plan_rejects_claiming_evidence_packet(tmp_path: Path) -> None:
+    """Refuse an evidence packet that enables a public score claim."""
     (tmp_path / "benchmarks").mkdir()
     (tmp_path / "docs-site" / "guide").mkdir(parents=True)
     (tmp_path / "benchmarks" / "lite_scorer_v2_plan.toml").write_text(
@@ -199,6 +205,7 @@ claim_boundary = "Evidence packet placeholder only; no public score claim."
 def test_lite_scorer_v2_plan_rejects_recorded_status_without_measurements(
     tmp_path: Path,
 ) -> None:
+    """Reject recorded artifact, evaluation and latency statuses with missing evidence."""
     (tmp_path / "benchmarks").mkdir()
     (tmp_path / "docs-site" / "guide").mkdir(parents=True)
     (tmp_path / "benchmarks" / "lite_scorer_v2_plan.toml").write_text(
@@ -262,6 +269,7 @@ claim_boundary = "Evidence packet placeholder only; no public score claim."
 def test_lite_scorer_v2_plan_rejects_zero_recorded_latency(
     tmp_path: Path,
 ) -> None:
+    """Require a positive median latency in recorded timing evidence."""
     (tmp_path / "benchmarks").mkdir()
     (tmp_path / "docs-site" / "guide").mkdir(parents=True)
     (tmp_path / "benchmarks" / "lite_scorer_v2_plan.toml").write_text(

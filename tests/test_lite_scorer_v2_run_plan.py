@@ -6,6 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI - Lite Scorer v2 run planner tests
 
+"""Exercise Lite Scorer v2 run manifest validation and command generation."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -92,12 +94,14 @@ def _write_manifest(root: Path, **overrides: object) -> Path:
 
 
 def test_lite_scorer_v2_run_manifest_validates_current_package() -> None:
+    """Validate the maintained run manifest with the public planner."""
     assert validate_lite_scorer_v2_run_manifest(ROOT) == []
 
 
 def test_lite_scorer_v2_run_manifest_can_require_local_training_inputs(
     tmp_path: Path,
 ) -> None:
+    """Require prepared local inputs only when requested by the caller."""
     _write_training_script(tmp_path)
     manifest = _write_manifest(
         tmp_path,
@@ -117,6 +121,7 @@ def test_lite_scorer_v2_run_manifest_can_require_local_training_inputs(
 
 
 def test_lite_scorer_v2_run_plan_emits_ordered_argv_commands(tmp_path: Path) -> None:
+    """Emit the held-out, training, export, evaluation and recording commands in order."""
     _write_training_script(tmp_path)
     manifest = _write_manifest(tmp_path)
 
@@ -200,6 +205,7 @@ def test_lite_scorer_v2_run_plan_emits_ordered_argv_commands(tmp_path: Path) -> 
 
 
 def test_lite_scorer_v2_run_plan_rejects_unsupported_student(tmp_path: Path) -> None:
+    """Refuse a manifest with an unsupported student candidate."""
     _write_training_script(tmp_path)
     manifest = _write_manifest(tmp_path, student_candidate="unsupported")
 
@@ -215,6 +221,7 @@ def test_lite_scorer_v2_run_plan_rejects_unsupported_student(tmp_path: Path) -> 
 
 
 def test_lite_scorer_v2_run_plan_rejects_path_traversal(tmp_path: Path) -> None:
+    """Refuse a training output path that escapes the repository."""
     _write_training_script(tmp_path)
     manifest = _write_manifest(tmp_path, train_output_dir="../outside")
 
@@ -232,6 +239,7 @@ def test_lite_scorer_v2_run_plan_rejects_path_traversal(tmp_path: Path) -> None:
 def test_lite_scorer_v2_run_plan_rejects_missing_heldout_source(
     tmp_path: Path,
 ) -> None:
+    """Report the absent held-out source when local input checks are enabled."""
     _write_training_script(tmp_path)
     manifest = _write_manifest(tmp_path, heldout_source_dataset="training/data/missing")
 
@@ -249,6 +257,7 @@ def test_lite_scorer_v2_run_plan_rejects_missing_heldout_source(
 def test_lite_scorer_v2_run_plan_rejects_missing_student_base(
     tmp_path: Path,
 ) -> None:
+    """Report the absent student base when local input checks are enabled."""
     _write_training_script(tmp_path)
     manifest = _write_manifest(tmp_path, student_base_model="training/output/missing")
 
@@ -266,6 +275,7 @@ def test_lite_scorer_v2_run_plan_rejects_missing_student_base(
 def test_lite_scorer_v2_run_plan_omits_quantisation_flag_when_disabled(
     tmp_path: Path,
 ) -> None:
+    """Emit a float export and record its artifact path when quantisation is disabled."""
     _write_training_script(tmp_path)
     manifest = _write_manifest(
         tmp_path,

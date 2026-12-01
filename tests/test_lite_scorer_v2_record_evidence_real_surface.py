@@ -253,7 +253,7 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
 def _assert_range_policy_checks(
     root: Path, manifest: Path, record: list[str], release: list[str], onnx: Path
 ) -> None:
-    """A separately selected manifest must agree with the artifact and packet."""
+    """Require the selected manifest to match the recorded artifact and evidence."""
     original = manifest.read_text(encoding="utf-8")
     manifest.write_text(
         original.replace("int8_reduce_range = true", "int8_reduce_range = false"),

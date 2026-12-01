@@ -111,6 +111,7 @@ def test_export_runner_refuses_when_training_is_not_export_ready(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Refuse export before the run reports an export-ready student artifact."""
     monkeypatch.setattr(
         runner,
         "inspect_lite_scorer_v2_training",

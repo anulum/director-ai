@@ -7,6 +7,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI - Lite Scorer v2 evidence packet recorder
 
+"""Record Lite Scorer v2 artifacts and measurements in a validated evidence packet."""
+
 from __future__ import annotations
 
 import argparse
@@ -262,6 +264,25 @@ def _render_packet(root: Path, record: EvidenceRecord) -> str:
 
 
 def record_lite_scorer_v2_evidence(root: Path, record: EvidenceRecord) -> list[str]:
+    """Write a verified packet and restore the previous bytes if validation fails.
+
+    Parameters
+    ----------
+    root : Path
+        Repository root used to resolve relative artifact and output paths.
+    record : EvidenceRecord
+        Artifact paths, evaluation measurements, and destination for the packet.
+
+    Returns
+    -------
+    list of str
+        Validation errors, or an empty list after successfully writing the packet.
+
+    Raises
+    ------
+    OSError
+        If a required filesystem operation fails.
+    """
     root = root.resolve()
     errors = _validate_record_inputs(root, record)
     if errors:
@@ -449,6 +470,23 @@ def _missing_manual_args(args: argparse.Namespace) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Record the requested evidence packet and report validation errors.
+
+    Parameters
+    ----------
+    argv : list of str or None
+        Arguments following the program name. Use process arguments if omitted.
+
+    Returns
+    -------
+    int
+        Zero after recording evidence, or one for invalid inputs or evidence.
+
+    Raises
+    ------
+    SystemExit
+        If argument parsing prints help or rejects invalid command syntax.
+    """
     args = _build_parser().parse_args(argv)
     if args.run_manifest is not None and args.eval_result is None:
         print("--run-manifest requires --eval-result", file=sys.stderr)

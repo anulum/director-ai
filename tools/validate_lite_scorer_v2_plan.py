@@ -7,6 +7,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI - Lite Scorer v2 plan validator
 
+"""Validate Lite Scorer v2 plans, evidence packets and public claim boundaries."""
+
 from __future__ import annotations
 
 import argparse
@@ -520,6 +522,23 @@ def validate_lite_scorer_v2_plan(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Validate the run plan and print the result.
+
+    Parameters
+    ----------
+    argv : list of str or None
+        Arguments following the program name. Use process arguments if omitted.
+
+    Returns
+    -------
+    int
+        Zero for a valid plan and evidence packet, or one for validation errors.
+
+    Raises
+    ------
+    SystemExit
+        If argument parsing prints help or rejects invalid command syntax.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "root",

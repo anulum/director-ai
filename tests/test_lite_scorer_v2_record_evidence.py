@@ -6,6 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI - Lite Scorer v2 evidence recording tests
 
+"""Check the Lite Scorer v2 recorder against source artifacts and evaluator results."""
+
 from __future__ import annotations
 
 import hashlib
@@ -104,6 +106,7 @@ def _sha256(path: Path) -> str:
 def test_lite_scorer_v2_evidence_recorder_writes_valid_packet(
     tmp_path: Path,
 ) -> None:
+    """Record the supplied artifact digests and observed measurements in a valid packet."""
     _write_plan(tmp_path)
     _write_public_claim_surfaces(tmp_path)
     student, teacher, onnx, model_card, claim_review = _write_artifacts(tmp_path)
@@ -151,6 +154,7 @@ def test_lite_scorer_v2_evidence_recorder_writes_valid_packet(
 def test_lite_scorer_v2_evidence_recorder_rejects_missing_artifact(
     tmp_path: Path,
 ) -> None:
+    """Report a missing student artifact before writing an evidence packet."""
     _write_plan(tmp_path)
     _write_public_claim_surfaces(tmp_path)
     student, teacher, onnx, model_card, claim_review = _write_artifacts(tmp_path)
@@ -181,6 +185,7 @@ def test_lite_scorer_v2_evidence_recorder_rejects_missing_artifact(
 def test_lite_scorer_v2_evidence_recorder_rejects_impossible_latency(
     tmp_path: Path,
 ) -> None:
+    """Reject a 95th-percentile latency below the median."""
     _write_plan(tmp_path)
     _write_public_claim_surfaces(tmp_path)
     student, teacher, onnx, model_card, claim_review = _write_artifacts(tmp_path)
@@ -212,6 +217,7 @@ def test_lite_scorer_v2_evidence_recorder_rejects_impossible_latency(
 def test_lite_scorer_v2_evidence_recorder_consumes_eval_result_json(
     tmp_path: Path,
 ) -> None:
+    """Carry the evaluator's row count and measured accuracy into the evidence packet."""
     _write_plan(tmp_path)
     _write_public_claim_surfaces(tmp_path)
     student, teacher, onnx, model_card, claim_review = _write_artifacts(tmp_path)
