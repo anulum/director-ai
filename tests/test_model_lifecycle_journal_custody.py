@@ -127,7 +127,7 @@ class TestCustodyWitness:
     def test_an_entry_needs_its_opening_by_its_release(
         self, changes: dict[str, object] | None, fragment: str
     ) -> None:
-        """A-1: the opening's record exists, is of its kind and came first."""
+        """The opening's record exists, is of its kind and came first."""
         entry = entry_of()
         look = custodied(scenario(entry), entry)
         digest = record_digest(opening_of(entry))
@@ -155,7 +155,7 @@ class TestCustodyWitness:
             look.admit()
 
     def test_records_above_the_watermark_do_not_count(self) -> None:
-        """A-2: an entry or an opening ingested after the watermark is not held yet."""
+        """An entry or an opening ingested after the watermark is not held yet."""
         first, second = entry_of(1), entry_of(2)
         look = custodied(scenario(first, second, watermark=60), first)
         look.records.update(journal_custody(second, 61))
@@ -350,7 +350,7 @@ class TestOpeningRecord:
     def test_the_custody_check_refuses_by_name(
         self, changes: dict[str, object], fragment: str
     ) -> None:
-        """A-1 at use: the record is the entry's opening and came by its release."""
+        """The record is the entry's opening and came by its release."""
         entry = entry_of()
         record = replace(opening_record(entry), **changes)  # type: ignore[arg-type]  # **changes takes any value so refusal tests can set ill-typed fields
         with pytest.raises(EvaluationContractError, match=fragment):

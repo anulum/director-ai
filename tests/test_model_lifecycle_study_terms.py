@@ -66,7 +66,7 @@ def terms(**changes: object) -> PreregistrationBuild2Terms:
 
 
 def dynamics(**changes: object) -> DynamicsEvaluationContract:
-    """Return a dynamics contract exactly at the W-1 to W-7 floors."""
+    """Return a dynamics contract exactly at the minimum evidence requirements."""
     base = DynamicsEvaluationContract(
         schema="dynamics-evaluation-contract.v1",
         behaviour_policy_id="pid-baseline-v3",
@@ -288,7 +288,7 @@ class TestStudyTerms:
 
 
 class TestDynamicsContract:
-    """W-1 to W-7."""
+    """Sampling, calibration and planning requirements for dynamics evaluation."""
 
     def test_the_floors_are_inclusive(self) -> None:
         """A contract exactly at every floor validates and round-trips."""
@@ -343,10 +343,10 @@ class TestDynamicsContract:
             ({"schema": "dynamics.v2"}, "schema"),
         ],
         ids=[
-            "M-B2-DYN-1",
-            "M-B2-DYN-2",
-            "W-1-m",
-            "W-1-k",
+            "missing-physics-baseline",
+            "short-onnx-parity-horizon",
+            "too-few-initial-states",
+            "too-few-action-sequences",
             "coverage-half",
             "coverage-one",
             "alarm-over",
@@ -368,7 +368,7 @@ class TestDynamicsContract:
         ],
     )
     def test_dynamics_refusals(self, changes: dict[str, object], fragment: str) -> None:
-        """M-B2-DYN-1, M-B2-DYN-2 and every other floor, by name."""
+        """Each invalid dynamics floor triggers its corresponding diagnostic."""
         with pytest.raises(EvaluationContractError, match=fragment):
             validate_dynamics_evaluation_contract(dynamics(**changes))
 
@@ -503,10 +503,10 @@ class TestExportParity:
             ({"schema": "parity.v2"}, "schema"),
         ],
         ids=[
-            "M-B2-EXP-1",
-            "M-B2-EXP-2",
+            "wasm-byte-limit",
+            "dynamic-int8-needs-reduced-range",
             "static-int8",
-            "M-B2-EXP-3",
+            "zero-dimension",
             "no-shapes",
             "dynamic",
             "repeat-input",
@@ -541,7 +541,7 @@ class TestExportParity:
         ],
     )
     def test_report_refusals(self, changes: dict[str, object], fragment: str) -> None:
-        """M-B2-EXP-1 to -3 and every other parity rule, by name."""
+        """Invalid export profiles and parity results name the violated rule."""
         with pytest.raises(ExportParityError, match=fragment):
             validate_export_parity_report(report(**changes))
 

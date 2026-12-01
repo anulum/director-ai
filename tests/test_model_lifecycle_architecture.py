@@ -202,10 +202,10 @@ class TestProfiles:
             ),
         ],
         ids=[
-            "M-B2-ARCH-1-qwen2-bias",
-            "M-B2-ARCH-2-qwen3-norm",
-            "M-B2-ARCH-3-bert-bias",
-            "M-B2-ARCH-3-bert-window",
+            "qwen2-missing-bias",
+            "qwen3-missing-norm",
+            "bert-missing-bias",
+            "bert-sliding-window",
             "llama-qkv",
             "llama-linear",
             "llama-norm",
@@ -333,8 +333,8 @@ class TestNumericRules:
             "factor-int",
             "original-full",
             "original-zero",
-            "M-B2-ARCH-6-equal",
-            "M-B2-ARCH-6-below",
+            "equal-widths",
+            "narrower-target",
             "slow-zero",
             "attention",
             "extrapolation",
@@ -371,20 +371,18 @@ class TestWidthTransfer:
     @pytest.mark.parametrize(
         "changes",
         [QWEN2, QWEN3, MODERN_BERT],
-        ids=["qwen2", "M-B2-ARCH-4-qwen3", "bert"],
+        ids=["qwen2", "qwen3-width-logit-scale", "bert"],
     )
     def test_mup_inv_d_elsewhere_is_refused(self, changes: dict[str, object]) -> None:
-        """M-B2-ARCH-4: other profiles cannot express the 1/d logit scale."""
+        """Other profiles cannot express the 1/d logit scale."""
         item = spec(**changes, mup_spec=mup(attention_logit_scale_mode="mup_inv_d"))
         with pytest.raises(ArchitectureSpecError, match="cannot express mup_inv_d"):
             check_transformer_architecture_shape(item)
         check_transformer_architecture_shape(replace(item, mup_spec=mup()))
 
     @pytest.mark.parametrize("funding", sorted(POOL_FUNDING_KINDS - {LOCAL}))
-    def test_m_b2_arch_5_paid_width_transfer_needs_its_receipt(
-        self, funding: str
-    ) -> None:
-        """M-B2-ARCH-5: outside owned hardware, width transfer needs a receipt."""
+    def test_paid_width_transfer_needs_its_receipt(self, funding: str) -> None:
+        """Outside owned hardware, width transfer needs a receipt."""
         item = spec(mup_spec=mup(proxy_validation_receipt_digest=None))
         assert validate_transformer_architecture_spec(item, funding_kind=LOCAL) == item
         with pytest.raises(ArchitectureSpecError, match="validation receipt"):

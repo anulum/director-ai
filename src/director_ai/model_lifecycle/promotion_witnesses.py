@@ -11,21 +11,21 @@
 The family comes from the study's terms, which the preregistration froze,
 never from a record the caller supplies. The candidate's envelope is itself
 a witness: it is the candidate, of the terms' family, under the pins'
-family contract, and pinned. Pinning (Q-9) only proves that a witness is
+family contract, and pinned. Pinning only proves that a witness is
 held, so each witness here must also have passed and must bind to the
 study:
 
 - a spiking candidate's lowering parity report is of the candidate, pinned
-  and passed (TSN-3), and its hardware numeric contract is a pinned
+  and passed, and its hardware numeric contract is a pinned
   companion contract;
 - a variational quantum candidate's acceptance spec is the terms', its
-  paired receipts match it (Q-6) and are the candidate's and the terms'
+  paired receipts match it and are the candidate's and the terms'
   baseline's, its barren-plateau witness passed for the candidate's
   contract on the study's sealed pool, and the spec, both receipts, the
-  witness and the classical baseline (Q-5) are all pinned.
+  witness and the classical baseline are all pinned.
 
 A language or dynamics candidate carries none of these, so a stray witness
-is refused. The seeds (Q-7) are checked where runs start, and the quantum
+is refused. The seeds are checked where runs start, and the quantum
 lower-bound conjunct is applied by the evaluation review's admission.
 """
 
@@ -152,7 +152,7 @@ def _check_spiking(
     pins: PromotionDependencyPins,
     pinned: set[str],
 ) -> None:
-    """Bind a spiking candidate's passed parity report (TSN-3)."""
+    """Bind a spiking candidate's passed parity report."""
     report = witnesses.spiking_parity_report
     if report is None:
         raise E("a spiking candidate needs its lowering parity report")

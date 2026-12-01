@@ -110,7 +110,7 @@ def live(**changes: object) -> LiveReservationProjection:
 
 
 class TestSpendCover:
-    """Row 7: SV-2 to SV-9."""
+    """Live spend reservations, identity and balance checks."""
 
     def test_cover_exactly_at_the_floors_passes(self) -> None:
         """45.00 >= max(40, 10) + 5 and 60 - 20 >= 40."""
@@ -138,8 +138,8 @@ class TestSpendCover:
             ({"requested_upper": "1e400x"}, "plain decimal text"),
         ],
         ids=[
-            "M-B2-SPEND-1-remaining",
-            "M-B2-SPEND-3",
+            "insufficient-remaining-exposure",
+            "insufficient-unsettled-request",
             "not-found",
             "settled",
             "overrun",
@@ -161,13 +161,13 @@ class TestSpendCover:
         with pytest.raises(SpendBindingError, match=fragment):
             validate_spend_reservation_live(binding(), live(**changes), estimate())
 
-    def test_m_b2_spend_1_exposure_is_not_remaining_exposure(self) -> None:
+    def test_exposure_is_not_remaining_exposure(self) -> None:
         """A large total exposure does not cover a short remaining exposure."""
         short = live(exposure="1000.00", remaining_exposure="44.00")
         with pytest.raises(SpendBindingError, match="remaining exposure"):
             validate_spend_reservation_live(binding(), short, estimate())
 
-    def test_m_b2_spend_2_minimum_charge_and_fee_count(self) -> None:
+    def test_minimum_charge_and_fee_count(self) -> None:
         """A minimum charge above the bound, plus the fee, must be covered."""
         with pytest.raises(SpendBindingError, match="remaining exposure"):
             validate_spend_reservation_live(
@@ -183,7 +183,7 @@ class TestSpendCover:
             estimate(),
         )
 
-    def test_m_b2_spend_4_a_zero_hard_bound_is_refused(self) -> None:
+    def test_a_zero_hard_bound_is_refused(self) -> None:
         """Class A local runs too must state a positive hard bound."""
         zero = estimate(estimated_expected_cost="0", hard_upper_bound_cost="0")
         with pytest.raises(SpendBindingError, match="above zero"):
@@ -554,7 +554,7 @@ class TestPromotionRecords:
             {"schema": "decline.v2"},
         ],
         ids=[
-            "M-B2-DECLINE-1-empty",
+            "declined-arm-missing-reasons",
             "no-reason",
             "repeat",
             "pairs",
@@ -566,7 +566,7 @@ class TestPromotionRecords:
         ],
     )
     def test_decline_refusals(self, changes: dict[str, object]) -> None:
-        """M-B2-DECLINE-1: every failed arm names its reasons."""
+        """Every failed arm names its reasons."""
         with pytest.raises(PromotionDecisionError):
             validate_study_decline(decline(**changes))
 

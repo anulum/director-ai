@@ -98,7 +98,7 @@ def descriptor(name: str, dtype: str) -> TensorDescriptor:
 
 
 class TestRegistry:
-    """The four registered families and the B2-1 negative-zero scope."""
+    """Negative-zero policies across the four registered families."""
 
     def test_four_families_with_their_companion_prefixes(self) -> None:
         """Each rule is filed under its own family with its schema prefix."""
@@ -115,7 +115,7 @@ class TestRegistry:
         assert all(r.family_id == f for f, r in FAMILY_CONTRACT_REGISTRY.items())
 
     def test_negative_zero_is_refused_only_for_spiking_and_quantum(self) -> None:
-        """B2-1: trained language and dynamics weights keep negative zeros."""
+        """Trained language and dynamics weights keep negative zeros."""
         forbidding = {
             f
             for f, rule in FAMILY_CONTRACT_REGISTRY.items()
@@ -188,7 +188,7 @@ class TestFamilyWeights:
     def test_tqv_3_negative_zero_is_refused_in_its_families(
         self, tmp_path: Path, family: str
     ) -> None:
-        """TQV-3: a negative zero refuses spiking and quantum weights."""
+        """A negative zero refuses spiking and quantum weights."""
         tensors = SPIKING if family == "spiking" else QUANTUM
         bad = [f32(tensors[0][0], NEGATIVE_ZERO), *tensors[1:]]
         table = Q8_8 if family == "spiking" else None
@@ -210,10 +210,10 @@ class TestFamilyWeights:
             )
 
     @pytest.mark.parametrize("family", ["language", "dynamics"])
-    def test_b2_1_negative_zero_is_kept_in_trained_weights(
+    def test_negative_zero_is_kept_in_trained_weights(
         self, tmp_path: Path, family: str
     ) -> None:
-        """B2-1: language and dynamics weights may hold negative zeros."""
+        """Language and dynamics weights may hold negative zeros."""
         path = write(tmp_path, [f32("w", NEGATIVE_ZERO + ONE)])
         identity = compute_family_tensor_set_identity(family, "safetensors", [path])
         assert identity == compute_tensor_set_identity([path])
@@ -234,7 +234,7 @@ class TestFamilyWeights:
             )
 
     def test_tsn_1_hdf5_weights_are_refused(self, tmp_path: Path) -> None:
-        """TSN-1: a NIR HDF5 file is refused even when declared safetensors."""
+        """A NIR HDF5 file is refused even when declared safetensors."""
         path = tmp_path / "graph.nir"
         path.write_bytes(HDF5_MAGIC + bytes(64))
         with pytest.raises(UnsupportedWeightFormatError, match="HDF5"):
@@ -297,7 +297,7 @@ class TestLayout:
         ids=["no-pop", "no-edge", "unprefixed"],
     )
     def test_tsn_2_spiking_prefixes(self, names: list[tuple[str, str]]) -> None:
-        """TSN-2: spiking needs ``pop.`` and ``edge.`` and nothing unprefixed."""
+        """Spiking needs ``pop.`` and ``edge.`` and nothing unprefixed."""
         with pytest.raises(MissingRequiredTensorPrefixError):
             _layout("spiking", names)
 
@@ -309,20 +309,20 @@ class TestLayout:
     def test_tqv_2_quantum_needs_ansatz_angles(
         self, names: list[tuple[str, str]]
     ) -> None:
-        """TQV-2: quantum weights without ``ansatz.theta.`` are refused, RBMs too."""
+        """Quantum weights without ``ansatz.theta.`` are refused, RBMs too."""
         with pytest.raises(MissingRequiredTensorPrefixError):
             _layout("quantum_variational", names)
 
     @pytest.mark.parametrize("dtype", ["BF16", "F16"])
     def test_tqv_1_half_precision_angles_are_refused(self, dtype: str) -> None:
-        """TQV-1: BF16 and F16 are not quantum dtypes."""
+        """BF16 and F16 are not quantum dtypes."""
         with pytest.raises(MalformedWeightsError) as caught:
             _layout("quantum_variational", [("ansatz.theta.0", dtype)])
         assert type(caught.value) is MalformedWeightsError
 
     @pytest.mark.parametrize("prefix", ["pop.0.v", "edge.0.weight", "readout.w"])
-    def test_tsn_5_i16_only_under_qat(self, prefix: str) -> None:
-        """TSN-5 (SP-1): I16 is refused under every prefix except ``qat.``."""
+    def test_i16_is_allowed_only_under_qat(self, prefix: str) -> None:
+        """I16 is refused under every prefix except ``qat.``."""
         names = [(n, "I16" if n == prefix else d) for n, d in SPIKING_NAMES]
         if prefix == "readout.w":
             names.append((prefix, "I16"))
@@ -334,7 +334,7 @@ class TestLayout:
     def test_integer_qat_tensors_with_matching_declarations_pass(
         self, dtype: str
     ) -> None:
-        """SP-2: a signed declaration of the tensor's own width is accepted."""
+        """A signed declaration of the tensor's own width is accepted."""
         bits = {"I16": 16, "I32": 32, "I64": 64}[dtype]
         decl = FixedPointFormatDecl(True, bits, bits - 1)  # type: ignore[arg-type]  # an ill-typed argument on purpose: the call must refuse it
         _layout("spiking", [*SPIKING_NAMES, ("qat.w", dtype)], {"qat.w": decl})
@@ -346,7 +346,7 @@ class TestLayout:
 
     @pytest.mark.parametrize("dtype", ["I16", "I32", "I64"])
     def test_tsn_6_integer_qat_needs_a_declaration(self, dtype: str) -> None:
-        """TSN-6 (SP-2): an integer ``qat.`` tensor without a declaration."""
+        """An integer ``qat.`` tensor without a declaration."""
         with pytest.raises(MissingFixedPointDeclarationError):
             _layout("spiking", [*SPIKING_NAMES, ("qat.w", dtype)])
 
@@ -372,7 +372,7 @@ class TestLayout:
         ],
     )
     def test_tsn_7_inconsistent_declarations(self, dtype: str, decl: object) -> None:
-        """TSN-7 (SP-2): a declaration must match its tensor exactly."""
+        """A declaration must match its tensor exactly."""
         with pytest.raises(InconsistentFixedPointDeclarationError):
             _layout("spiking", [*SPIKING_NAMES, ("qat.w", dtype)], {"qat.w": decl})
 
@@ -389,7 +389,7 @@ class TestLayout:
     def test_tsn_7_declarations_on_other_tensors_are_refused(
         self, family: str, names: list[tuple[str, str]], name: str
     ) -> None:
-        """TSN-7 (SP-3): only integer ``qat.`` spiking tensors carry declarations."""
+        """Only integer ``qat.`` spiking tensors carry declarations."""
         base = SPIKING_NAMES if family == "spiking" else []
         with pytest.raises(InconsistentFixedPointDeclarationError, match=name):
             _layout(family, [*base, *names], {name: FixedPointFormatDecl(True, 16, 8)})
@@ -524,7 +524,7 @@ class TestCompanions:
 
 
 class TestModelIdentity:
-    """Q-8: the family model identity digest."""
+    """The family model identity digest."""
 
     def test_the_identity_binds_tensors_family_and_contract(self) -> None:
         """The digest is the canonical document of the five bound fields."""

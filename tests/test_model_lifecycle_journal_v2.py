@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Model Lifecycle Journal v2 Tests
 
-"""Admission selects a study's earlier looks from the journal itself (R-5)."""
+"""Admission selects a study's earlier looks from the journal itself."""
 
 from __future__ import annotations
 

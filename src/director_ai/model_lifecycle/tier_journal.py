@@ -241,7 +241,7 @@ def require_dependencies_pinned(
     through_seq: int,
     roles: CustodyProgrammeRoles,
 ) -> PromotionDependencyPins:
-    """Refuse a promotion whose dependencies are not pinned in its scope (Q-9).
+    """Refuse a promotion whose dependencies are not pinned in its scope.
 
     Parameters
     ----------

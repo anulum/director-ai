@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Model Lifecycle Quantum Shot-Noise Arithmetic
 
-r"""Shot-noise variance and the Hoeffding radius of one instance (Q-1, Q-2).
+r"""Shot-noise variance and the Hoeffding radius of one instance.
 
 Each Pauli group contributes one bounded outcome per shot. Its
 ``coefficient`` is the group's half-range: :math:`\sum_p |c_p|` over the
@@ -17,10 +17,10 @@ bounds the per-shot range of the mitigated estimator, the L1 norm of the
 mitigation map, not merely a variance inflation. For one instance with
 shots :math:`S_g \ge 256` and :math:`\gamma \ge 1`:
 
-- Q-1, the shot variance:
+- Shot variance:
   :math:`\gamma^2 \sum_g c_g^2 (1 - \hat\mu_g^2) / (S_g - 1)`, unbiased for a
   single ±1 term and an upper bound for a normalised observable;
-- Q-2, the joint Hoeffding radius at level :math:`\alpha`:
+- Joint Hoeffding radius at level :math:`\alpha`:
   :math:`\gamma \sqrt{2 \ln(2/\alpha) \sum_g c_g^2 / S_g}`.
 
 The paired forms over all instances are in :mod:`.quantum_paired_noise`.
@@ -133,7 +133,7 @@ def shot_weight(groups: Sequence[PauliGroupShots], what: str) -> float:
 
 
 def shot_variance(gamma: float, groups: Sequence[PauliGroupShots]) -> float:
-    """Return one instance's shot and mitigation variance (Q-1).
+    """Return one instance's shot and mitigation variance.
 
     Parameters
     ----------
@@ -172,7 +172,7 @@ def shot_variance(gamma: float, groups: Sequence[PauliGroupShots]) -> float:
 def hoeffding_radius(
     gamma: float, groups: Sequence[PauliGroupShots], alpha: float
 ) -> float:
-    """Return one instance's joint Hoeffding radius at level ``alpha`` (Q-2).
+    """Return one instance's joint Hoeffding radius at level ``alpha``.
 
     Parameters
     ----------

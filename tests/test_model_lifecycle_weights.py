@@ -198,7 +198,7 @@ class TestHardenedParser:
             _parse(data)
 
     def test_a_lone_surrogate_tensor_name_is_refused(self) -> None:
-        """R-1: a header name that cannot encode as UTF-8 is malformed."""
+        """A header name that cannot encode as UTF-8 is malformed."""
         data = safetensors_bytes(
             [],
             entries={"\ud800": {"dtype": "U8", "shape": [1], "data_offsets": [0, 1]}},
@@ -207,14 +207,14 @@ class TestHardenedParser:
             _parse(data + b"\x00")
 
     def test_duplicate_tensor_keys_are_refused(self) -> None:
-        """M-J4-11: a repeated member name in the header is refused."""
+        """A repeated member name in the header is refused."""
         entry = '{"dtype":"U8","shape":[1],"data_offsets":[0,1]}'
         raw = ('{"w":' + entry + ',"w":' + entry + "}").encode()
         with pytest.raises(MalformedWeightsError, match="appears twice"):
             _parse(struct.pack("<Q", len(raw)) + raw + b"\x01")
 
     def test_sixteen_bytes_of_slack_are_refused(self) -> None:
-        """M-J4-11: bytes after the last tensor break the exact partition."""
+        """Bytes after the last tensor break the exact partition."""
         with pytest.raises(MalformedWeightsError, match="bytes after its last tensor"):
             _parse(safetensors_bytes([TENSOR_A, TENSOR_B], trailing=bytes(16)))
 
@@ -455,7 +455,7 @@ class TestWeightArchives:
             list_archive_members(io.BytesIO(data), len(data))
 
     def test_non_zero_member_padding_is_refused(self) -> None:
-        """R-2: the bytes between a member's data and its boundary are zero."""
+        """The bytes between a member's data and its boundary are zero."""
         data = (
             ustar_header(b"a.safetensors", 1)
             + b"x"

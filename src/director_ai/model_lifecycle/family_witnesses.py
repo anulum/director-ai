@@ -12,7 +12,7 @@ A barren-plateau witness records the smallest gradient variance observed
 over sampled parameter points against its threshold; its verdict must follow
 those numbers. A spiking lowering parity witness ties a checkpoint to the
 native engine with no blocking under- or overflow, and a promotion takes it
-only when it passed (TSN-3).
+only when it passed.
 """
 
 from __future__ import annotations
@@ -152,7 +152,7 @@ def validate_spiking_lowering_parity(
 def require_spiking_parity_passed(
     report: SpikingLoweringParityReport,
 ) -> SpikingLoweringParityReport:
-    """Refuse a spiking lowering parity witness that did not pass (TSN-3).
+    """Refuse a spiking lowering parity witness that did not pass.
 
     Parameters
     ----------

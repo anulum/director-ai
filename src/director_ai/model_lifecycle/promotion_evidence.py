@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Model Lifecycle Promotion Evidence and Study Gates
 
-"""Which artefact each arm is, and the study gates E-4, E-5 and M-J4-12.
+"""Bind study arms to artefacts and validate promotion evidence.
 
 A preregistration names its arms and, separately, the artefacts its looks
 freeze, but does not join them. :class:`PromotionEvidence` supplies the
@@ -17,8 +17,8 @@ and frozen, not that a given arm produced a given artefact. A later
 preregistration version should freeze the join with the candidates. The
 baseline arm is not a trust: the build-2 terms fix it before any look.
 
-E-4 requires at least three training seeds and noise floors well below
-every margin. Three test-retest flip-rate ceilings are at most each rate
+A promotion study requires at least three training seeds. Three test-retest
+flip-rate ceilings are at most each rate
 metric's margin in basis points. Each non-rate metric's native-unit margin
 is at least three noise floors, and a non-rate metric never has a
 basis-point margin. Non-rate values are compared as the decimals they were
@@ -26,13 +26,12 @@ declared as, so ``0.3`` is three times ``0.1``. The ceiling, the floors and
 the seed count are declared, not measured: they are trusts, and a ceiling
 or floor of 0 claims that the evaluation is deterministic for that metric.
 
-E-5 requires every arm to hold the same axes equal, at equal declared
-values, and a matched-budget study to hold at least one training-compute
+Every arm must use the same budget axes and declared values for matching.
+A matched-budget study must hold at least one training-compute
 axis, so that an arm's effect is not its training compute. A Pareto study
 may hold none; its promotion is a Pareto claim, not a matched-budget one.
-M-J4-12 requires the promoted arm's test-time compute to stay within the
-baseline's on all four caps, unless the study compares several budgets on
-a Pareto front.
+The promoted arm's test-time compute stays within the baseline's four
+caps unless the study compares several budgets on a Pareto front.
 """
 
 from __future__ import annotations
@@ -55,13 +54,13 @@ from .study_records import PreregistrationBuild2Terms
 
 E = PromotionDecisionError
 MIN_TRAINING_SEEDS = 3
-"""E-4: the fewest training seeds a promotion's study may use."""
+"""The fewest training seeds a promotion's study may use."""
 NOISE_FLOOR_MULTIPLE = 3
-"""E-4: how many noise floors or flip-rate ceilings a margin must span."""
+"""The number of noise floors or flip-rate ceilings each margin must span."""
 TRAINING_COMPUTE_AXES: frozenset[str] = frozenset(
     {"training_tokens", "gradient_steps", "accelerator_seconds"}
 )
-"""E-5: a matched-budget study holds at least one of these equal."""
+"""Training-compute axes eligible for a matched-budget comparison."""
 ENVELOPE_CAPS = (
     "max_generated_tokens_per_item",
     "max_rollouts_n",
@@ -190,7 +189,7 @@ def spans_noise_floors(margin: float, floor: float) -> bool:
 def check_noise_floors(
     terms: PreregistrationBuild2Terms, preregistration: PreregistrationRecord
 ) -> None:
-    """Refuse a study whose seeds or noise floors break E-4.
+    """Refuse a study with too few seeds or insufficient margins.
 
     The seed count, the flip-rate ceiling and the noise floors are declared
     trusts, compared with the declared margins; nothing here measures them.
@@ -211,25 +210,23 @@ def check_noise_floors(
         ceilings or noise floors.
     """
     if terms.min_training_seeds < MIN_TRAINING_SEEDS:
-        raise E(f"E-4: a promotion needs at least {MIN_TRAINING_SEEDS} training seeds")
+        raise E(f"A promotion needs at least {MIN_TRAINING_SEEDS} training seeds")
     floors = dict(terms.non_rate_metric_noise_floors)
     rate_margins = dict(preregistration.non_inferiority_margins_bps)
     if set(floors) & set(rate_margins):
-        raise E("E-4: a non-rate metric must not have a basis-point margin")
+        raise E("A non-rate metric must not have a basis-point margin")
     ceiling = terms.test_retest_flip_rate_ceiling_bps
     for metric, margin_bps in rate_margins.items():
         if NOISE_FLOOR_MULTIPLE * ceiling > margin_bps:
-            raise E(
-                f"E-4: the margin of {metric} spans fewer than 3 flip-rate ceilings"
-            )
+            raise E(f"The margin of {metric} spans fewer than 3 flip-rate ceilings")
     margins = dict(terms.non_rate_metric_margins)
     for metric, floor in floors.items():
         if not spans_noise_floors(margins[metric], floor):
-            raise E(f"E-4: the margin of {metric} spans fewer than 3 noise floors")
+            raise E(f"The margin of {metric} spans fewer than 3 noise floors")
 
 
 def check_held_equal_axes(terms: PreregistrationBuild2Terms) -> None:
-    """Refuse a study whose arms do not hold the same axes equal (E-5).
+    """Require study arms to match on the declared budget axes.
 
     Parameters
     ----------
@@ -246,12 +243,12 @@ def check_held_equal_axes(terms: PreregistrationBuild2Terms) -> None:
     axes = frozenset(budgets[0].held_equal_axes)
     for budget in budgets[1:]:
         if frozenset(budget.held_equal_axes) != axes:
-            raise E("E-5: every arm must hold the same axes equal")
+            raise E("Every study arm must hold the same axes equal")
     if not terms.pareto_multi_budget_study and not axes & TRAINING_COMPUTE_AXES:
-        raise E("E-5: a matched-budget study holds a training-compute axis equal")
+        raise E("A matched-budget study must hold a training-compute axis equal")
     for axis in sorted(axes):
         if len({getattr(budget, axis) for budget in budgets}) != 1:
-            raise E(f"E-5: the arms differ on the held-equal axis {axis}")
+            raise E(f"The study arms differ on the held-equal axis {axis}")
 
 
 def check_inference_envelope(
@@ -270,7 +267,7 @@ def check_inference_envelope(
     ------
     PromotionDecisionError
         If the study is not a Pareto multi-budget study and a cap of the
-        promoted arm exceeds the baseline's (M-J4-12).
+        promoted arm exceeds the baseline's.
     """
     if terms.pareto_multi_budget_study:
         return
@@ -278,4 +275,4 @@ def check_inference_envelope(
     promoted, baseline = envelopes[promoted_arm], envelopes[terms.baseline_arm]
     for cap in ENVELOPE_CAPS:
         if getattr(promoted, cap) > getattr(baseline, cap):
-            raise E(f"M-J4-12: the promoted arm's {cap} exceeds the baseline's")
+            raise E(f"The promoted arm's {cap} exceeds the baseline's")

@@ -81,7 +81,7 @@ class TestPortShapes:
 
 
 class TestSpendRefusals:
-    """B2-5: refusals are typed and keyword-only."""
+    """Refusals are typed and keyword-only."""
 
     def test_reservation_refusal(self) -> None:
         """The pool and the ledger's reason are kept."""
@@ -147,7 +147,7 @@ def verification(
 
 
 class TestPostSwapRecords:
-    """C-2: each observation fixes one effect and one result."""
+    """Each observation fixes one effect and one result."""
 
     @pytest.mark.parametrize("observation", sorted(OBSERVATION_OUTCOMES))
     def test_every_row_validates_and_round_trips(self, observation: str) -> None:
@@ -327,7 +327,7 @@ def approval(plan: Any = PAID, **changes: object) -> PaidRunApprovalRecord:
 
 
 class TestSubmissionGuard:
-    """B2-3, TSP-1 and TQV-7: the driver's last check before any I/O."""
+    """The job guard's checks before the driver performs I/O."""
 
     def test_a_valid_job_returns_the_projection_it_checked(self) -> None:
         """The guard queries the port itself and returns that very projection."""
@@ -381,7 +381,7 @@ class TestSubmissionGuard:
             with pytest.raises(SpendBindingError, match=fragment):
                 guard_job_submission(port, **job(recipe=PAID, paid_approval=wrong))
 
-    def test_tqv7_a_credit_funded_variational_job_needs_a_passed_preflight(
+    def test_a_credit_funded_variational_job_needs_a_passed_preflight(
         self,
     ) -> None:
         """Missing, failed or foreign preflights are refused before any query."""
@@ -402,7 +402,7 @@ class TestSubmissionGuard:
             port, **job(recipe=QUANTUM, barren_plateau_receipt=preflight())
         )
 
-    def test_tqv7_follows_the_family_and_the_funding(self) -> None:
+    def test_preflight_depends_on_family_and_funding(self) -> None:
         """A local variational job and a credit-funded language job need no preflight."""
         port = FakeSpendPort(live())
         local = recipe(**VARIATIONAL)

@@ -206,7 +206,7 @@ class TestLicencesAndBudgets:
         require_output_training_permitted(licence())
 
     def test_output_training_needs_explicit_permission(self) -> None:
-        """M-J4-4: a teacher without the permission cannot train another model."""
+        """A teacher without the permission cannot train another model."""
         with pytest.raises(OutputTrainingNotPermittedError):
             require_output_training_permitted(licence(output_training_permitted=False))
 
@@ -313,7 +313,7 @@ class TestEnvelopes:
     def test_envelope_refusals(
         self, changes: dict[str, object], error: type[Exception]
     ) -> None:
-        """Every envelope field is required and exact; J4-6 included."""
+        """Require the exact envelope fields, including family contract identity."""
         with pytest.raises(error):
             validate_envelope(envelope(**changes))
 
@@ -352,7 +352,7 @@ class TestCustodyRecords:
     """The 17-key custody ingest record and its kind rules."""
 
     def test_records_have_exactly_seventeen_keys(self) -> None:
-        """E10-4: one shape for every kind."""
+        """One shape for every kind."""
         assert len(typing.get_type_hints(CustodyIngestRecord)) == 17
 
     @pytest.mark.parametrize(
@@ -375,7 +375,7 @@ class TestCustodyRecords:
         assert is_sealed_kind(kind) == (kind in SEALED_CUSTODY_KINDS)
 
     def test_the_sealed_set_is_fixed(self) -> None:
-        """P5-3a and P5-3b: corpus and grader bundles are sealed too."""
+        """Corpus and grader bundles also require sealed custody."""
         assert (
             frozenset({"split", "split_pool", "corpus", "grader_bundle"})
             == SEALED_CUSTODY_KINDS
@@ -529,7 +529,7 @@ class TestGradersPoolsAndPreregistrations:
         assert validate_preregistration(preregistration()) == preregistration()
 
     def test_a_non_exact_grader_needs_a_calibration_report(self) -> None:
-        """F-P8-01a: calibration is required unless the grader is exact."""
+        """Calibration is required unless the grader is exact."""
         calibrated = grader(
             is_exact_deterministic=False, calibration_report_digest=digest_of("cal")
         )
@@ -579,7 +579,7 @@ class TestGradersPoolsAndPreregistrations:
             validate_sealed_split_pool(pool(**changes))
 
     def test_a_sealed_grader_that_also_trains_is_refused(self) -> None:
-        """M-J4-8 (graders): a sealed grader never trains or selects."""
+        """A sealed grader never trains or selects."""
         for roles in (("sealed", "training"), ("sealed", "selection")):
             prereg = preregistration(graders=(grader(roles=roles),))
             with pytest.raises(EvaluationContractError, match="may not also train"):
@@ -659,14 +659,14 @@ class TestGradersPoolsAndPreregistrations:
 
 
 class TestPairedSampleSize:
-    """J4-7: exact quantiles and the ceiling."""
+    """Exact quantiles and the ceiling."""
 
     @pytest.mark.parametrize(
         ("rate", "margin", "expected"),
         [(0.05, 0.01, 3925), (0.10, 0.02, 1963), (0.20, 0.03, 1745), (0.05, 0.03, 437)],
     )
     def test_the_vectors(self, rate: float, margin: float, expected: int) -> None:
-        """M-J4-5: neither truncation (3924) nor 1.96 + 0.84 (3920) passes."""
+        """Neither truncation (3924) nor 1.96 + 0.84 (3920) passes."""
         assert required_paired_sample_size(rate, margin) == expected
 
     @pytest.mark.parametrize(

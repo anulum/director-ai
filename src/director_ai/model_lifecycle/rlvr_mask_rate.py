@@ -68,7 +68,7 @@ def validate_rlvr_batch_mask_rate(
     reference_masked_count: int,
     reference_total_count: int,
 ) -> float:
-    """Halt a batch that masks too many rollouts or drifts above the reference (TR-2).
+    """Halt a batch that masks too many rollouts or drifts above the reference.
 
     Parameters
     ----------

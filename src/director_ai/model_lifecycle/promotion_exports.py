@@ -12,7 +12,7 @@ A promotion needs at least one report. Each is of the candidate, pinned as a
 witness, and covers every ``(slice, metric)`` pair the confirmatory look
 reported for the candidate; a look that reports test-suite counts has no
 slices to cover. Every non-rate slice's allowed margin spans at least three
-noise floors (E-4). Rate-metric slices are not held to three flip-rate
+noise floors. Rate-metric slices are not held to three flip-rate
 ceilings: a smaller allowed margin only makes an export harder to pass. For
 a study with a dynamics evaluation contract, every report's rollout horizon
 reaches the contract's.
@@ -117,7 +117,7 @@ def check_promotion_exports(
             if floor is not None and not spans_noise_floors(
                 check.allowed_margin, floor
             ):
-                raise E("E-4: an export slice's allowed margin spans < 3 noise floors")
+                raise E("The export slice margin spans fewer than 3 noise floors")
         if horizon is not None and (
             report.dynamics_rollout_horizon_h is None
             or report.dynamics_rollout_horizon_h < horizon

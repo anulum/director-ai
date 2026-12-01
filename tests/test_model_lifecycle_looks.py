@@ -8,12 +8,10 @@
 
 """Sealed look admission, custody-derived lineage, the budget and promotion.
 
-The scenarios follow the kernel's mutants: a backdated or new-context
-artefact stays in its lineage (M-J4-6), a candidate ingested before its
-preregistration is refused (M-J4-7), pools and approvals come only from
-their roles (M-J4-8), a tainted base merges while a clean base does not
-(M-J4-9), and ``candidate_failed`` consumes and taints like ``released``
-(M-J4-9b).
+Backdated and new-context artefacts stay in their lineage. The
+preregistration must enter custody before a candidate. Only the designated
+roles can ingest pools and approvals. A tainted base joins related looks,
+and both ``candidate_failed`` and ``released`` consume and taint a look.
 """
 
 from __future__ import annotations
@@ -110,7 +108,7 @@ class TestAdmission:
             LookScenario().admit(**changes)
 
     def test_a_candidate_ingested_before_its_preregistration_is_refused(self) -> None:
-        """M-J4-7: custody order decides, a backdated declared time does not."""
+        """Custody order decides, a backdated declared time does not."""
         scenario = LookScenario(
             prereg=preregistration(declared_registered_at_utc="2020-01-01T00:00:00Z")
         )
@@ -121,13 +119,13 @@ class TestAdmission:
             scenario.admit()
 
     def test_a_candidate_ingested_before_the_approval_is_refused(self) -> None:
-        """E10-17: the approval precedes every candidate."""
+        """The approval precedes every candidate."""
         scenario = LookScenario(approval_seq=30)
         with pytest.raises(PreregistrationOrderError, match="before the approval"):
             scenario.admit()
 
     def test_the_requester_role_must_have_ingested_a_candidate(self) -> None:
-        """R-3: a request in a role that ingested none of its candidates is refused."""
+        """A request in a role that ingested none of its candidates is refused."""
         with pytest.raises(EvaluationContractError, match="ingested none"):
             LookScenario(requester=PROPOSER_B).admit()
 
@@ -143,7 +141,7 @@ class TestAdmission:
             LookScenario(watermark=10).admit()
 
     def test_a_pool_split_from_the_proposer_is_refused(self) -> None:
-        """M-J4-8 (pools): only the custodian role mints a pool's splits."""
+        """Only the custodian role mints a pool's splits."""
         scenario = LookScenario()
         scenario.add(SPLITS[2], "split", 3, PROPOSER_A)
         with pytest.raises(SealedPoolCustodyError, match="custodian role"):
@@ -157,12 +155,12 @@ class TestAdmission:
             scenario.admit()
 
     def test_an_approval_from_another_role_is_refused(self) -> None:
-        """M-J4-8 (approvals): only the threshold approver role counts."""
+        """Only the threshold approver role counts."""
         with pytest.raises(SealedPoolCustodyError, match="threshold approver"):
             LookScenario(approval_role=PROPOSER_A).admit()
 
     def test_a_missing_approval_is_refused(self) -> None:
-        """M-J4-8: a preregistration without an approval record cannot look."""
+        """A preregistration without an approval record cannot look."""
         with pytest.raises(
             UnverifiedCustodyArtefactError, match="the approval has no custody"
         ):
@@ -269,7 +267,7 @@ class TestLineageAndBudget:
         assert LookScenario(journal=[released], split=SPLITS[1]).admit()
 
     def test_a_backdated_new_context_artefact_stays_in_its_lineage(self) -> None:
-        """M-J4-6: same role, a new search run and no edges: still refused."""
+        """Same role, a new search run and no edges: still refused."""
         released = journal_entry(_lineage_id(20, A1), (A1,), release_seq=25)
         prereg = preregistration(frozen_look_candidate_digests=(A2,))
         scenario = LookScenario(prereg=prereg, journal=[released])
@@ -301,7 +299,7 @@ class TestLineageAndBudget:
         assert scenario.admit().members == frozenset({A1, A2})
 
     def test_candidate_failed_consumes_like_released(self) -> None:
-        """M-J4-9b: a candidate failure spends the look."""
+        """A candidate failure spends the look."""
         failed = journal_entry(_lineage_id(20, A1), (A1,), status="candidate_failed")
         with pytest.raises(LookBudgetExhaustedError, match="already consumed"):
             LookScenario(journal=[failed]).admit()
@@ -349,7 +347,7 @@ class TestLineageAndBudget:
         assert scenario.admit().members == frozenset({B1})
 
     def test_a_tainted_base_merges_its_derivatives(self) -> None:
-        """M-J4-9: a base already in a released look on the split merges."""
+        """A base already in a released look on the split merges."""
         released = journal_entry(
             _lineage_id(20, A1), (A1,), release_seq=25, study_id="study-a"
         )
@@ -369,7 +367,7 @@ class TestLineageAndBudget:
             scenario.admit()
 
     def test_a_base_tainted_by_a_candidate_failure_merges(self) -> None:
-        """M-J4-9b: candidate_failed taints a base like released."""
+        """Candidate_failed taints a base like released."""
         failed = journal_entry(
             _lineage_id(20, A1),
             (A1,),
@@ -393,7 +391,7 @@ class TestLineageAndBudget:
             scenario.admit()
 
     def test_independent_proposers_of_one_clean_base_keep_their_looks(self) -> None:
-        """M-J4-9 control: an untainted base does not merge unrelated proposers."""
+        """An untainted base does not merge unrelated proposers."""
         released = journal_entry(
             _lineage_id(20, A1), (A1,), release_seq=25, study_id="study-a"
         )

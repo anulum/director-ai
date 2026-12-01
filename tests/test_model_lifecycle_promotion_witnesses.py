@@ -168,7 +168,7 @@ class TestCandidateEnvelope:
 
 
 class TestSpiking:
-    """TSN-3: the parity report passed, is the candidate's, and is pinned."""
+    """The parity report passed, is the candidate's, and is pinned."""
 
     def test_a_missing_report_is_refused(self) -> None:
         """A spiking candidate needs its report."""
@@ -204,7 +204,7 @@ class TestSpiking:
 
 
 class TestQuantum:
-    """Q-5, Q-6 and the preflight: bound to the terms, passed and pinned."""
+    """Bind the preflight, paired receipts and baseline to the terms and pins."""
 
     @pytest.mark.parametrize("name", QUANTUM_WITNESSES)
     def test_a_missing_witness_is_refused(self, name: str) -> None:
@@ -219,7 +219,7 @@ class TestQuantum:
         refused(promote("quantum_variational", acceptance_spec=other), "not the terms'")
 
     def test_unpaired_receipts_are_refused(self) -> None:
-        """Q-6: both receipts match the spec and name different arms."""
+        """Both receipts match the spec and name different arms."""
         same = receipt(
             "finite_shot_simulator", "arm-candidate", observed_two_qubit_gate_depth=39
         )
@@ -293,7 +293,7 @@ class TestQuantum:
         refused(unpinned(kwargs, digest), f"the {what} is not a pinned witness")
 
     def test_the_classical_baseline_is_pinned(self) -> None:
-        """Q-5: the spec's classical baseline is a pinned witness."""
+        """The spec's classical baseline is a pinned witness."""
         kwargs = promote("quantum_variational")
         digest = kwargs["family_witnesses"].acceptance_spec.classical_baseline_digest
         refused(unpinned(kwargs, digest), "classical baseline is not a pinned witness")

@@ -10,7 +10,7 @@
 
 Both ends of a study bind to its preregistration, its build-2 terms, its
 released confirmatory look, that look's custodied opening and its result.
-A decline then names every declared arm but the terms' baseline (E-8).
+A decline then names every declared arm but the terms' baseline.
 """
 
 from __future__ import annotations
@@ -122,7 +122,7 @@ def check_decline(
     ------
     PromotionDecisionError
         If the decline promotes an arm, is another study's, names another
-        look result, or does not name exactly the candidate arms (E-8).
+        look result, or does not name exactly the candidate arms.
     """
     if evidence.promoted_arm is not None:
         raise E("a decline promotes no arm")
@@ -136,7 +136,5 @@ def check_decline(
         raise E("the decline names another look result")
     failed = {arm for arm, _ in decline.failed_arm_reasons}
     if failed != candidates:
-        raise E(
-            "E-8: a decline names every declared arm but the baseline, and no other"
-        )
+        raise E("A decline must name exactly the declared candidate arms")
     return decline

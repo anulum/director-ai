@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Model Lifecycle Promotion-or-Decline Gate Tests
 
-"""One promotion or one complete decline, with E-4, E-5, E-8, M-J4-12 and Q-9."""
+"""Validate promotion and decline decisions against evidence, budgets and pins."""
 
 from __future__ import annotations
 
@@ -320,7 +320,7 @@ class TestAdmitted:
 
 
 class TestExactlyOneOutcome:
-    """E-8: a promotion or a complete decline, never both or neither."""
+    """A promotion or a complete decline, never both or neither."""
 
     @pytest.mark.parametrize("both", [True, False])
     def test_both_or_neither_is_refused(self, both: bool) -> None:
@@ -346,7 +346,7 @@ class TestExactlyOneOutcome:
         )
 
     def test_a_decline_leaving_an_arm_out_is_refused(self) -> None:
-        """M-B2-DECLINE-1 and completeness: every arm but the baseline is named."""
+        """A complete decline accounts for every candidate arm."""
         kwargs = inputs(
             promote=False,
             plan_changes={
@@ -369,7 +369,7 @@ class TestExactlyOneOutcome:
         evidence = PromotionEvidence(
             "promotion-evidence.v1", None, (*ARMS, ("wide", LINEAGE))
         )
-        refused({**kwargs, "evidence": evidence}, "every declared arm but the baseline")
+        refused({**kwargs, "evidence": evidence}, "exactly the declared candidate arms")
 
     def test_a_decline_naming_the_baseline_is_refused(self) -> None:
         """The baseline is not a failed candidate."""
@@ -378,13 +378,13 @@ class TestExactlyOneOutcome:
             kwargs["decline"],
             failed_arm_reasons=(("candidate", ("x",)), ("baseline", ("y",))),
         )
-        refused({**kwargs, "decline": both}, "every declared arm but the baseline")
+        refused({**kwargs, "decline": both}, "exactly the declared candidate arms")
 
     def test_a_decline_cannot_rename_the_baseline(self) -> None:
-        """R-1 P1: declining only the terms' baseline leaves the candidate undeclined."""
+        """Declining only the terms' baseline leaves the candidate undeclined."""
         kwargs = inputs(promote=False)
         buried = replace(kwargs["decline"], failed_arm_reasons=(("baseline", ("x",)),))
-        refused({**kwargs, "decline": buried}, "every declared arm but the baseline")
+        refused({**kwargs, "decline": buried}, "exactly the declared candidate arms")
 
     @pytest.mark.parametrize(
         ("changes", "fragment"),
@@ -410,7 +410,7 @@ class TestStudyBinding:
     """The terms, the look and the decision bind to the preregistration."""
 
     def test_terms_must_be_the_preregistrations(self) -> None:
-        """B-1: the terms' record digest is search_spaces_and_budgets_digest."""
+        """The terms' record digest is search_spaces_and_budgets_digest."""
         refused(
             inputs(plan_changes={"search_spaces_and_budgets_digest": digest_of("x")}),
             "search_spaces_and_budgets",
@@ -459,7 +459,7 @@ class TestStudyBinding:
         )
 
     def test_the_promoted_arm_is_the_candidate(self) -> None:
-        """B-2: the promoted arm's artefact is the decision's candidate."""
+        """The promoted arm's artefact is the decision's candidate."""
         swapped = PromotionEvidence(
             "promotion-evidence.v1",
             "candidate",
@@ -468,11 +468,11 @@ class TestStudyBinding:
         refused({**inputs(), "evidence": swapped}, "not the decision's candidate")
 
     def test_the_baseline_is_never_promoted(self) -> None:
-        """R-1: the terms' baseline cannot be the promoted arm."""
+        """The terms' baseline cannot be the promoted arm."""
         promoted_baseline = PromotionEvidence("promotion-evidence.v1", "baseline", ARMS)
         refused({**inputs(), "evidence": promoted_baseline}, "is the study's baseline")
 
-    def test_s4_the_baseline_is_measured_in_the_same_look(self) -> None:
+    def test_the_baseline_is_measured_in_the_same_look(self) -> None:
         """A look that skipped the baseline on a slice is refused for promotion."""
         partial = EvaluatorOutput(
             "evaluator-output.v1",
@@ -489,7 +489,7 @@ class TestStudyBinding:
 
 
 class TestEvidence:
-    """B-2: the arms-to-artefacts join, a named trust."""
+    """The arms-to-artefacts join, a named trust."""
 
     @pytest.mark.parametrize(
         ("evidence", "fragment"),
@@ -535,7 +535,7 @@ class TestEvidence:
 
 
 class TestStudyGates:
-    """E-4, E-5 and M-J4-12 for the promoted arm's study."""
+    """Noise floors, matched budgets and inference limits for a promoted arm."""
 
     @pytest.mark.parametrize(
         ("terms_changes", "plan_changes", "fragment"),
@@ -562,9 +562,14 @@ class TestStudyGates:
                 "3 noise floors",
             ),
         ],
-        ids=["E-4-seeds", "E-4-rate", "E-4-mixing", "M-B2-NOISE-1"],
+        ids=[
+            "too-few-seeds",
+            "rate-margin-below-ceiling",
+            "non-rate-metric-with-basis-point-margin",
+            "non-rate-margin-below-floor",
+        ],
     )
-    def test_e4_refusals(
+    def test_insufficient_seeds_or_margins_are_refused(
         self,
         terms_changes: dict[str, object],
         plan_changes: dict[str, object],
@@ -581,21 +586,29 @@ class TestStudyGates:
         assert spans_noise_floors(0.0, 0.0)
 
     @pytest.mark.parametrize(
-        "arms",
+        ("arms", "fragment"),
         [
             (
-                ("baseline", budget()),
-                ("candidate", budget(held_equal_axes=("training_tokens",))),
+                (
+                    ("baseline", budget()),
+                    ("candidate", budget(held_equal_axes=("training_tokens",))),
+                ),
+                "must hold the same axes equal",
             ),
-            (("baseline", budget()), ("candidate", budget(gradient_steps=5001))),
+            (
+                (("baseline", budget()), ("candidate", budget(gradient_steps=5001))),
+                "differ on the held-equal axis gradient_steps",
+            ),
         ],
         ids=["different-axes", "different-values"],
     )
-    def test_e5_refusals(self, arms: tuple[tuple[str, object], ...]) -> None:
+    def test_held_equal_axes_or_values_must_match(
+        self, arms: tuple[tuple[str, object], ...], fragment: str
+    ) -> None:
         """Every arm holds the same axes equal, at equal declared values."""
-        refused(inputs(terms_changes={"arm_matched_budgets": arms}), "E-5")
+        refused(inputs(terms_changes={"arm_matched_budgets": arms}), fragment)
 
-    def test_e5_allows_unheld_axes_to_differ(self) -> None:
+    def test_allows_unheld_axes_to_differ(self) -> None:
         """An axis no arm holds equal may differ."""
         arms = (
             ("baseline", budget()),
@@ -613,19 +626,19 @@ class TestStudyGates:
             "max_wall_ms_per_item",
         ],
     )
-    def test_m_j4_12_refuses_more_test_time_compute(self, cap: str) -> None:
+    def test_refuses_more_test_time_compute(self, cap: str) -> None:
         """Unless Pareto, the promoted arm's caps stay within the baseline's."""
         bigger = envelope(**{cap: getattr(envelope(), cap) + 1})
         changes: dict[str, object] = {
             "arm_inference_envelopes": (("baseline", envelope()), ("candidate", bigger))
         }
-        refused(inputs(terms_changes=changes), f"M-J4-12: the promoted arm's {cap}")
+        refused(inputs(terms_changes=changes), f"The promoted arm's {cap}")
         kwargs = inputs(terms_changes={**changes, "pareto_multi_budget_study": True})
         assert validate_promotion_or_decline(**kwargs) == kwargs["decision"]
 
 
 class TestFrozenBaselineAndMatchedBudget:
-    """R-1 and S-3: the terms fix the comparator and a training-compute axis."""
+    """The terms fix the comparator and a training-compute axis."""
 
     def three_arms(
         self, baseline: str, output: EvaluatorOutput = SLICES
@@ -654,11 +667,9 @@ class TestFrozenBaselineAndMatchedBudget:
         )
         return {**kwargs, "evidence": evidence}
 
-    def test_r1_p2_m_j4_12_reads_the_terms_baseline(self) -> None:
+    def test_inference_caps_compare_the_terms_baseline(self) -> None:
         """Against the frozen baseline the wider candidate is refused; no caller can swap it."""
-        refused(
-            self.three_arms("baseline"), "M-J4-12: the promoted arm's max_rollouts_n"
-        )
+        refused(self.three_arms("baseline"), "The promoted arm's max_rollouts_n")
 
     def test_a_preregistered_wide_baseline_is_honoured(self) -> None:
         """A baseline the terms froze as the wide arm admits the narrower candidate."""
@@ -687,7 +698,7 @@ class TestFrozenBaselineAndMatchedBudget:
         ],
         ids=["empty-matched", "empty-pareto", "review-only", "accelerator"],
     )
-    def test_s3_a_matched_study_holds_training_compute(
+    def test_a_matched_study_holds_training_compute(
         self, held: tuple[str, ...], pareto: bool, admitted: bool
     ) -> None:
         """Unless Pareto, at least one training-compute axis is held equal."""
@@ -708,7 +719,7 @@ class TestFrozenBaselineAndMatchedBudget:
 
 
 class TestServingAndPins:
-    """The memory budget and Q-9."""
+    """Promotion memory limits and dependency pins."""
 
     @pytest.mark.parametrize("missing", ["memory_budget", "pins"])
     def test_a_promotion_needs_its_budget_and_pins(self, missing: str) -> None:
@@ -725,7 +736,7 @@ class TestServingAndPins:
         )
 
     def test_an_unpinned_witness_is_refused(self) -> None:
-        """M-B2-PIN-1 through the gate: a witness pinned after the decision."""
+        """A later pin cannot qualify an earlier promotion decision."""
         kwargs = inputs()
         refused(
             {**kwargs, "tier_seq_at_decision": 2},
@@ -735,7 +746,7 @@ class TestServingAndPins:
 
 
 class TestExports:
-    """B-4 and the cross-record rules on the candidate's export reports."""
+    """Check a candidate's export reports against its promotion records."""
 
     def test_at_least_one_report(self) -> None:
         """A promotion needs a serving export."""
@@ -779,7 +790,7 @@ class TestExports:
         if ok:
             assert validate_promotion_or_decline(**kwargs) == kwargs["decision"]
         else:
-            refused(kwargs, "allowed margin spans < 3 noise floors")
+            refused(kwargs, "export slice margin spans fewer than 3 noise floors")
 
     @pytest.mark.parametrize("horizon", [99, None])
     def test_a_short_dynamics_horizon_is_refused(self, horizon: int | None) -> None:

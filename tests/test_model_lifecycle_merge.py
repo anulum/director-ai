@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Model Lifecycle Adapter Merge Tests
 
-"""M-J4-3: merges share one tokeniser and a set identity; the result is checked."""
+"""Merges require a shared tokeniser and verify parent and result identities."""
 
 from __future__ import annotations
 
@@ -59,13 +59,15 @@ class TestParents:
         )
         assert weights_ok == IDENTITY
 
-    def test_m_j4_3_a_cross_tokeniser_merge_is_refused(self) -> None:
+    def test_a_cross_tokeniser_merge_is_refused(self) -> None:
         """Parents with different tokenisers are never merged."""
         other = language_contract(
             architecture_spec_digest=digest_of("arch"),
             tokeniser_envelope_digest=digest_of("tok-2"),
         )
-        with pytest.raises(AdapterMergeError, match="M-J4-3"):
+        with pytest.raises(
+            AdapterMergeError, match="parent artefacts use different tokenisers"
+        ):
             merge_identity((PARENTS[0], parent("b", other)), (CONTRACT, other))
 
     @pytest.mark.parametrize(
@@ -261,7 +263,9 @@ class TestResult:
             validate_merge_result(
                 dynamics, CONTRACT, parents=PARENTS, parent_contracts=CONTRACTS
             )
-        with pytest.raises(AdapterMergeError, match="M-J4-3"):
+        with pytest.raises(
+            AdapterMergeError, match="parent artefacts use different tokenisers"
+        ):
             other = language_contract(
                 architecture_spec_digest=digest_of("arch"),
                 tokeniser_envelope_digest=digest_of("t"),

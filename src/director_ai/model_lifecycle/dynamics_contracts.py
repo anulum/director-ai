@@ -96,7 +96,7 @@ def _check_dynamics_fields(contract: DynamicsEvaluationContract) -> None:
 def validate_dynamics_evaluation_contract(
     contract: DynamicsEvaluationContract,
 ) -> DynamicsEvaluationContract:
-    """Check a dynamics evaluation contract against the evidence floors W-1 to W-7.
+    """Check a dynamics evaluation contract against its sampling and evidence floors.
 
     Parameters
     ----------

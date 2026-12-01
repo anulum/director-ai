@@ -194,10 +194,10 @@ class TestRecipeParts:
             {"dropout_seed": True},
             {"schema": "seeds.v2"},
         ],
-        ids=["M-B2-REC-1-duplicate", "range", "negative", "bool", "schema"],
+        ids=["repeated-seed", "range", "negative", "bool", "schema"],
     )
     def test_seed_refusals(self, changes: dict[str, object]) -> None:
-        """M-B2-REC-1: four distinct seeds in ``[0, 2**63)``."""
+        """Four distinct seeds in ``[0, 2**63)``."""
         with pytest.raises(RecipeContractError):
             validate_seed_quadruple(seeds(**changes))
 
@@ -206,8 +206,8 @@ class TestRecipeParts:
         validate_seed_quadruple(seeds(init_seed=2**63 - 1))
 
     @pytest.mark.parametrize("tier", ["cuda_sm61_gpu", "cpu_x86_64_v2_avx"])
-    def test_m_b2_rec_2_bf16_on_classes_without_it(self, tier: str) -> None:
-        """M-B2-REC-2 (B2-2): bf16 is refused where the class lacks it; fp32 passes."""
+    def test_bf16_on_classes_without_it(self, tier: str) -> None:
+        """Bf16 is refused where the class lacks it; fp32 passes."""
         with pytest.raises(RecipeContractError, match="no native bf16"):
             validate_hardware_profile(hardware(target_tier=tier))
         validate_hardware_profile(hardware(target_tier=tier, compute_dtype="fp32"))
@@ -263,7 +263,7 @@ class TestRecipeParts:
             ({"schema": "stage.v2"}, "schema"),
         ],
         ids=[
-            "M-B2-REC-3",
+            "invalid-stage",
             "zero",
             "repeat",
             "pairs",
@@ -279,7 +279,7 @@ class TestRecipeParts:
         ],
     )
     def test_stage_refusals(self, changes: dict[str, object], fragment: str) -> None:
-        """M-B2-REC-3 and every other stage rule, by name."""
+        """Invalid stages report the violated curriculum constraint."""
         with pytest.raises(RecipeContractError, match=fragment):
             validate_curriculum_stage(replace(stage(), **changes))  # type: ignore[arg-type]  # **changes takes any value so refusal tests can set ill-typed fields
 
@@ -512,7 +512,7 @@ class TestRlvrSpec:
 
 
 class TestOutcomes:
-    """TR-1: the reward a status may carry."""
+    """The reward a status may carry."""
 
     @pytest.mark.parametrize(
         "item",
@@ -553,7 +553,7 @@ class TestOutcomes:
             "pass-zero",
             "pass-over-bonus",
             "pass-none",
-            "M-TR-1-fail-none",
+            "candidate-failure-without-zero-reward",
             "resource-half",
             "fail-bonus",
             "fail-attested",
@@ -564,17 +564,17 @@ class TestOutcomes:
         ],
     )
     def test_outcome_refusals(self, item: VerifiableRewardOutcome) -> None:
-        """M-TR-1: a candidate's failure earns exactly zero, never a mask."""
+        """A candidate's failure earns exactly zero, never a mask."""
         with pytest.raises(RlvrContractError):
             validate_verifiable_reward_outcome(item, spec=rlvr())
 
     @pytest.mark.parametrize(
         "item",
         [fault(fault_attestation_digest=None), fault(reward=0.0)],
-        ids=["M-TR-1b-unattested", "fault-with-reward"],
+        ids=["unattested-fault", "fault-with-reward"],
     )
     def test_m_tr_1b_unattested_faults(self, item: VerifiableRewardOutcome) -> None:
-        """M-TR-1b: a fault carries no reward and names its attestation."""
+        """A fault carries no reward and names its attestation."""
         with pytest.raises(UnattestedVerifierFaultMaskError):
             validate_verifiable_reward_outcome(item, spec=rlvr())
 
@@ -616,7 +616,7 @@ def batch(masked: int, total: int) -> list[VerifiableRewardOutcome]:
 
 
 class TestBatchMasking:
-    """TR-2: the per-batch ceiling and the drift test."""
+    """The per-batch ceiling and the drift test."""
 
     def test_the_ceiling_is_exact(self) -> None:
         """One fault in 20 is exactly 5 % and passes; three in 50 is 6 % and halts."""
@@ -637,7 +637,7 @@ class TestBatchMasking:
             )
 
     def test_m_tr_2b_drift_above_the_reference_halts(self) -> None:
-        """M-TR-2b: 5 % masking against a near-zero reference exceeds a zero drift."""
+        """A 5 % masking rate exceeds a zero-drift limit at a near-zero reference."""
         with pytest.raises(VerifierMaskRateDriftError):
             validate_rlvr_batch_mask_rate(
                 batch(1, 20),

@@ -8,26 +8,25 @@
 
 r"""The lower-bound conjunct of a quantum arm's admission, and its improvement.
 
-The shot-noise arithmetic (Q-1, Q-2, the paired radii and standard error)
-is in :mod:`.quantum_shot_noise`. For K < 30 sealed clusters the lower bound
-is the composite :math:`\bar\Delta - r_{\mathrm{boot}} - \varepsilon_{\mathrm{paired}}`
-(Q-3). The kernel computes neither the bootstrap lower bound nor the cluster
-radius, and it does not see K: which path applies, and the bounds
-themselves at their shares of the error rate, come from the evaluator port
-of sub-unit 8, so the guarantee is conditional on that port. On the K < 30
+The paired shot-noise radii and standard error are in :mod:`.quantum_shot_noise`.
+For K < 30 sealed clusters the composite lower bound is
+:math:`\bar\Delta - r_{\mathrm{boot}} - \varepsilon_{\mathrm{paired}}`.
+The evaluator port selects the path from K and supplies the bootstrap bound
+and cluster radius at their respective shares of the error rate. The
+guarantee is conditional on that port. On the K < 30
 path it is also conditional on the readout calibration: any readout bias is
 assumed to lie within ``min_physical_margin``, and the evaluation review's
 admission states the calibration evidence it relied on.
 
 :func:`admits_quantum_arm` checks one conjunct of the admission, that the
 lower bound reaches the physical margin and the mode's floor: three solver
-tolerances on an exact statevector (Q-4), or at least three shot standard
-errors otherwise. A ``True`` is not an admission. The receipts (Q-6), the
-seeds (Q-7), the pins (Q-9) and the barren-plateau witness are composed at
-promotion; the classical baseline and the absent optimum claim (Q-5) are
-in the spec. The margin and the multiplier are declared trusts. Only the
-final comparison is exact: its inputs carry their own floating-point
-rounding, though the composite itself is computed exactly and rounded down.
+tolerances on an exact statevector, or at least three shot standard
+errors otherwise. Promotion also checks the execution receipts, seed
+separation, dependency pins and barren-plateau witness. The acceptance spec
+requires a classical baseline and forbids a global optimum claim. The margin
+and multiplier are caller declarations. The final comparison treats the
+floating-point inputs as exact. The composite is computed exactly and rounded
+down.
 
 The improvement is ``baseline - candidate`` when minimising energy and its
 negation when maximising fidelity.
@@ -46,13 +45,13 @@ from .quantum_shot_noise import finite_number
 
 E = QuantumAcceptanceError
 EXACT_TOLERANCE_MULTIPLE = 3
-"""Q-4: an exact-statevector arm's bound must span three solver tolerances."""
+"""An exact-statevector arm's bound must span three solver tolerances."""
 
 
 def composite_lower_bound(
     mean_improvement: float, cluster_bootstrap_radius: float, paired_radius: float
 ) -> float:
-    """Return the K < 30 composite lower bound of the mean improvement (Q-3).
+    """Return the K < 30 composite lower bound of the mean improvement.
 
     The bound is computed exactly and rounded down to a float, so it never
     exceeds the exact composite of its inputs.
@@ -104,8 +103,8 @@ def admits_quantum_arm(
 ) -> bool:
     """Return whether an arm's lower bound clears the lower-bound conjunct.
 
-    This is one conjunct of the admission, not the admission: Q-6, Q-7, Q-9
-    and the barren-plateau witness are composed at promotion.
+    Promotion also requires execution receipts, seed validation, dependency
+    pins and a barren-plateau witness.
 
     Parameters
     ----------

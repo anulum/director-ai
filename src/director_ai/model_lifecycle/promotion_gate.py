@@ -8,7 +8,7 @@
 
 """The gate that ends a study: one promotion decision, or one complete decline.
 
-Exactly one of a promotion decision and a study decline is given (E-8).
+Exactly one of a promotion decision and a study decline is given.
 Both bind to the study's preregistration, its build-2 terms (by the
 preregistration's ``search_spaces_and_budgets_digest``), its released
 confirmatory look and the look's result.
@@ -20,11 +20,11 @@ failing to show non-inferiority is not inferiority. A promotion passes
 every kernel gate for its promoted arm, which is not the baseline, or it is
 refused:
 
-- E-4, E-5 and M-J4-12, the study gates;
+- the seed and noise-floor checks, budget matching and inference limits;
 - the look measured the baseline's artefact on every ``(slice, metric)``
   pair it measured the candidate on, so the comparator is concurrent;
 - the serving memory budget;
-- Q-9, its dependencies pinned in its scope by the deployment operator;
+- dependency pins in the deployment operator's scope;
 - its family's witnesses, from the terms' family: the candidate's pinned
   envelope, and for a spiking or variational quantum candidate its passed,
   bound and pinned parity report, or spec, receipts and preflight;
@@ -175,7 +175,7 @@ def validate_promotion_or_decline(
         binds to another study, preregistration, look or candidate, a
         decline is incomplete, or a promotion fails a gate.
     UnpinnedPromotionDependencyError
-        If a promotion's dependency is not pinned in its scope (Q-9).
+        If a promotion's dependency is not pinned in its scope.
     EvaluationContractError, RecipeContractError, ExportParityError
         If a preregistration, terms, contract or report is malformed.
     CustodyRecordError
@@ -193,7 +193,7 @@ def validate_promotion_or_decline(
             decline, evidence, candidates, digest, look_result, preregistration.study_id
         )
     if decision is None or decline is not None:
-        raise E("E-8: give exactly one of a promotion decision and a study decline")
+        raise E("Provide exactly one of a promotion decision and a study decline")
     if evidence.promoted_arm is None:
         raise E("a promotion names its promoted arm")
     if evidence.promoted_arm == terms.baseline_arm:

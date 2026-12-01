@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Model Lifecycle Adapter Merge Rules
 
-"""The rules for merging language artefacts, and for the merged result (M-J4-3).
+"""Check parent compatibility and provenance for merged language artefacts.
 
 A merge combines at least two distinct language artefacts of one mergeable
 kind, adapters or full weights, each bound to its family contract by
@@ -86,7 +86,7 @@ def merge_identity(
         If there are fewer than two parents or not one contract each, a
         parent is not a language artefact, names another contract, repeats
         another, or is of another kind, or the parents differ in tokeniser
-        (M-J4-3) or in their set identity.
+        or set identity.
     EnvelopeError
         If an envelope or a contract is malformed.
     MalformedDigestError
@@ -104,7 +104,7 @@ def merge_identity(
     if len(kinds) != 1 or not kinds <= MERGEABLE_KINDS:
         raise E("the parents are all adapters or all full weights")
     if len({c.tokeniser_envelope_digest for c in contracts}) != 1:
-        raise E("M-J4-3: the parents use different tokenisers")
+        raise E("The parent artefacts use different tokenisers")
     for contract in contracts:
         if (
             contract.architecture_spec_digest is None

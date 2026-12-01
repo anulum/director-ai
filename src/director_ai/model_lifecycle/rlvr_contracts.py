@@ -153,7 +153,7 @@ def validate_verifiable_reward_outcome(
     spec: RlvrAlgorithmSpec,
     attestation: VerifierFaultAttestation | None = None,
 ) -> VerifiableRewardOutcome:
-    """Check one rollout outcome's reward against its status (TR-1).
+    """Check one rollout outcome's reward against its status.
 
     Parameters
     ----------

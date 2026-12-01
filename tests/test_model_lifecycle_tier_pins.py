@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Model Lifecycle Tier Journal and Promotion Pin Tests
 
-"""Scoped pins derived from the custody tier journal, and Q-9's pin check."""
+"""Derive scoped deployment pins from the custody tier journal."""
 
 from __future__ import annotations
 
@@ -78,13 +78,13 @@ def pins(scope: str = "slot-a") -> PromotionDependencyPins:
 def check(
     tier: list[CustodyTierJournalEntry], *, through: int | None = None
 ) -> PromotionDependencyPins:
-    """Run Q-9 at ``through``, by default the journal's last position."""
+    """Check deployment pins at ``through``, by default the journal's last position."""
     position = len(tier) if through is None else through
     return require_dependencies_pinned(pins(), tier, through_seq=position, roles=ROLES)
 
 
 class TestScopes:
-    """CT-5a: a digest is pinned per scope; one scope's unpin leaves the others."""
+    """A digest is pinned per scope; one scope's unpin leaves the others."""
 
     def test_pinned_in_scope_passes(self) -> None:
         """Every dependency pinned in the promotion's scope passes."""
@@ -106,7 +106,7 @@ class TestScopes:
             check(journal(*pinned("slot-b")))
 
     def test_another_scopes_unpin_leaves_this_scope_pinned(self) -> None:
-        """TT-6b: pinned in two scopes, unpinned in one, still pinned in the other."""
+        """Pinned in two scopes, unpinned in one, still pinned in the other."""
         tier = journal(
             *pinned(),
             ("tier_pinned", WITNESS, "slot-b"),
@@ -168,7 +168,7 @@ class TestColdDigests:
     """A released digest is pinned in no scope until it is recalled."""
 
     def test_a_released_witness_fails(self) -> None:
-        """M-B2-PIN-1: a witness released to the cold tier is not pinned."""
+        """A witness released to the cold tier is not pinned."""
         with pytest.raises(UnpinnedPromotionDependencyError, match="not pinned"):
             check(journal(*pinned(), ("tier_released", WITNESS, "")))
 

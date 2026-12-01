@@ -148,7 +148,7 @@ def receipt(
 
 
 class TestSpec:
-    """Q-3 to Q-5: each mode's spec rules, the exact split and no global optimum."""
+    """Check the acceptance spec's modes, error split and optimum claim."""
 
     @pytest.mark.parametrize("mode", MODES)
     def test_valid_specs_round_trip(self, mode: str) -> None:
@@ -162,7 +162,7 @@ class TestSpec:
             == item
         )
 
-    def test_tqv8_a_claimed_global_optimum_is_refused_at_decode(self) -> None:
+    def test_a_claimed_global_optimum_is_refused_at_decode(self) -> None:
         """The Literal[False] refuses a true claim in the JSON itself."""
         raw = canonical_json_bytes(spec())
         assert b'"global_optimum_claimed":false' in raw
@@ -201,7 +201,7 @@ class TestSpec:
             ({"certifies_ansatz_infimum": None}, "certifies"),
         ],
         ids=[
-            "TQV-4-sum",
+            "error-shares-do-not-sum-to-total",
             "inexact",
             "zero-alpha",
             "no-shot-alpha",
@@ -238,8 +238,8 @@ class TestSpec:
             ({"alpha_cluster": 0.01}, "does not split"),
         ],
         ids=[
-            "TQV-5-tolerance",
-            "TQV-5-mitigation",
+            "statevector-solver-tolerance",
+            "statevector-mitigation",
             "shots",
             "negative-tolerance",
             "split",
@@ -251,7 +251,7 @@ class TestSpec:
             validate_shot_noise_spec(spec("exact_statevector", **changes))
 
     def test_baseline_digest_and_type(self) -> None:
-        """Q-5 names the classical baseline; other records are refused."""
+        """Refuse records that cannot serve as the classical baseline."""
         with pytest.raises(MalformedDigestError):
             validate_shot_noise_spec(spec(classical_baseline_digest="x"))
         with pytest.raises(QuantumAcceptanceError):
@@ -259,7 +259,7 @@ class TestSpec:
 
 
 class TestSeeds:
-    """Q-7: the seeds each mode sets, all distinct 63-bit integers."""
+    """The seeds each mode sets, all distinct 63-bit integers."""
 
     @pytest.mark.parametrize("mode", MODES)
     def test_valid_seeds_round_trip(self, mode: str) -> None:
@@ -356,7 +356,7 @@ class TestSeeds:
 
 
 class TestReceipts:
-    """Q-6: each arm's receipt matches the spec; both arms share the budget."""
+    """Each arm's receipt matches the spec; both arms share the budget."""
 
     @pytest.mark.parametrize("mode", MODES)
     def test_paired_receipts_pass(self, mode: str) -> None:
@@ -416,8 +416,8 @@ class TestReceipts:
             ),
         ],
         ids=[
-            "TQV-6-shots",
-            "TQV-6-depth",
+            "different-shot-budget",
+            "different-circuit-depth",
             "mode",
             "stray-mitigation",
             "stray-qpu",
@@ -473,9 +473,9 @@ def group(
 
 
 class TestShotNoise:
-    """Q-1 and Q-2, pinned by hand-computed cases, with named domain refusals."""
+    """Hand-computed shot variance, Hoeffding radii and invalid inputs."""
 
-    def test_q1_hand_computed(self) -> None:
+    def test_shot_variance_matches_hand_computation(self) -> None:
         """0.25 x 0.96 / 256 = 0.0009375; with gamma 2 and a unit group, 4 x (0.0009375 + 1/256) = 0.019375."""
         assert shot_variance(1.0, [group(0.5, 0.2, 257)]) == pytest.approx(
             0.0009375, rel=1e-12
@@ -484,7 +484,7 @@ class TestShotNoise:
             2.0, [group(0.5, 0.2, 257), group(-1.0, 0.0, 257)]
         ) == pytest.approx(0.019375, rel=1e-12)
 
-    def test_q2_hand_computed(self) -> None:
+    def test_hoeffding_radius_matches_hand_computation(self) -> None:
         """sqrt(2 ln(40) / 256) = 0.169762689..."""
         assert hoeffding_radius(1.0, [group()], 0.05) == pytest.approx(
             0.16976268946757744, rel=1e-12
@@ -537,7 +537,7 @@ class TestShotNoise:
             pair * 2, at_05, shared_calibration=True
         ) == pytest.approx(0.5973676915297884, rel=1e-12)
 
-    def test_c2_the_level_is_the_specs_shot_share(self) -> None:
+    def test_the_level_is_the_specs_shot_share(self) -> None:
         """The radius uses alpha_shot, never a caller's alpha or alpha_total."""
         pair = [PairedShotInstance(1.0, 2.0, (group(),), (group(mean=0.5),))]
         default = paired_shot_radius(pair, spec(), shared_calibration=False)
@@ -657,7 +657,7 @@ def parity(**changes: object) -> SpikingLoweringParityReport:
 
 
 class TestWitnesses:
-    """The barren-plateau preflight and TSN-3's spiking parity."""
+    """Barren-plateau preflight and spiking parity witnesses."""
 
     def test_valid_witnesses_round_trip(self) -> None:
         """Passing witnesses, and a failed preflight that says so, decode."""
@@ -695,7 +695,7 @@ class TestWitnesses:
         with pytest.raises(QuantumAcceptanceError):
             validate_barren_plateau_receipt(parity())  # type: ignore[arg-type]  # an ill-typed argument on purpose: the call must refuse it
 
-    def test_tsn3_a_failed_parity_is_refused(self) -> None:
+    def test_failed_spiking_parity_is_refused(self) -> None:
         """A report that did not pass is a valid record but no witness."""
         assert validate_spiking_lowering_parity(parity(passed=False)).passed is False
         with pytest.raises(SpikingParityError, match="did not pass"):
@@ -717,7 +717,7 @@ class TestWitnesses:
         ],
     )
     def test_parity_refusals(self, changes: dict[str, object], fragment: str) -> None:
-        """TSN-3: a blocking under- or overflow, or any malformed field, is refused."""
+        """A blocking under- or overflow, or any malformed field, is refused."""
         with pytest.raises(SpikingParityError, match=fragment):
             validate_spiking_lowering_parity(parity(**changes))
         with pytest.raises(SpikingParityError):
@@ -727,7 +727,7 @@ class TestWitnesses:
 
 
 class TestDomainEdges:
-    """R-1: every result is finite, or a named refusal; never NaN, inf or OverflowError."""
+    """Every result is finite, or a named refusal; never NaN, inf or OverflowError."""
 
     @pytest.mark.parametrize(
         ("call", "fragment"),
@@ -770,17 +770,17 @@ class TestDomainEdges:
             (lambda: paired_improvement(1e308, -1e308, spec()), "overflows"),
         ],
         ids=[
-            "V1",
-            "V2",
-            "V3",
-            "V4",
-            "H1",
-            "H3",
-            "H4",
-            "fsum",
+            "variance-coefficient-overflows",
+            "variance-instance-weight-overflows",
+            "variance-sum-overflows",
+            "variance-shots-exceed-exact-integer-range",
+            "radius-coefficient-overflows",
+            "radius-subnormal-error-level",
+            "radius-shots-exceed-exact-integer-range",
+            "radius-square-sum-overflows",
             "inf-times-zero",
-            "S1",
-            "C1",
+            "paired-standard-error-overflows",
+            "composite-bound-overflows",
             "improvement",
         ],
     )
@@ -790,7 +790,7 @@ class TestDomainEdges:
             call()
 
     def test_a_zero_coefficient_gives_a_zero_radius(self) -> None:
-        """H2 and P2: a zero weight is a zero radius, not NaN, even at a tiny level."""
+        """A zero weight is a zero radius, not NaN, even at a tiny level."""
         assert hoeffding_radius(1.0, [group(coefficient=0.0)], 5e-324) == 0.0
         zero = [
             PairedShotInstance(
@@ -800,7 +800,7 @@ class TestDomainEdges:
         assert paired_shot_radius(zero, spec(), shared_calibration=False) == 0.0
         assert paired_shot_radius(zero, spec(), shared_calibration=True) == 0.0
 
-    def test_p1_an_underflowing_union_level_is_refused_by_name(self) -> None:
+    def test_an_underflowing_union_level_is_refused_by_name(self) -> None:
         """alpha_shot / 2N underflowing to zero has its own message."""
         tiny = spec(alpha_total=1e-323, alpha_cluster=5e-324, alpha_shot=5e-324)
         pair = [PairedShotInstance(1.0, 1.0, (group(),), (group(),))]
@@ -838,19 +838,19 @@ class TestDomainEdges:
         ],
         ids=["radius", "radius-mixed", "variance", "paired"],
     )
-    def test_n6_an_underflowing_nonzero_term_is_refused(self, call: Any) -> None:
+    def test_an_underflowing_nonzero_term_is_refused(self, call: Any) -> None:
         """A nonzero coefficient never yields a silent zero (or subnormal) term."""
         with pytest.raises(QuantumAcceptanceError, match="underflows"):
             call()
 
-    def test_n6_exact_zeros_stay_zero(self) -> None:
+    def test_exact_zeros_stay_zero(self) -> None:
         """A zero coefficient, or a group with mean exactly +-1, adds an exact zero."""
         assert shot_variance(1.0, [group(coefficient=1e-160, mean=1.0)]) == 0.0
         assert shot_variance(1.0, [group(coefficient=0.0)]) == 0.0
         normal = sys.float_info.min * 256
         assert hoeffding_radius(1.0, [group(coefficient=math.sqrt(normal))], 0.05) > 0
 
-    def test_n7_a_non_finite_rounded_bound_is_refused(self) -> None:
+    def test_a_non_finite_rounded_bound_is_refused(self) -> None:
         """At mean = -max a tiny radius rounds the bound down to -inf: refused."""
         with pytest.raises(QuantumAcceptanceError, match="composite lower bound"):
             composite_lower_bound(-sys.float_info.max, 1e-300, 0.0)
@@ -865,7 +865,7 @@ class TestDomainEdges:
 
 
 class TestNoiseFloorMinimum:
-    """C-4: a sampled arm's noise-floor multiplier is at least 3."""
+    """A sampled arm's noise-floor multiplier is at least 3."""
 
     @pytest.mark.parametrize("mode", ["finite_shot_simulator", "hardware_qpu"])
     def test_sampled_modes_need_three(self, mode: str) -> None:

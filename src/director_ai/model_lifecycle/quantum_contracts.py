@@ -11,14 +11,14 @@
 An exact-statevector spec uses no shots, a non-negative solver tolerance, no
 mitigation and no split of its error rate. A finite-shot or QPU spec uses at
 least 256 shots per Pauli group, a noise-floor multiplier of at least 3, and
-splits its error rate exactly between clusters and shots (Q-3, Q-4): each
+splits its error rate exactly between clusters and shots: each
 rate is read as the decimal it was written as, and the sum is taken in the
 exact decimal context that traps any rounding, so ``0.1 + 0.2`` equals
 ``0.3``. Without mitigation the overhead cap is 1. The physical margin and
 the multiplier are declared trusts. Each arm's receipt matches the spec's
 mode and shot budget exactly, stays within its gate depth and mitigation
-overhead, and carries the witnesses its mode needs (Q-6). The classical
-baseline is named and no global optimum is claimed (Q-5). The seeds are in
+overhead, and carries the witnesses its mode needs. The classical
+baseline is named and no global optimum is claimed. The seeds are in
 :mod:`.quantum_seeds`, the preflight and parity witnesses in
 :mod:`.family_witnesses`.
 """
@@ -45,13 +45,13 @@ from .spend_contracts import MONEY_CONTEXT
 
 E = QuantumAcceptanceError
 MIN_SHOTS_PER_PAULI_GROUP = 256
-"""Q-6: the fewest shots per Pauli group a sampled arm may use."""
+"""The fewest shots per Pauli group a sampled arm may use."""
 MIN_NOISE_FLOOR_MULTIPLIER = 3.0
 """A sampled arm's bound must span at least this many shot standard errors."""
 
 
 def _check_sampled_alphas(spec: QuantumShotNoiseAcceptanceSpec) -> None:
-    """Check that a sampled spec splits its error rate exactly (Q-3)."""
+    """Check that a sampled spec splits its error rate exactly."""
     if spec.shots_per_pauli_group < MIN_SHOTS_PER_PAULI_GROUP:
         raise E(f"a sampled arm needs at least {MIN_SHOTS_PER_PAULI_GROUP} shots")
     if spec.exact_solver_tolerance is not None:
@@ -76,7 +76,7 @@ def _check_sampled_alphas(spec: QuantumShotNoiseAcceptanceSpec) -> None:
 def validate_shot_noise_spec(
     spec: QuantumShotNoiseAcceptanceSpec,
 ) -> QuantumShotNoiseAcceptanceSpec:
-    """Check a variational quantum acceptance spec (Q-3 to Q-5).
+    """Check a variational quantum acceptance spec's error split, mode and baseline constraints.
 
     Parameters
     ----------
@@ -189,7 +189,7 @@ def validate_receipt_shape(
 def validate_execution_receipt(
     receipt: QuantumCircuitExecutionReceipt, spec: QuantumShotNoiseAcceptanceSpec
 ) -> QuantumCircuitExecutionReceipt:
-    """Check one arm's execution receipt against the spec (Q-6).
+    """Check one arm's execution receipt against the spec.
 
     Parameters
     ----------

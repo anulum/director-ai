@@ -165,7 +165,12 @@ class TestSplitAudit:
             ({"synthetic_non_train_row_count": 1}, "synthetic rows"),
             ({"non_train_template_family_ids": ("template-b",)}, "template family"),
         ],
-        ids=["shared-cluster", "near-duplicate", "M-B2-DEDUP-3", "M-B2-DEDUP-1"],
+        ids=[
+            "shared-cluster",
+            "near-duplicate",
+            "synthetic-non-training-rows",
+            "template-family-leakage",
+        ],
     )
     def test_leakage_is_recorded_but_refused_by_the_gate(
         self, changes: dict[str, object], fragment: str
@@ -188,8 +193,8 @@ class TestSplitAudit:
         full = dedup(real_train_cluster_fraction=1.0)
         validate_dedup_and_distillation(full, manifest(full))
 
-    def test_m_b2_dedup_2_the_teacher_licence_decides(self) -> None:
-        """B2-10: output training is read from the teacher's licence record."""
+    def test_the_teacher_licence_decides(self) -> None:
+        """Output training is read from the teacher's licence record."""
         report = dedup()
         closed = manifest(
             report, teacher_licence_record=licence(output_training_permitted=False)
@@ -350,10 +355,8 @@ class TestTokeniser:
         )
 
     @pytest.mark.parametrize("shard", [SELECTION[0], SEALED[0], digest_of("unknown")])
-    def test_m_b2_enc_1_fitting_shards_must_be_training_shards(
-        self, shard: str
-    ) -> None:
-        """M-B2-ENC-1: a selection, sealed or unknown shard in the fitting set."""
+    def test_fitting_shards_must_be_training_shards(self, shard: str) -> None:
+        """A selection, sealed or unknown shard in the fitting set."""
         report = dedup()
         item = tokeniser(report, training_corpus_shard_digests=(TRAIN[0], shard))
         with pytest.raises(SplitLeakageError, match="outside the training partition"):
@@ -410,7 +413,7 @@ class TestTokeniser:
     def test_tokeniser_refusals(
         self, changes: dict[str, object], fragment: str
     ) -> None:
-        """M-B2-ENC-2, M-B2-ENC-3 and every other tokeniser rule, by name."""
+        """Each rejection names the violated tokeniser constraint."""
         with pytest.raises(EncodingContractError, match=fragment):
             validate_tokeniser_envelope(tokeniser(dedup(), **changes))
 

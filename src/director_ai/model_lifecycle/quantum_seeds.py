@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Model Lifecycle Quantum Seed Validator
 
-"""The mode-aware seed rule of a variational quantum run (Q-7).
+"""Seed requirements for each variational quantum execution mode.
 
 Every run sets its parameter-initialisation and instance-shuffle seeds. A
 finite-shot simulator also sets its shot-sampling seed; a QPU sets none, but
@@ -93,7 +93,7 @@ def validate_seed_tuple(
 def validate_quantum_seeds(
     seeds: QuantumVariationalSeedTuple, spec: QuantumShotNoiseAcceptanceSpec
 ) -> QuantumVariationalSeedTuple:
-    """Check a run's seeds against its spec's mode (Q-7).
+    """Check a run's seeds against its spec's mode.
 
     Parameters
     ----------
