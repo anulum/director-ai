@@ -49,7 +49,10 @@ def _managed_record(job_id: str, tenant: str = "acme") -> ManagedTrainingRecord:
 
 
 class TestJobStorePersistence:
+    """Persist fine-tuning jobs across restarts and across live workers."""
+
     def test_completed_job_survives_restart(self, tmp_path: Path) -> None:
+        """Recover the completed state, model path and metrics after reopening."""
         store = _JobStore(_db(tmp_path))
         job = store.create({"epochs": 3})
         job.state = "completed"
@@ -66,6 +69,7 @@ class TestJobStorePersistence:
         assert loaded.metrics == {"balanced_accuracy": 0.91}
 
     def test_activation_designation_survives_restart(self, tmp_path: Path) -> None:
+        """Keep the selected active model marked after reopening the store."""
         store = _JobStore(_db(tmp_path))
         job = store.create({})
         job.state = "completed"
@@ -79,6 +83,7 @@ class TestJobStorePersistence:
         assert loaded.activated is True
 
     def test_interrupted_job_fails_closed_on_restart(self, tmp_path: Path) -> None:
+        """Record an interrupted training job as failed on restart."""
         store = _JobStore(_db(tmp_path))
         job = store.create({})
         job.state = "training"
@@ -92,6 +97,7 @@ class TestJobStorePersistence:
         assert "interrupted by restart" in loaded.error
 
     def test_recovered_jobs_free_the_concurrency_cap(self, tmp_path: Path) -> None:
+        """Release concurrency slots held by jobs interrupted by a restart."""
         store = _JobStore(_db(tmp_path))
         for _ in range(_MAX_CONCURRENT_JOBS):
             job = store.create({})
@@ -105,6 +111,7 @@ class TestJobStorePersistence:
         assert reopened.create({}).state == "pending"
 
     def test_cross_instance_visibility(self, tmp_path: Path) -> None:
+        """Read and list one worker's job from a second live store."""
         # Two live stores on one database = two server workers.
         worker_a = _JobStore(_db(tmp_path))
         worker_b = _JobStore(_db(tmp_path))
@@ -116,6 +123,7 @@ class TestJobStorePersistence:
         assert any(j.job_id == job.job_id for j in worker_b.list_all())
 
     def test_concurrency_cap_counts_across_instances(self, tmp_path: Path) -> None:
+        """Enforce the concurrency cap across workers sharing a database."""
         worker_a = _JobStore(_db(tmp_path))
         worker_b = _JobStore(_db(tmp_path))
         for _ in range(_MAX_CONCURRENT_JOBS):
@@ -127,6 +135,7 @@ class TestJobStorePersistence:
             worker_b.create({})
 
     def test_delete_removes_the_persisted_row(self, tmp_path: Path) -> None:
+        """Remove the persisted row and report repeated deletion as absent."""
         store = _JobStore(_db(tmp_path))
         job = store.create({})
         store.save(job)
@@ -137,6 +146,7 @@ class TestJobStorePersistence:
         assert reopened.get(job.job_id) is None
 
     def test_delete_of_another_workers_job(self, tmp_path: Path) -> None:
+        """Delete a persisted job from a worker that never cached it."""
         worker_a = _JobStore(_db(tmp_path))
         worker_b = _JobStore(_db(tmp_path))
         job = worker_a.create({})
@@ -148,7 +158,10 @@ class TestJobStorePersistence:
 
 
 class TestJobStoreFallbacks:
+    """Keep job operations available when persistence is unavailable."""
+
     def test_no_path_is_ephemeral(self) -> None:
+        """Create, retrieve and delete jobs in memory when no path is supplied."""
         store = _JobStore()
         assert store.persistent is False
         job = store.create({"epochs": 3})
@@ -156,6 +169,7 @@ class TestJobStoreFallbacks:
         assert store.delete(job.job_id) is True
 
     def test_unwritable_path_falls_back_to_memory(self, tmp_path: Path) -> None:
+        """Use an in-memory store when the database path cannot be created."""
         blocker = tmp_path / "not-a-directory"
         blocker.write_text("occupied")
         store = _JobStore(blocker / "jobs.sqlite3")  # cannot be created
@@ -165,6 +179,7 @@ class TestJobStoreFallbacks:
         assert store.get(job.job_id) is job
 
     def test_ephemeral_jobs_do_not_survive_a_new_store(self) -> None:
+        """Keep unsaved jobs isolated to their in-memory store instance."""
         first = _JobStore()
         job = first.create({})
         second = _JobStore()
@@ -172,9 +187,12 @@ class TestJobStoreFallbacks:
 
 
 class TestManagedJobStorePersistence:
+    """Persist managed training records and keep them scoped to their tenant."""
+
     def test_record_survives_restart_and_keeps_tenant_isolation(
         self, tmp_path: Path
     ) -> None:
+        """Recover the managed record for its owner after reopening the database."""
         store = _ManagedJobStore(_db(tmp_path))
         store.add(_managed_record("mj-1", tenant="acme"))
 
@@ -183,6 +201,7 @@ class TestManagedJobStorePersistence:
         assert reopened.get("other", "mj-1") is None
 
     def test_update_state_is_written_through(self, tmp_path: Path) -> None:
+        """Persist a managed job's new state before returning it."""
         store = _ManagedJobStore(_db(tmp_path))
         store.add(_managed_record("mj-2"))
         updated = store.update_state("acme", "mj-2", "running", error="")
@@ -194,6 +213,7 @@ class TestManagedJobStorePersistence:
         assert loaded.state == "running"
 
     def test_update_state_rejects_foreign_tenant(self, tmp_path: Path) -> None:
+        """Leave the stored state unchanged when a different tenant tries to update it."""
         store = _ManagedJobStore(_db(tmp_path))
         store.add(_managed_record("mj-3", tenant="acme"))
         assert store.update_state("mallory", "mj-3", "cancelled") is None
@@ -206,6 +226,7 @@ class TestManagedJobStorePersistence:
     def test_list_for_tenant_merges_database_and_live_records(
         self, tmp_path: Path
     ) -> None:
+        """Combine stored and live records belonging to the requesting tenant."""
         seeder = _ManagedJobStore(_db(tmp_path))
         seeder.add(_managed_record("mj-old", tenant="acme"))
 
@@ -217,6 +238,7 @@ class TestManagedJobStorePersistence:
         assert ids == {"mj-old", "mj-new"}
 
     def test_no_path_is_ephemeral(self) -> None:
+        """Keep managed records in memory when no database path is configured."""
         store = _ManagedJobStore()
         assert store.persistent is False
         store.add(_managed_record("mj-eph"))
@@ -225,9 +247,12 @@ class TestManagedJobStorePersistence:
 
 
 class TestRouterPersistenceWiring:
+    """Use the persisted job store behind the fine-tuning API."""
+
     def test_router_serves_jobs_persisted_before_it_started(
         self, tmp_path: Path
     ) -> None:
+        """List a job that was saved before the router was created."""
         # Real API surface: a completed job written by a previous process is
         # visible through a freshly created router after a restart.
         pytest.importorskip("fastapi", reason="fastapi required for router test")
@@ -259,6 +284,7 @@ class TestRouterPersistenceWiring:
         assert mine[0]["activated"] is True
 
     def test_activation_via_api_survives_a_router_restart(self, tmp_path: Path) -> None:
+        """Keep activation and deletion protection after the router restarts."""
         pytest.importorskip("fastapi", reason="fastapi required for router test")
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
@@ -292,7 +318,10 @@ class TestRouterPersistenceWiring:
 
 
 class TestJobRecordShapes:
+    """Preserve job fields and identifiers in the persisted record."""
+
     def test_finetune_job_round_trips_all_fields(self, tmp_path: Path) -> None:
+        """Round-trip the complete fine-tuning job through the database."""
         store = _JobStore(_db(tmp_path))
         job = store.create({"batch_size": 8})
         job.state = "completed"
@@ -311,6 +340,7 @@ class TestJobRecordShapes:
         assert loaded == job
 
     def test_job_ids_are_unique_hex(self, tmp_path: Path) -> None:
+        """Generate distinct job IDs containing 32 characters."""
         store = _JobStore(_db(tmp_path))
         ids = {store.create({}).job_id for _ in range(3)}
         assert len(ids) == 3

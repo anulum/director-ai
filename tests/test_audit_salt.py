@@ -42,13 +42,17 @@ def _isolate_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 class TestAuditSaltResolution:
+    """Resolve audit salts from deployment configuration and verify their callers."""
+
     def test_env_var_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Read the configured environment salt as bytes."""
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT", "deployment-alpha")
         assert get_audit_salt() == b"deployment-alpha"
 
     def test_env_file_used(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
+        """Read a salt file and strip its trailing newline."""
         f = tmp_path / "salt"
         f.write_text("from-file-salt\n")
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT_FILE", str(f))
@@ -57,6 +61,7 @@ class TestAuditSaltResolution:
     def test_env_var_overrides_file(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
+        """Give the direct environment value precedence over the configured file."""
         f = tmp_path / "salt"
         f.write_text("from-file")
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT", "from-env")
@@ -64,6 +69,7 @@ class TestAuditSaltResolution:
         assert get_audit_salt() == b"from-env"
 
     def test_legacy_fallback_returns_bytes(self) -> None:
+        """Return the historical non-empty byte salt in legacy mode."""
         result = get_audit_salt()
         assert isinstance(result, bytes)
         assert result  # non-empty
@@ -72,6 +78,7 @@ class TestAuditSaltResolution:
     def test_legacy_warning_emitted_once(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
+        """Warn once when repeated calls use the legacy salt."""
         caplog.set_level(logging.WARNING, logger="DirectorAI.AuditSalt")
         get_audit_salt()
         get_audit_salt()
@@ -84,6 +91,7 @@ class TestAuditSaltResolution:
     def test_set_env_silences_warning(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
+        """Keep the legacy warning silent when a salt is configured."""
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT", "quiet-prod")
         caplog.set_level(logging.WARNING, logger="DirectorAI.AuditSalt")
         get_audit_salt()
@@ -94,6 +102,7 @@ class TestAuditSaltResolution:
     def test_missing_file_raises(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
+        """Reject a nonexistent configured salt file."""
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT_FILE", str(tmp_path / "nope"))
         with pytest.raises(RuntimeError, match="cannot be read"):
             get_audit_salt()
@@ -101,6 +110,7 @@ class TestAuditSaltResolution:
     def test_empty_file_raises(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
+        """Reject a configured salt file with no usable value."""
         f = tmp_path / "salt"
         f.write_text("   \n")
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT_FILE", str(f))
@@ -110,6 +120,7 @@ class TestAuditSaltResolution:
     def test_unicode_env_var_encoded_utf8(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Encode the environment salt as UTF-8."""
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT", "soľ-α-β")
         assert get_audit_salt() == "soľ-α-β".encode()
 
@@ -122,6 +133,7 @@ class TestFingerprintInvariants:
         return hashlib.sha256(salt + key.encode()).hexdigest()[:16]
 
     def test_same_salt_same_fingerprint(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Keep a fingerprint stable when the key and salt stay the same."""
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT", "stable")
         salt = get_audit_salt()
         assert self._fingerprint("sk-x", salt) == self._fingerprint("sk-x", salt)
@@ -129,6 +141,7 @@ class TestFingerprintInvariants:
     def test_different_salt_different_fingerprint(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Change the fingerprint when the deployment salt changes."""
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT", "deployment-a")
         salt_a = get_audit_salt()
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT", "deployment-b")
@@ -143,6 +156,7 @@ class TestMiddlewareHashIntegration:
     def test_middleware_hash_follows_env_salt(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Use the environment salt when computing the middleware fingerprint."""
         from director_ai.middleware.api_key import _hash_key
 
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT", "tenant-alpha")
@@ -154,6 +168,7 @@ class TestMiddlewareHashIntegration:
     def test_middleware_hash_matches_hmac_recompute(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Match the middleware fingerprint to an independent HMAC calculation."""
         from director_ai.middleware.api_key import _hash_key
 
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT", "explicit-salt")
@@ -165,12 +180,14 @@ class TestStrictMode:
     """Strict mode refuses the shared legacy default (production fail-fast)."""
 
     def test_strict_arg_raises_without_salt(self) -> None:
+        """Require a configured salt when strict resolution is requested explicitly."""
         with pytest.raises(RuntimeError, match="No per-installation audit salt"):
             get_audit_salt(strict=True)
 
     def test_strict_env_raises_without_salt(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Require a salt when the strict-mode environment setting is enabled."""
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT_STRICT", "1")
         with pytest.raises(RuntimeError, match="No per-installation audit salt"):
             get_audit_salt()
@@ -179,6 +196,7 @@ class TestStrictMode:
     def test_strict_env_truthy_variants(
         self, monkeypatch: pytest.MonkeyPatch, value: str
     ) -> None:
+        """Recognise each supported truthy spelling for strict mode."""
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT_STRICT", value)
         with pytest.raises(RuntimeError):
             get_audit_salt()
@@ -186,23 +204,27 @@ class TestStrictMode:
     def test_strict_with_env_salt_returns(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Accept the direct environment salt in strict mode."""
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT", "prod-secret")
         assert get_audit_salt(strict=True) == b"prod-secret"
 
     def test_strict_with_env_file_returns(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
+        """Accept the configured salt file in strict mode."""
         f = tmp_path / "salt"
         f.write_text("file-secret")
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT_FILE", str(f))
         assert get_audit_salt(strict=True) == b"file-secret"
 
     def test_non_strict_still_falls_back(self) -> None:
+        """Return the legacy salt when strict mode is disabled."""
         assert get_audit_salt(strict=False) == b"director-ai-audit-v1"
 
     def test_strict_env_falsey_allows_fallback(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Permit the legacy salt for false-valued strict-mode settings."""
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT_STRICT", "0")
         assert get_audit_salt() == b"director-ai-audit-v1"
 
@@ -223,12 +245,14 @@ class TestProductionServerFailFast:
         )
 
     def test_production_without_salt_raises(self) -> None:
+        """Refuse to construct the production server without an audit salt."""
         from director_ai.server import create_app
 
         with pytest.raises(RuntimeError, match="audit salt"):
             create_app(self._prod_cfg())
 
     def test_production_with_salt_builds(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Construct the production server with a configured audit salt."""
         from director_ai.server import create_app
 
         monkeypatch.setenv("DIRECTOR_AUDIT_SALT", "prod-installation-salt")
@@ -236,6 +260,7 @@ class TestProductionServerFailFast:
         assert app is not None
 
     def test_non_production_builds_without_salt(self) -> None:
+        """Construct the development server without a configured audit salt."""
         from director_ai.core.config import DirectorConfig
         from director_ai.server import create_app
 
@@ -244,6 +269,7 @@ class TestProductionServerFailFast:
 
 
 def test_module_api_exports() -> None:
+    """Keep the audit-salt resolver and warning reset available to callers."""
     assert hasattr(audit_salt_mod, "get_audit_salt")
     assert hasattr(audit_salt_mod, "reset_warning_for_tests")
     assert "get_audit_salt" in audit_salt_mod.__all__

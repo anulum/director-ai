@@ -55,7 +55,10 @@ class _StaticBackend(VectorBackend):
 
 @pytest.mark.consumer
 class TestResultEvidenceTextHelper:
+    """Derive evidence text and source identifiers from backend records."""
+
     def test_returns_text_when_present(self) -> None:
+        """Extract a usable string from the backend result."""
         assert _result_evidence_text({"text": "Paris is the capital"}) == (
             "Paris is the capital"
         )
@@ -71,18 +74,24 @@ class TestResultEvidenceTextHelper:
         ],
     )
     def test_returns_none_for_unusable_text(self, result: dict[str, object]) -> None:
+        """Return no evidence for missing, empty or non-string text."""
         assert _result_evidence_text(result) is None
 
     def test_source_tolerates_missing_id(self) -> None:
+        """Use the vector source prefix when the result has no identifier."""
         assert _result_source({"text": "x"}) == "vector:"
 
     def test_source_uses_id_when_present(self) -> None:
+        """Append the result identifier to the vector source prefix."""
         assert _result_source({"id": "doc7", "text": "x"}) == "vector:doc7"
 
 
 @pytest.mark.consumer
 class TestChunksPathNeverKeyErrors:
+    """Convert usable backend results to chunks despite optional fields."""
+
     def test_result_missing_id_still_yields_chunk(self) -> None:
+        """Return an evidence chunk when the result has text and no identifier."""
         store = VectorGroundTruthStore(
             backend=_StaticBackend([{"text": "The sky is blue", "distance": 0.1}]),
         )
@@ -92,6 +101,7 @@ class TestChunksPathNeverKeyErrors:
         assert chunks[0].source == "vector:"
 
     def test_result_missing_text_is_skipped_not_raised(self) -> None:
+        """Skip a result without text while returning usable chunks."""
         store = VectorGroundTruthStore(
             backend=_StaticBackend(
                 [
@@ -105,6 +115,7 @@ class TestChunksPathNeverKeyErrors:
         assert chunks[0].source == "vector:good"
 
     def test_all_malformed_results_fall_back_to_parent(self) -> None:
+        """Return no chunks when neither store contains usable evidence."""
         # No usable text anywhere → chunks empty → parent keyword store answers.
         store = VectorGroundTruthStore(
             backend=_StaticBackend([{"id": "a"}, {"id": "b"}]),
@@ -115,7 +126,10 @@ class TestChunksPathNeverKeyErrors:
 
 @pytest.mark.consumer
 class TestStringPathNeverKeyErrors:
+    """Render available backend evidence as a string."""
+
     def test_string_context_skips_textless_results(self) -> None:
+        """Keep usable evidence in the context when a backend result lacks text."""
         store = VectorGroundTruthStore(
             backend=_StaticBackend(
                 [
@@ -131,6 +145,7 @@ class TestStringPathNeverKeyErrors:
         assert "Ice is cold" in context
 
     def test_string_context_all_textless_falls_back(self) -> None:
+        """Return no context when the backend and parent store lack evidence."""
         store = VectorGroundTruthStore(
             backend=_StaticBackend([{"id": "x"}, {"id": "y"}]),
         )

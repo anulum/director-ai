@@ -6,9 +6,10 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Proxy facts_path security tests
 
-"""Verify that the proxy refuses a facts path
-that escapes ``facts_root``, including via symlinks and relative
-traversal (``../``). ``facts_root=None`` preserves operator-trusted CLI
+"""Verify that the proxy refuses facts paths outside the configured root.
+
+The proxy rejects paths that leave the root through symlinks or relative
+traversal. ``facts_root=None`` preserves operator-trusted CLI
 behaviour.
 """
 
