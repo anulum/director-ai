@@ -10,13 +10,95 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
+from xml.parsers import expat
 
 from coverage import CoverageData
 from coverage.exceptions import CoverageException
 
 from tools.ci_workflow_inventory import object_mapping
 from tools.pytest_partition_timings import PYTHON_LANES
+
+
+def junit_case_timings(
+    path: Path,
+    selected: tuple[str, ...],
+    collection_skips: tuple[str, ...] = (),
+) -> dict[str, float]:
+    """Read durations from actual pytest XML and bind them to selected case IDs."""
+    case_tags = ["testsuites", "testsuite", "testcase"]
+    tags: list[str] = []
+    durations: dict[str, float] = {}
+    remaining_skips = set(collection_skips)
+    case: dict[str, str] = {}
+    nodeid: str | None = None
+    collection_skip = False
+
+    def reject_doctype(*_args: object) -> None:
+        """Refuse declarations before expanding any XML entities."""
+        raise ValueError("JUnit document type declarations are not accepted")
+
+    def start(tag: str, attrs: dict[str, str]) -> None:
+        """Track native cases and their exact ID property."""
+        nonlocal case, nodeid, collection_skip
+        tags.append(tag)
+        if tag == "testcase":
+            if tags != case_tags:
+                raise ValueError("JUnit testcase is outside the native suite")
+            case, nodeid = attrs, None
+            collection_skip = False
+        elif tags == [*case_tags, "properties", "property"]:
+            if attrs.get("name") != "director-nodeid":
+                return
+            if nodeid is not None:
+                raise ValueError("JUnit case has repeated native identity")
+            nodeid = attrs["value"]
+        elif tags == [*case_tags, "skipped"]:
+            collection_skip = attrs == {"message": "collection skipped"}
+        elif tags[:3] == case_tags and tag in {
+            "error",
+            "failure",
+        }:
+            raise ValueError("JUnit records a failed native case")
+
+    def end(_tag: str) -> None:
+        """Accept each case once with a finite duration from its XML record."""
+        if tags == case_tags:
+            file = case.get("file", "")
+            seconds = float(case["time"])
+            if not math.isfinite(seconds) or seconds < 0:
+                raise ValueError("JUnit case duration must be finite and nonnegative")
+            if collection_skip:
+                if nodeid is not None or file not in remaining_skips:
+                    raise ValueError(
+                        "JUnit collection skip differs from the native report"
+                    )
+                remaining_skips.remove(file)
+            else:
+                if (
+                    not nodeid
+                    or nodeid in durations
+                    or nodeid.split("::", maxsplit=1)[0] != file
+                ):
+                    raise ValueError("JUnit native case identity differs")
+                durations[nodeid] = seconds
+        tags.pop()
+
+    parser = expat.ParserCreate()
+    parser.StartDoctypeDeclHandler = reject_doctype
+    parser.StartElementHandler = start
+    parser.EndElementHandler = end
+    try:
+        with path.open("rb") as stream:
+            parser.ParseFile(stream)
+    except expat.ExpatError as exc:
+        raise ValueError("JUnit is unreadable") from exc
+    if remaining_skips:
+        raise ValueError("JUnit omits native collection skips")
+    if not selected or set(durations) != set(selected):
+        raise ValueError("JUnit cases differ from the native selected cases")
+    return durations
 
 
 def partition_artifact_reports(

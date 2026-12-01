@@ -12,18 +12,8 @@ from subprocess import check_output
 
 import pytest
 
-LANE_ROOTS = {
-    "python": ("tests/",),
-    "rust": ("tools/quality_ratchet_rust_tests/",),
-    "lean": ("formal/HaltMonitor/tests/",),
-    "lite": ("packages/director-ai-lite/tests/",),
-    "quality": (
-        "tools/quality_ratchet_julia_tests/",
-        "tools/quality_ratchet_required_tests/",
-    ),
-    "training": ("tools/run_training_standalone_tests/",),
-    "guardrails": ("tools/guardrails_contract_tests/",),
-}
+from tools.ci_test_inventory import LANE_ROOTS as LANE_ROOTS
+from tools.ci_test_inventory import tracked_test_modules
 
 COLLECTION_BEFORE_PARTITION = pytest.StashKey[tuple[Path, ...]]()
 
@@ -52,6 +42,13 @@ def pytest_configure(config: pytest.Config) -> None:
         config.pluginmanager.register(_LaneCollection(lane))
 
 
+def skipped_test_module(report: pytest.CollectReport) -> str | None:
+    """Return the file identity of an explicit module-level collection skip."""
+    if report.skipped and "::" not in report.nodeid and report.nodeid.endswith(".py"):
+        return report.nodeid
+    return None
+
+
 class _LaneCollection:
     """Record module skips and compare the final file inventory of one lane."""
 
@@ -67,12 +64,9 @@ class _LaneCollection:
         report : pytest.CollectReport
             Pytest's result for one collector.
         """
-        if (
-            report.skipped
-            and "::" not in report.nodeid
-            and report.nodeid.endswith(".py")
-        ):
-            self.skipped_modules.add(report.nodeid)
+        module = skipped_test_module(report)
+        if module is not None:
+            self.skipped_modules.add(module)
 
     def pytest_collection_finish(self, session: pytest.Session) -> None:
         """Refuse a lane that silently omits or adds test files.
@@ -97,14 +91,7 @@ class _LaneCollection:
             ).removesuffix("\n")
         )
         roots = LANE_ROOTS[self.lane]
-        tracked = check_output(
-            ["git", "ls-files", "-z", "--", *roots], cwd=root, text=True
-        )
-        expected = {
-            path
-            for path in tracked.split("\0")
-            if Path(path).name.startswith("test_") and path.endswith(".py")
-        }
+        expected = tracked_test_modules(root, self.lane)
         items = session.config.stash.get(
             COLLECTION_BEFORE_PARTITION, tuple(item.path for item in session.items)
         )

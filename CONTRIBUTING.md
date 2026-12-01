@@ -405,9 +405,11 @@ the full model.
 ## Complete CPU CI partitions
 
 The CI coordinator calls the responsibility workflows declared by
-`tools/ci_workflow_policy.toml`. Each Python version collects the complete
-`tests/` inventory in eight workers, for 24 workers across Python 3.11–3.13.
-Each test belongs to exactly one worker per Python version.
+`tools/ci_workflow_policy.toml`. One planner discovers the tracked
+`tests/` modules and publishes an assignment for each Python lane.
+Its outputs define the eight-worker matrix for each of Python 3.11–3.13.
+Workers still collect the complete native inventory and select the cases
+owned by their published worker index.
 The full HaluEval benchmark preserves the first 200 rows of QA, summarization
 and dialogue and both original responses: 1,200 model-backed reviews per
 Python version. Each original row is a separate native test that reviews both
@@ -416,14 +418,19 @@ timing history, rows are assigned cyclically: each worker reviews 25 original
 rows per task. Ordinary test modules remain together to preserve fixture
 locality. The existing 25-row QA smoke test remains in the suite.
 
-One immutable timing snapshot is prepared before the workers start. All workers
-and their aggregate verify the same snapshot hash. Historical timings only
+One immutable timing snapshot and one assignment per Python lane are
+prepared before the workers start. Every worker and its aggregate verify
+the source revision, lane, timing snapshot and plan. Historical timings only
 balance the current complete discovery: new tests enter automatically and
 removed tests cannot be restored by a cache entry. Without history, scheduling
-remains deterministic and complete; corrupt supplied history fails before tests.
+uses an even allocation of modules and cyclic model rows. Corrupt supplied
+history fails before tests.
 Measured ordinary modules stay together, while individual HaluEval rows can move
 between workers. The longest measured units are assigned first to the least
 loaded worker.
+The planner warns when projected test time exceeds 15 minutes on any
+worker. It names the dominant scheduling unit and suggests the first
+supported worker count that fits the target when one is available.
 
 The aggregate requires matching source SHA and Python lane, the same complete
 collection, disjoint selected cases, native outcomes for every selected case,
@@ -433,7 +440,7 @@ must contain its matching native report, JUnit and readable branch-coverage
 databases with measured arcs; missing, extra or misidentified bundles fail
 before any coverage combination.
 Missing models or data, substituted inputs, duplicate reviews and skipped
-required model cases fail the aggregate. Coverage from all eight indexed workers is
+required model cases fail the aggregate. Coverage from all indexed workers is
 combined before the unchanged 97% gate. SBOM, fuzz, regression benchmarks
 and push-only Docker validation run independently from the same checked-out
 source. They install or build their own dependencies and do not consume the
@@ -441,11 +448,16 @@ Python test artefacts. Both required aggregate checks still require every
 applicable category to succeed, including the complete Python run.
 
 Workers retain native phase durations and JUnit alongside their coverage and
-original review evidence. Only verified complete lanes produce new scheduling
-weights; all three lanes and their coverage gates must succeed before a future
-snapshot is cached. Zero measured unit durations receive a positive scheduling
-floor of one nanosecond; original phase measurements remain in the worker
-reports. Timing advice is neither cached scores nor proof that a test ran.
+original review evidence. The reducer checks that the JUnit case IDs match
+each worker's recorded selection. It verifies module-level collection skips
+against the planned inventory and the native reports from every worker.
+Only executed cases contribute JUnit durations to scheduling weights.
+Only successful pushes to main with all three Python lanes and
+their coverage gates green can save a future timing snapshot. The JUnit
+cache starts with fresh measurements under its own prefix. Zero measured
+unit durations receive a scheduling floor of one nanosecond. Original phase
+measurements remain in the worker reports. Timing advice balances future
+assignments. The current run supplies the test evidence.
 Failed, skipped or cancelled prerequisites fail the aggregate explicitly.
 
 Tests that need a native toolchain run with the lane that installs it, not

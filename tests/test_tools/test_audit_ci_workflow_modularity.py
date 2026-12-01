@@ -266,7 +266,7 @@ def test_actual_notification_requires_native_quality_success(
         ),
         (
             ".github/workflows/ci-python.yml",
-            "partition: [0, 1, 2, 3, 4, 5, 6, 7]",
+            "partition: ${{ fromJSON(needs.test-timing-baseline.outputs.partitions) }}",
             "partition: [0, 1, 2]",
         ),
         ("tools/ci_workflow_policy.toml", '"sbom" = []', '"sbom" = ["unknown"]'),

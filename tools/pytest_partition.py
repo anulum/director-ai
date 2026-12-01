@@ -18,7 +18,11 @@ from pathlib import Path
 import pytest
 
 from tools.ci_workflow_inventory import ROOT, load_ci_workflow_policy
-from tools.pytest_lane_collection import COLLECTION_BEFORE_PARTITION
+from tools.pytest_lane_collection import (
+    COLLECTION_BEFORE_PARTITION,
+    skipped_test_module,
+)
+from tools.pytest_partition_plan import PartitionPlan, read_partition_plan
 from tools.pytest_partition_schedule import partition_assignments
 from tools.pytest_partition_schedule import partition_for_nodeid as partition_for_nodeid
 from tools.pytest_partition_timings import read_timing_snapshot
@@ -42,8 +46,12 @@ class PartitionState:
         Validated scheduling advice shared by every worker in this lane.
     timing_snapshot_sha256 : str
         Exact bytes of the common snapshot used for the assignment.
+    plan : PartitionPlan or None
+        Published CI assignment, or None for standalone local runs.
     collected, selected : list[str]
         Complete and selected native node IDs.
+    collection_skips : set[str]
+        Files explicitly skipped during collection in a planned run.
     results : list[dict[str, object]]
         Native setup, call and teardown results with benchmark evidence.
     """
@@ -56,8 +64,10 @@ class PartitionState:
     targets: list[str]
     timings: dict[str, float]
     timing_snapshot_sha256: str
+    plan: PartitionPlan | None
     collected: list[str] = field(default_factory=list)
     selected: list[str] = field(default_factory=list)
+    collection_skips: set[str] = field(default_factory=set)
     results: list[dict[str, object]] = field(default_factory=list)
 
 
@@ -77,6 +87,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption("--partition-report", type=Path, default=None)
     group.addoption("--partition-revision", default=None)
     group.addoption("--partition-timings", type=Path, default=None)
+    group.addoption("--partition-plan", type=Path, default=None)
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -97,8 +108,9 @@ def pytest_configure(config: pytest.Config) -> None:
     report: object = config.getoption("partition_report")
     revision: object = config.getoption("partition_revision")
     timings: object = config.getoption("partition_timings")
+    plan_path: object = config.getoption("partition_plan")
     _partition = None
-    if index is None and report is None and revision is None and timings is None:
+    if all(value is None for value in (index, report, revision, timings, plan_path)):
         return
     policy = load_ci_workflow_policy(ROOT)
     if (
@@ -110,6 +122,10 @@ def pytest_configure(config: pytest.Config) -> None:
         or not re.fullmatch(r"[0-9a-f]{40}", revision)
         or report.exists()
         or (timings is not None and not isinstance(timings, Path))
+        or (
+            plan_path is not None
+            and (not isinstance(plan_path, Path) or timings is None)
+        )
     ):
         raise pytest.UsageError(
             "A valid partition requires a fresh report path and exact SHA"
@@ -127,11 +143,18 @@ def pytest_configure(config: pytest.Config) -> None:
     if any(config.getoption(option, default=False) for option in selection_options):
         raise pytest.UsageError("Partitioned runs cannot filter the collected cases")
     try:
-        weights, snapshot_digest = read_timing_snapshot(
-            timings, ".".join(platform.python_version().split(".")[:2])
-        )
+        lane = ".".join(platform.python_version().split(".")[:2])
+        weights, snapshot_digest = read_timing_snapshot(timings, lane)
     except (ValueError, KeyError, OSError) as exc:
         raise pytest.UsageError("Common test timing snapshot refused") from exc
+    try:
+        plan = (
+            read_partition_plan(plan_path, revision, lane, snapshot_digest)
+            if isinstance(plan_path, Path)
+            else None
+        )
+    except (ValueError, KeyError, OSError) as exc:
+        raise pytest.UsageError(f"Published test assignment refused: {exc}") from exc
     _partition = PartitionState(
         index,
         policy.partitions,
@@ -141,6 +164,7 @@ def pytest_configure(config: pytest.Config) -> None:
         list(config.args),
         weights,
         snapshot_digest,
+        plan,
     )
 
 
@@ -171,9 +195,16 @@ def pytest_collection_modifyitems(
         raise pytest.UsageError("Duplicate native pytest case IDs")
     selected: list[pytest.Item] = []
     deselected: list[pytest.Item] = []
-    assignments = partition_assignments(
-        state.collected, state.count, state.rows_per_task, state.timings
-    )
+    try:
+        assignments = (
+            {case: state.plan.owner(case) for case in state.collected}
+            if state.plan is not None
+            else partition_assignments(
+                state.collected, state.count, state.rows_per_task, state.timings
+            )
+        )
+    except ValueError as exc:
+        raise pytest.UsageError(str(exc)) from exc
     for item in items:
         owner = assignments[item.nodeid]
         (selected if owner == state.index else deselected).append(item)
@@ -184,6 +215,15 @@ def pytest_collection_modifyitems(
     config.hook.pytest_deselected(items=deselected)
 
 
+def pytest_collectreport(report: pytest.CollectReport) -> None:
+    """Record explicit module skips separately from executed native cases."""
+    if _partition is not None and _partition.plan is not None:
+        module = skipped_test_module(report)
+        if module is not None:
+            _partition.collection_skips.add(module)
+
+
+@pytest.hookimpl(tryfirst=True)
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     """Capture native phases and the actual HaluEval review evidence.
 
@@ -194,6 +234,8 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     """
     if _partition is None:
         return
+    if _partition.plan is not None and report.when == "teardown":
+        report.user_properties.append(("director-nodeid", report.nodeid))
     evidence = [value for key, value in report.user_properties if key == "halueval"]
     _partition.results.append(
         {
@@ -220,10 +262,22 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         return
     state = _partition
     state.report.parent.mkdir(parents=True, exist_ok=True)
+    plan_fields = (
+        {
+            "partition_plan_sha256": state.plan.sha256,
+            "collection_skips": sorted(state.collection_skips),
+        }
+        if state.plan is not None
+        else {}
+    )
     with state.report.open("x", encoding="utf-8") as stream:
         json.dump(
             {
-                "schema": "director-test-partition.v2",
+                "schema": (
+                    "director-test-partition.v3"
+                    if state.plan is not None
+                    else "director-test-partition.v2"
+                ),
                 "revision": state.revision,
                 "python_version": platform.python_version(),
                 "index": state.index,
@@ -235,6 +289,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
                 "collected": state.collected,
                 "selected": state.selected,
                 "results": state.results,
+                **plan_fields,
             },
             stream,
             indent=2,

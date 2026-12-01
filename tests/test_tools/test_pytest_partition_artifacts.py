@@ -16,12 +16,104 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 
 from tools.ci_workflow_inventory import ROOT, load_ci_workflow_policy
-from tools.pytest_partition_artifacts import partition_artifact_reports
-from tools.pytest_partition_timings import COLD_SNAPSHOT
+from tools.pytest_partition_artifacts import (
+    junit_case_timings,
+    partition_artifact_reports,
+)
+from tools.pytest_partition_plan import read_partition_plan, write_partition_plans
+from tools.pytest_partition_timings import COLD_SNAPSHOT, read_timing_snapshot
+
+
+def test_native_worker_consumes_plan_and_binds_junit_durations(tmp_path: Path) -> None:
+    """Use the published worker assignment and inspect actual pytest XML."""
+    revision = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+    ).strip()
+    lane = ".".join(platform.python_version().split(".")[:2])
+    snapshot = tmp_path / "snapshot.json"
+    snapshot.write_bytes(COLD_SNAPSHOT)
+    write_partition_plans(tmp_path, snapshot, revision, 900, tmp_path / "matrix.txt")
+    _, digest = read_timing_snapshot(snapshot, lane)
+    plan_path = tmp_path / f"plan-{lane}.json"
+    plan = read_partition_plan(plan_path, revision, lane, digest)
+    report = tmp_path / "partition.json"
+    junit = tmp_path / "partition.xml"
+    optional_module = "tests/test_langgraph_integration_real_surface.py"
+    process = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "tests/test_types.py",
+            optional_module,
+            "-q",
+            "-p",
+            "tools.pytest_partition",
+            "--partition-index",
+            str(plan.owners["tests/test_types.py"]),
+            "--partition-revision",
+            revision,
+            "--partition-report",
+            str(report),
+            "--partition-timings",
+            str(snapshot),
+            "--partition-plan",
+            str(plan_path),
+            "--junitxml",
+            str(junit),
+            "-o",
+            "junit_family=xunit1",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert process.returncode == 0, process.stdout + process.stderr
+    native = json.loads(report.read_text())
+    assert native["schema"] == "director-test-partition.v3"
+    assert native["partition_plan_sha256"] == plan.sha256
+    selected = tuple(native["selected"])
+    assert selected == tuple(
+        node
+        for node in native["collected"]
+        if plan.owner(node) == plan.owners["tests/test_types.py"]
+    )
+    skips = tuple(native["collection_skips"])
+    assert skips == (optional_module,) or (
+        not skips
+        and any(node.startswith(optional_module + "::") for node in native["collected"])
+    )
+    assert set(junit_case_timings(junit, selected, skips)) == set(selected)
+    if skips:
+        with pytest.raises(ValueError, match="collection skip differs"):
+            junit_case_timings(junit, selected)
+        with pytest.raises(ValueError, match="omits native collection skips"):
+            junit_case_timings(junit, selected, (*skips, "tests/test_exceptions.py"))
+    with pytest.raises(ValueError, match="differ from the native selected"):
+        junit_case_timings(junit, selected[:-1], skips)
+    original = junit.read_text()
+    junit.write_text(original.replace('name="director-nodeid"', 'name="unknown"', 1))
+    with pytest.raises(ValueError, match="case identity differs"):
+        junit_case_timings(junit, selected, skips)
+    xml = ElementTree.fromstring(original)
+    timed_case = next(
+        case
+        for case in xml.iter("testcase")
+        if case.find("properties/property[@name='director-nodeid']") is not None
+    )
+    timed_case.set("time", "nan")
+    junit.write_text(ElementTree.tostring(xml, encoding="unicode"))
+    with pytest.raises(ValueError, match="finite and nonnegative"):
+        junit_case_timings(junit, selected, skips)
+    junit.write_text(original.replace("</testsuite>", "</testsuite><testcase />", 1))
+    with pytest.raises(ValueError, match="outside the native suite"):
+        junit_case_timings(junit, selected, skips)
 
 
 @pytest.fixture(scope="module")

@@ -23,8 +23,12 @@ from tools.ci_workflow_inventory import (
     object_mapping,
     string_tuple,
 )
-from tools.pytest_partition_artifacts import partition_artifact_reports
-from tools.pytest_partition_schedule import HALUEVAL_PREFIX, partition_assignments
+from tools.pytest_partition_artifacts import (
+    junit_case_timings,
+    partition_artifact_reports,
+)
+from tools.pytest_partition_plan import read_partition_plan
+from tools.pytest_partition_schedule import partition_assignments, scheduling_unit
 from tools.pytest_partition_timings import LANE_SCHEMA, read_timing_snapshot
 
 
@@ -53,12 +57,22 @@ def _invalid_constant(value: str) -> object:
     raise ValueError("Nonfinite JSON constant: " + value)
 
 
+def _record_duration(weights: dict[str, float], case: str, duration: float) -> None:
+    """Add one measurement to its current scheduling unit."""
+    unit = scheduling_unit(case)
+    elapsed = weights.get(unit, 0.0) + duration
+    if not math.isfinite(elapsed):
+        raise ValueError("Native durations overflow the measured unit")
+    weights[unit] = elapsed
+
+
 def verify_test_partitions(
     report_paths: list[Path],
     revision: str,
     python_version: str,
     root: Path = ROOT,
     timing_snapshot: Path | None = None,
+    partition_plan: Path | None = None,
 ) -> dict[str, object]:
     """Verify the complete disjoint collection, native outcomes and model inputs.
 
@@ -74,6 +88,8 @@ def verify_test_partitions(
         Checkout containing the immutable workflow and input contracts.
     timing_snapshot : Path or None
         Exact common scheduling snapshot, or None for native cold scheduling.
+    partition_plan : Path or None
+        Exact plan published by CI. Standalone verification may use direct scheduling.
 
     Returns
     -------
@@ -100,8 +116,22 @@ def verify_test_partitions(
     if len(report_paths) != policy.partitions:
         raise ValueError("Every native test partition is required")
     hints, snapshot_digest = read_timing_snapshot(timing_snapshot, python_version)
+    plan = (
+        read_partition_plan(
+            partition_plan, revision, python_version, snapshot_digest, root
+        )
+        if partition_plan is not None
+        else None
+    )
+    schema = (
+        "director-test-partition.v3"
+        if plan is not None
+        else "director-test-partition.v2"
+    )
+    plan_digest = plan.sha256 if plan is not None else None
     expected_inputs = expected_halueval_inputs(root)
     collected: tuple[str, ...] | None = None
+    collection_skips: tuple[str, ...] | None = None
     selected_union: set[str] = set()
     indices: set[int] = set()
     actual_inputs: dict[tuple[str, int, bool], str] = {}
@@ -125,7 +155,7 @@ def verify_test_partitions(
         ):
             raise ValueError("Native Python lane differs from the requested version")
         if (
-            report["schema"] != "director-test-partition.v2"
+            report["schema"] != schema
             or report["revision"] != revision
             or report["exit_code"] != 0
             or report["count"] != policy.partitions
@@ -135,6 +165,7 @@ def verify_test_partitions(
             or type(report["count"]) is not int
             or type(report["rows_per_task"]) is not int
             or report["timing_snapshot_sha256"] != snapshot_digest
+            or report.get("partition_plan_sha256") != plan_digest
         ):
             raise ValueError(
                 "Native test report does not prove the complete required run"
@@ -143,9 +174,30 @@ def verify_test_partitions(
         if not all_cases or (collected is not None and all_cases != collected):
             raise ValueError("Native collections differ across required workers")
         collected = all_cases
+        if plan is not None:
+            skips = string_tuple(report["collection_skips"])
+            if collection_skips is None:
+                modules = {case.split("::", maxsplit=1)[0] for case in collected}
+                planned_modules = {unit for unit in plan.owners if "::" not in unit}
+                if (
+                    modules.intersection(skips)
+                    or modules.union(skips) != planned_modules
+                ):
+                    raise ValueError(
+                        "Native module inventory differs from the published plan"
+                    )
+                collection_skips = skips
+            elif skips != collection_skips:
+                raise ValueError(
+                    "Native collection skips differ across required workers"
+                )
         selected = string_tuple(report["selected"])
-        assignments = partition_assignments(
-            list(collected), policy.partitions, policy.rows_per_task, hints
+        assignments = (
+            {case: plan.owner(case) for case in collected}
+            if plan is not None
+            else partition_assignments(
+                list(collected), policy.partitions, policy.rows_per_task, hints
+            )
         )
         expected = tuple(case for case in collected if assignments[case] == index)
         if (
@@ -187,15 +239,13 @@ def verify_test_partitions(
                 or duration < 0
             ):
                 raise ValueError("Native phase duration must be finite and nonnegative")
-            unit = (
-                case
-                if case.startswith(HALUEVAL_PREFIX)
-                else case.split("::", maxsplit=1)[0]
-            )
-            elapsed = measured_weights.get(unit, 0.0) + duration
-            if not math.isfinite(elapsed):
-                raise ValueError("Native phase durations overflow the measured unit")
-            measured_weights[unit] = elapsed
+            if plan is None:
+                _record_duration(measured_weights, case, duration)
+        if collection_skips is not None:
+            for case, duration in junit_case_timings(
+                path.with_name("partition.xml"), selected, collection_skips
+            ).items():
+                _record_duration(measured_weights, case, duration)
         for case, parts in phases.items():
             if "setup" not in parts or "teardown" not in parts:
                 raise ValueError(
@@ -314,6 +364,7 @@ def verify_test_partitions(
         "halueval_reviews": len(actual_inputs),
         "report_sha256": report_hashes,
         "timing_snapshot_sha256": snapshot_digest,
+        **({"partition_plan_sha256": plan_digest} if plan is not None else {}),
         "scheduling_weights": {
             unit: max(seconds, 1e-9) for unit, seconds in measured_weights.items()
         },
@@ -335,6 +386,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--timings", type=Path)
     parser.add_argument("--timing-output", type=Path)
+    parser.add_argument("--partition-plan", type=Path)
     args = parser.parse_args()
     try:
         result = verify_test_partitions(
@@ -344,6 +396,7 @@ def main() -> int:
             args.revision,
             args.python_version,
             timing_snapshot=args.timings,
+            partition_plan=args.partition_plan,
         )
         with args.output.open("x", encoding="utf-8") as stream:
             json.dump(result, stream, indent=2, allow_nan=False)

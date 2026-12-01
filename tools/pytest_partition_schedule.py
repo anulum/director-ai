@@ -18,6 +18,13 @@ import statistics
 HALUEVAL_PREFIX = "tests/test_halueval_benchmark.py::test_halueval_full"
 
 
+def scheduling_unit(nodeid: str) -> str:
+    """Keep a module together except for separately scheduled HaluEval rows."""
+    if nodeid.startswith(HALUEVAL_PREFIX):
+        return nodeid
+    return nodeid.split("::", maxsplit=1)[0]
+
+
 def partition_for_nodeid(nodeid: str, count: int, rows_per_task: int) -> int:
     """Assign a native case without historical timing information.
 
@@ -119,12 +126,7 @@ def partition_assignments(
     cold = {
         nodeid: partition_for_nodeid(nodeid, count, rows_per_task) for nodeid in nodeids
     }
-    units = {
-        nodeid: nodeid
-        if nodeid.startswith(HALUEVAL_PREFIX)
-        else nodeid.split("::", maxsplit=1)[0]
-        for nodeid in nodeids
-    }
+    units = {nodeid: scheduling_unit(nodeid) for nodeid in nodeids}
     live = set(units.values())
     observed = {name: seconds for name, seconds in weights.items() if name in live}
     if not observed:

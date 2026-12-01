@@ -104,6 +104,34 @@ def test_python_partitions_install_the_native_compiler_before_all_tests() -> Non
     assert '--partition-index "$PARTITION_INDEX"' in command
     assert "--partition-report partition.json" in command
     assert "--junitxml partition.xml" in command
+    assert (
+        '--partition-plan "$RUNNER_TEMP/director-test-timings/plan-$PYTHON_LANE.json"'
+        in command
+    )
+
+
+def test_python_matrix_and_history_use_the_published_plan() -> None:
+    """Use the actual planner matrix and keep cache writes on successful main runs."""
+    jobs = object_mapping(
+        read_workflow(workflow_path_for_job("test-partitions"))["jobs"]
+    )
+    planner = object_mapping(jobs["test-timing-baseline"])
+    workers = object_mapping(jobs["test-partitions"])
+    assert object_mapping(planner["outputs"]) == {
+        "partitions": "${{ steps.plan.outputs.partitions }}",
+        "python-versions": "${{ steps.plan.outputs.python-versions }}",
+    }
+    matrix = object_mapping(object_mapping(workers["strategy"])["matrix"])
+    assert matrix == {
+        "partition": "${{ fromJSON(needs.test-timing-baseline.outputs.partitions) }}",
+        "python-version": "${{ fromJSON(needs.test-timing-baseline.outputs.python-versions) }}",
+    }
+    writer = object_mapping(jobs["test-timings"])
+    assert writer["needs"] == ["test"]
+    assert (
+        writer["if"]
+        == "success() && github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    )
 
 
 def test_studio_manifest_contracts_run_after_the_locked_compiler_install() -> None:

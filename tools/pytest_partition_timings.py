@@ -49,7 +49,7 @@ def _invalid_constant(value: str) -> object:
     raise ValueError("Nonfinite timing snapshot constant: " + value)
 
 
-def _decode_mapping(raw: bytes) -> dict[str, object]:
+def decode_partition_mapping(raw: bytes) -> dict[str, object]:
     """Decode a complete mapping with strict duplicate and number handling."""
     value: object = json.loads(
         raw.decode("utf-8"),
@@ -109,7 +109,7 @@ def read_timing_snapshot(path: Path | None, lane: str) -> tuple[dict[str, float]
     if lane not in PYTHON_LANES:
         raise ValueError("Unsupported Python timing lane")
     raw = COLD_SNAPSHOT if path is None else path.read_bytes()
-    data = _decode_mapping(raw)
+    data = decode_partition_mapping(raw)
     if (
         set(data) != {"schema", "source_revision", "lanes"}
         or data["schema"] != TIMING_SCHEMA
@@ -151,7 +151,7 @@ def merge_timing_reports(reports: Path, revision: str, output: Path) -> None:
         raise ValueError("Every supported timing lane is required")
     lanes: dict[str, object] = {}
     for path in paths:
-        data = _decode_mapping(path.read_bytes())
+        data = decode_partition_mapping(path.read_bytes())
         lane = data["python_version"]
         if (
             set(data) != {"schema", "revision", "python_version", "weights"}

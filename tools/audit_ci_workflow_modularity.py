@@ -333,13 +333,22 @@ def audit_ci_workflow_modularity(root: Path = ROOT) -> list[str]:
         if category.skip_events != allowed_skips:
             violations.append(f"Unexpected skip policy: {category.identity}")
     _audit_gate(object_mapping(callers["ci-gate"]), policy, identities, violations)
+    planner = object_mapping(native_jobs["test-timing-baseline"])
     worker = object_mapping(native_jobs["test-partitions"])
     matrix = object_mapping(object_mapping(worker["strategy"])["matrix"])
+    dimensions = ("python-versions", "partitions")
     if (
-        matrix
+        object_mapping(planner["outputs"])
         != {
-            "python-version": ["3.11", "3.12", "3.13"],
-            "partition": [str(i) for i in range(policy.partitions)],
+            dimension: f"${{{{ steps.plan.outputs.{dimension} }}}}"
+            for dimension in dimensions
+        }
+        or matrix
+        != {
+            dimension.removesuffix("s"): (
+                f"${{{{ fromJSON(needs.test-timing-baseline.outputs.{dimension}) }}}}"
+            )
+            for dimension in dimensions
         }
         or policy.rows_per_task != 200
     ):
