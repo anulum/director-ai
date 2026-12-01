@@ -52,16 +52,17 @@ def test_injection_integration_unit_guard_declares_this_companion() -> None:
     assert "tests/test_injection_integration_real_surface.py" in reason
 
 
-def test_injection_phase3_unit_guard_declares_real_surface_companions() -> None:
-    """The Phase 3 unit guard should be backed by real integration surfaces."""
-    classification, reason = KNOWN_TEST_SURFACE_CLASSIFICATIONS[
-        "tests/test_injection_phase3.py"
-    ]
-
-    assert classification == "unit-guard-with-companion"
-    assert "tests/test_injection_integration_real_surface.py" in reason
-    assert "tests/test_fastapi_guard_real_surface.py" in reason
-    assert "tests/test_sdk_guard_real_surface.py" in reason
+def test_injection_guards_declare_real_surface_companions() -> None:
+    """Link distinct injection guards to their runtime companions."""
+    companion_paths = {
+        "tests/test_fastapi_guard_injection_contract.py": "tests/test_fastapi_guard_real_surface.py",
+        "tests/test_sdk_guard_injection_contract.py": "tests/test_sdk_guard_real_surface.py",
+        "tests/test_injection_adversarial_reporting.py": "tests/test_injection_integration_real_surface.py",
+    }
+    for path, companion in companion_paths.items():
+        classification, reason = KNOWN_TEST_SURFACE_CLASSIFICATIONS[path]
+        assert classification == "unit-guard-with-companion"
+        assert companion in reason
 
 
 @pytest.mark.parametrize(

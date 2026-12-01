@@ -116,17 +116,14 @@ def test_top_level_help_lists_every_registered_command(
     assert captured.err == ""
 
 
-def test_phase4_hardening_unit_guard_declares_real_surface_companions() -> None:
-    """The phase4 hardening unit guard is backed by public workflow tests."""
+def test_prompt_file_guard_declares_cli_companion() -> None:
+    """Link prompt-file validation to the installed CLI workflow."""
     classification, reason = KNOWN_TEST_SURFACE_CLASSIFICATIONS[
-        "tests/test_phase4_hardening.py"
+        "tests/test_prompt_file_validation.py"
     ]
 
     assert classification == "unit-guard-with-companion"
-    assert "tests/test_actor_real_surface.py" in reason
     assert "tests/test_cli_core_real_surface.py" in reason
-    assert "tests/test_config_real_surface.py" in reason
-    assert "tests/test_server_real_surface.py" in reason
 
 
 def test_batch_help_mentions_runtime_limits() -> None:

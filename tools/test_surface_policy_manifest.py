@@ -76,6 +76,46 @@ KNOWN_TEST_SURFACE_CLASSIFICATIONS: dict[str, tuple[str, str]] = {
         "unit-guard-with-companion",
         "CLI/server/API typed branch guard with companion tests/test_cli_bench_real_surface.py",
     ),
+    "tests/test_cli_serve_port_validation.py": (
+        "unit-guard-with-companion",
+        "Serve port validation with companion tests/test_cli_serve_real_surface.py",
+    ),
+    "tests/test_coherence_score_nonfinite.py": (
+        "unit-guard-with-companion",
+        "Non-finite score handling with companion tests/test_agent_real_surface.py",
+    ),
+    "tests/test_concurrent_scoring_deadlines.py": (
+        "unit-guard-with-companion",
+        "Concurrent scoring and deadlines with companion tests/test_agent_real_surface.py",
+    ),
+    "tests/test_director_config_boundaries.py": (
+        "unit-guard-with-companion",
+        "Configuration validation with companions tests/test_config_real_surface.py and tests/test_server_real_surface.py",
+    ),
+    "tests/test_exception_contracts.py": (
+        "unit-guard-with-companion",
+        "Injection exception payloads with companion tests/test_fastapi_guard_real_surface.py",
+    ),
+    "tests/test_fastapi_guard_injection_contract.py": (
+        "unit-guard-with-companion",
+        "Middleware injection checks with companions tests/test_fastapi_guard_real_surface.py and tests/test_injection_integration_real_surface.py",
+    ),
+    "tests/test_injection_adversarial_reporting.py": (
+        "unit-guard-with-companion",
+        "Adversarial suite reporting with companion tests/test_injection_integration_real_surface.py",
+    ),
+    "tests/test_llm_generator_response_contract.py": (
+        "unit-guard-with-companion",
+        "Completion provider response handling with companion tests/test_actor_real_surface.py",
+    ),
+    "tests/test_prompt_file_validation.py": (
+        "unit-guard-with-companion",
+        "Prompt-file command validation with companion tests/test_cli_core_real_surface.py",
+    ),
+    "tests/test_sdk_guard_injection_contract.py": (
+        "unit-guard-with-companion",
+        "SDK injection checks with companions tests/test_sdk_guard_real_surface.py and tests/test_injection_integration_real_surface.py",
+    ),
     "tests/test_threshold_tuner_relocation.py": (
         "unit-guard-with-companion",
         "threshold-tuner import-path guard with companion tests/test_tune.py "
@@ -353,10 +393,6 @@ KNOWN_TEST_SURFACE_CLASSIFICATIONS: dict[str, tuple[str, str]] = {
         "unit-guard-with-companion",
         "injection integration unit guard with companion tests/test_injection_integration_real_surface.py",
     ),
-    "tests/test_injection_phase3.py": (
-        "unit-guard-with-companion",
-        "injection Phase 3 unit guard with companions tests/test_injection_integration_real_surface.py, tests/test_fastapi_guard_real_surface.py, and tests/test_sdk_guard_real_surface.py",
-    ),
     "tests/test_integrations_dspy.py": (
         "unit-guard-with-companion",
         "external SDK adapter unit guard with companion tests/test_integrations_dspy_real_surface.py",
@@ -524,14 +560,6 @@ KNOWN_TEST_SURFACE_CLASSIFICATIONS: dict[str, tuple[str, str]] = {
         "unit-guard-with-companion",
         "ML/export/eval Paladin-mini guard with companion "
         "tests/test_paladin_mini_real_surface.py",
-    ),
-    "tests/test_phase3_hardening.py": (
-        "unit-guard-with-companion",
-        "module/workflow unit guard with companions tests/test_agent_real_surface.py, tests/test_actor_real_surface.py, tests/test_config_real_surface.py, and tests/test_cli_serve_real_surface.py",
-    ),
-    "tests/test_phase4_hardening.py": (
-        "unit-guard-with-companion",
-        "module/workflow unit guard with companions tests/test_actor_real_surface.py, tests/test_cli_core_real_surface.py, tests/test_config_real_surface.py, and tests/test_server_real_surface.py",
     ),
     "tests/test_pint_official_export_runner.py": (
         "unit-guard-with-companion",

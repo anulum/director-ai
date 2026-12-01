@@ -133,17 +133,14 @@ def _build_agent(url: str, *, max_candidates: int) -> CoherenceAgent:
     return agent
 
 
-def test_phase3_hardening_unit_guard_declares_real_surface_companions() -> None:
-    """The phase3 hardening unit guard is backed by public workflow tests."""
+def test_concurrent_scoring_guard_declares_agent_companion() -> None:
+    """Link the concurrent scoring guard to the real agent workflow."""
     classification, reason = KNOWN_TEST_SURFACE_CLASSIFICATIONS[
-        "tests/test_phase3_hardening.py"
+        "tests/test_concurrent_scoring_deadlines.py"
     ]
 
     assert classification == "unit-guard-with-companion"
     assert "tests/test_agent_real_surface.py" in reason
-    assert "tests/test_actor_real_surface.py" in reason
-    assert "tests/test_config_real_surface.py" in reason
-    assert "tests/test_cli_serve_real_surface.py" in reason
 
 
 def test_v320_hardening_unit_guard_declares_real_surface_companions() -> None:
