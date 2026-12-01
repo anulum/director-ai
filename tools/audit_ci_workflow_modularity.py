@@ -97,10 +97,16 @@ def _audit_coordinator(
         violations.append("Coordinator concurrency contract differs")
     callers = object_mapping(coordinator["jobs"])
     identities = tuple(category.identity for category in policy.categories)
-    if tuple(callers) != (*identities, "ci-gate"):
+    if tuple(callers) != (*identities, "ci-gate", "retain-test-timings"):
         violations.append(
-            "Coordinator does not own exactly one call per category and one gate"
+            "Coordinator must own its category calls, aggregate gate and timing retention"
         )
+    retention = object_mapping(callers.get("retain-test-timings", {}))
+    if retention.get("needs") != ["ci-gate", "python"] or retention.get("if") != (
+        "success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && "
+        "needs.python.outputs.timing-artifact-id != ''"
+    ):
+        violations.append("Timing retention must follow the successful main CI gate")
     return callers
 
 
@@ -163,6 +169,12 @@ def _audit_reusable_surface(
         }
         for name in result_names
     }
+    if category.identity == "python":
+        expected_outputs = {
+            "timing-artifact-id": {
+                "value": "${{ jobs.test-timings.outputs.artifact-id }}"
+            }
+        }
     if object_mapping(call.get("outputs", {})) != expected_outputs:
         violations.append(f"Native result output bindings differ: {category.identity}")
     if set(call) - {"inputs", "outputs", "secrets"}:

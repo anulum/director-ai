@@ -111,10 +111,9 @@ def test_python_partitions_install_the_native_compiler_before_all_tests() -> Non
 
 
 def test_python_matrix_and_history_use_the_published_plan() -> None:
-    """Use the actual planner matrix and keep cache writes on successful main runs."""
-    jobs = object_mapping(
-        read_workflow(workflow_path_for_job("test-partitions"))["jobs"]
-    )
+    """Use the actual planner matrix and validate timing data inside the Python gate."""
+    workflow = read_workflow(workflow_path_for_job("test-partitions"))
+    jobs = object_mapping(workflow["jobs"])
     planner = object_mapping(jobs["test-timing-baseline"])
     workers = object_mapping(jobs["test-partitions"])
     assert object_mapping(planner["outputs"]) == {
@@ -126,11 +125,28 @@ def test_python_matrix_and_history_use_the_published_plan() -> None:
         "partition": "${{ fromJSON(needs.test-timing-baseline.outputs.partitions) }}",
         "python-version": "${{ fromJSON(needs.test-timing-baseline.outputs.python-versions) }}",
     }
-    writer = object_mapping(jobs["test-timings"])
-    assert writer["needs"] == ["test"]
-    assert (
-        writer["if"]
-        == "success() && github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    snapshot = object_mapping(jobs["test-timings"])
+    assert snapshot["needs"] == ["test"]
+    assert snapshot["outputs"] == {
+        "artifact-id": "${{ steps.upload-timings.outputs.artifact-id }}"
+    }
+    call = object_mapping(object_mapping(workflow["on"])["workflow_call"])
+    assert call["outputs"] == {
+        "timing-artifact-id": {"value": "${{ jobs.test-timings.outputs.artifact-id }}"}
+    }
+    steps = snapshot["steps"]
+    assert isinstance(steps, list)
+    upload = object_mapping(steps[-1])
+    assert str(upload["uses"]).startswith("actions/upload-artifact@")
+    assert upload["id"] == "upload-timings"
+    assert object_mapping(upload["with"]) == {
+        "name": "verified-test-timings-${{ github.run_attempt }}",
+        "path": "${{ runner.temp }}/director-test-timings/snapshot.json",
+        "if-no-files-found": "error",
+    }
+    assert all(
+        not str(object_mapping(step).get("uses", "")).startswith("actions/cache/save@")
+        for step in steps
     )
 
 

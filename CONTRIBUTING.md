@@ -452,9 +452,10 @@ original review evidence. The reducer checks that the JUnit case IDs match
 each worker's recorded selection. It verifies module-level collection skips
 against the planned inventory and the native reports from every worker.
 Only executed cases contribute JUnit durations to scheduling weights.
-Only successful pushes to main with all three Python lanes and
-their coverage gates green can save a future timing snapshot. The JUnit
-cache starts with fresh measurements under its own prefix. Zero measured
+All three Python lanes and their coverage gates must pass before CI prepares
+a timing snapshot. Only a push to main that passes both required aggregate
+checks saves that verified snapshot to the timing cache. The JUnit cache
+starts with fresh measurements under its own prefix. Zero measured
 unit durations receive a scheduling floor of one nanosecond. Original phase
 measurements remain in the worker reports. Timing advice balances future
 assignments. The current run supplies the test evidence.

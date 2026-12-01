@@ -36,6 +36,36 @@ def test_actual_distributed_workflows_have_complete_ownership() -> None:
     assert audit_ci_workflow_modularity() == []
 
 
+def test_main_timing_cache_waits_for_both_required_checks() -> None:
+    """Keep the cache writer behind the complete matrix and bind the timing artifact."""
+    jobs = object_mapping(read_workflow(ROOT / ".github/workflows/ci.yml")["jobs"])
+    gate = object_mapping(jobs["ci-gate"])
+    matrix = object_mapping(object_mapping(gate["strategy"])["matrix"])
+    assert matrix["check"] == list(load_ci_workflow_policy().checks)
+    writer = object_mapping(jobs["retain-test-timings"])
+    assert writer["needs"] == ["ci-gate", "python"]
+    assert writer["if"] == (
+        "success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && "
+        "needs.python.outputs.timing-artifact-id != ''"
+    )
+    steps = writer["steps"]
+    assert isinstance(steps, list) and len(steps) == 2
+    download, save = (object_mapping(step) for step in steps)
+    assert str(download["uses"]).startswith("actions/download-artifact@")
+    assert object_mapping(download["with"]) == {
+        "artifact-ids": "${{ needs.python.outputs.timing-artifact-id }}",
+        "path": "${{ runner.temp }}/director-test-timings",
+    }
+    assert str(save["uses"]).startswith("actions/cache/save@")
+    assert object_mapping(save["with"]) == {
+        "path": "${{ runner.temp }}/director-test-timings/snapshot.json",
+        "key": (
+            "${{ github.repository }}-director-pytest-junit-timings-v2-"
+            "${{ github.run_id }}-${{ github.run_attempt }}"
+        ),
+    }
+
+
 @pytest.mark.parametrize(
     "category", ["sbom", "fuzz", "benchmark", "runtime", "quality"]
 )
@@ -159,6 +189,17 @@ def test_actual_notification_requires_native_quality_success(
     "path,before,after",
     [
         (".github/workflows/ci.yml", "needs: [static, lite", "needs: [lite"),
+        (
+            ".github/workflows/ci.yml",
+            "  retain-test-timings:\n",
+            "  unrelated-coordinator-job:\n",
+        ),
+        (".github/workflows/ci.yml", "needs: [ci-gate, python]", "needs: [python]"),
+        (
+            ".github/workflows/ci.yml",
+            "success() && github.event_name == 'push'",
+            "always() && github.event_name == 'push'",
+        ),
         (
             ".github/workflows/ci-python.yml",
             "coverage report --fail-under=97",

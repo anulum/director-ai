@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-AI — continuous integration
 schema_version = 1
-coordinator_sha256 = "73fbb00ceacc89e3e78ef37e777198adbbebcd180f74eb86194c8ee4d164f4f5"
+coordinator_sha256 = "4d8ffdf1df3da8cb53bb5ee03cd353f0932f3d6204ebb7bcf26fd42dd64ec66e"
 job_order = ["lint", "director-lite", "paid-tiers", "typecheck", "test-timing-baseline", "test-partitions", "go-quality-parser", "gateway-go", "test", "test-timings", "floor", "test-extras", "guardrails-contract", "security", "sbom", "fuzz", "sast", "benchmark", "docker-smoke", "rust", "lean", "native-quality", "reuse", "discord-notify", "static-results", "security-results"]
 required_checks = ["Test (Python 3.11)", "Lint & Format"]
 
@@ -56,7 +56,7 @@ dialogue = "dcade191fe15536a0e833d642f3566fe1352b0cf8df3b984d62ad5f312725ced"
 "security-results" = ["security", "sast"]
 
 [job_sha256]
-"test-timings" = "875e90068df6b6929a864b3b1cc3127c5ba7024a2b0affbfcbe8261f7d9dd143"
+"test-timings" = "9470054f8c2b7b7b138550afb391731c5d72bf13766b725efcc1fbfee48afbbb"
 "test-timing-baseline" = "b0245022855e4d863a3a7fb8eea1a505d4dac5943a34cadc21b4f2a7f40438db"
 "go-quality-parser" = "875c382a78d6d8b58962ba1031112350796ae0db8abd53c042519874d4963cc7"
 "gateway-go" = "0dc10e116c8f296e3a8500695864df03d277f1f788d0b0d42ac2ade4f133f9e9"
