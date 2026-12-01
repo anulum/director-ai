@@ -105,7 +105,7 @@ silent degradation this ADR forbids.
 - No silent numerical degradation: a fallback ships only after a committed
   parity test proves bit-exactness against the Rust binary.
 
-## Rollout (phased — tracked in the internal BACKLOG, WS-B/ADR-1 lane)
+## Rollout of the hybrid accelerator policy
 
 1. This ADR + the `ARCHITECTURE.md` correction (records the decision, fixes the
    integrity defect). — **done 2026-07-07**

@@ -19,61 +19,26 @@ streaming safety, and verification signal functions. It exposes a Python
 API via PyO3 (FFI), providing a 14.2× speedup over the equivalent Python
 code for heuristic scoring operations.
 
-The Backfire Kernel is a **mandatory production accelerator**, not an optional
-add-on: `backfire-kernel` is pinned in `[project].dependencies`, so every
-install ships the compiled extension. In production, accelerated paths dispatch
-to Rust and refuse to silently degrade; the equivalent pure-Python reference
-implementations are retained and unit-tested but are not reached at runtime. See
-[Accelerator policy — Rust is mandatory in production (ADR-1)](#accelerator-policy--rust-is-mandatory-in-production-adr-1)
-for the authoritative statement of this behaviour.
+A base `director-ai` install supports the default guardrail without the
+Backfire extension. Install `director-ai[rust]` for Backfire and Rust-only
+capabilities. See the [Rust accelerator and Python fallback policy](#rust-accelerator-and-python-fallback-policy)
+to determine which paths require the extension.
 
 ---
 
-## Accelerator policy — Rust is mandatory in production (ADR-1)
+## Rust accelerator and Python fallback policy
 
-**Status:** Accepted — records the shipped v3.16.x behaviour.
-**Scope:** the `backfire_kernel` accelerator across all core and operational modules.
+[ADR-0001](adr/0001-rust-accelerator-hybrid-fallback.md) defines the dispatch
+rule per kernel. The `rust` extra supplies `backfire-kernel`. When the
+extension is absent, paths with a proven bit-exact Python implementation can
+use that implementation. The default heuristic review path is exercised
+without the extension by the [pure-Python CI job](../.github/workflows/ci-floor.yml).
 
-**Context.** `backfire-kernel` is a **mandatory runtime dependency** (pinned in
-`[project].dependencies`), not an optional extra — every `pip install
-director-ai` ships the compiled extension. Each accelerated module imports its
-Rust symbols behind a `try/except ImportError` guard purely so the module stays
-importable in an *unbuilt editable checkout* (type-checking, docs, tooling).
-Crucially, the availability flag is set **`True` in both branches**, and the
-`except` branch installs stub functions that **raise** `RuntimeError`:
-
-```python
-try:
-    from backfire_kernel import rust_entity_overlap, ...
-
-    _RUST_SIGNALS = True
-except ImportError:
-    _RUST_SIGNALS = True
-
-    def rust_entity_overlap(_claim: str, _source: str) -> float:
-        raise RuntimeError("backfire_kernel rust_entity_overlap is unavailable")
-```
-
-Rust-backed calls run inside `mandatory_execution()` (`core/mandatory.py`),
-which logs and **re-raises**: DIRECTOR-AI "treats declared accelerators … as
-required production capabilities … preventing silent fallback or degraded
-behaviour."
-
-**Decision.** In production the mandatory Rust path is always taken; a missing or
-unbuilt extension surfaces a clear `RuntimeError` rather than silently degrading.
-The equivalent **Python floor implementations are retained and unit-tested** —
-the fallback branches are exercised by monkeypatching `_RUST_* = False` (e.g.
-`tests/test_rust_fallback_floor.py`, `tests/test_rust_signals.py`), so every
-kernel keeps a verified pure-Python reference, but that path is unreachable at
-runtime with the flag hard-set to `True`.
-
-**Consequences.**
-1. A correct install always has Rust; there is no automatic production fallback.
-2. The GOTM "Python-floor" rule is satisfied at the *code and test* level — every
-   kernel has a tested Python implementation — while production mandates the
-   accelerated path.
-3. Where prose elsewhere in this document mentions a "Python fallback", it refers
-   to this tested floor, not to automatic runtime degradation.
+Native Rust capabilities require the extension. Some modules bind import
+stubs to keep the module importable and raise an error when a caller uses
+an unavailable capability. Where a
+mandatory path uses `mandatory_execution()`, the guard logs and re-raises
+the original error.
 
 ---
 
@@ -401,15 +366,13 @@ time, not at scoring time.
 
 ### Backend Registration
 
-The Rust backend is registered in Director-AI's backend registry under
-two aliases: `"rust"` and `"backfire"`. Both resolve to the same backend
-class.
+The `"rust"` and `"backfire"` entry points resolve to the same backend
+class. Creating an instance of that backend requires Backfire.
 
 ```python
 from director_ai.core.scoring.backends import get_backend
 
-backend_cls = get_backend("rust")  # works
-backend_cls = get_backend("backfire")  # also works
+assert get_backend("rust") is get_backend("backfire")
 ```
 
 ### CoherenceScorer Integration
@@ -417,45 +380,30 @@ backend_cls = get_backend("backfire")  # also works
 ```python
 from director_ai import CoherenceScorer
 
-# Explicit Rust backend
+# Requires director-ai[rust].
 scorer = CoherenceScorer(scorer_backend="rust", threshold=0.5)
 approved, score = scorer.review("context", "response")
-
-# backfire_kernel is a mandatory dependency, so the Rust backend is always
-# available in a correct install; an unbuilt extension raises rather than
-# silently substituting a Python scorer (see ADR-1 above).
-scorer = CoherenceScorer(scorer_backend="rust", threshold=0.5)
 ```
+
+If the extension is missing, the default scorer configuration permits
+heuristic scoring. With `strict_mode=True`, initialising a scorer that
+requests the Rust backend propagates the load failure.
 
 ### Signal Function Dispatch
 
-The `VerifiedScorer` checks for Rust signal availability at import time:
-
-```python
-try:
-    from backfire_kernel import (
-        rust_entity_overlap,
-        rust_negation_flip,
-        rust_numerical_consistency,
-        rust_traceability,
-    )
-
-    _RUST_SIGNALS = True
-except ImportError:
-    _RUST_SIGNALS = True  # mandatory: the stub below raises (see ADR-1)
-```
-
-The flag is `True` in both branches (see [ADR-1](#accelerator-policy--rust-is-mandatory-in-production-adr-1)):
-the verified scorer always dispatches to Rust in production, and a missing
-extension raises rather than degrading. The pure-Python signal implementations
-remain as a unit-tested floor, reached only by monkeypatching
-`_RUST_SIGNALS = False` in tests.
+The verified scorer imports its claim-signal functions from
+`core/scoring/_claim_signals.py`. That module keeps `_RUST_SIGNALS` enabled
+if the extension import fails and binds stubs for the missing functions.
+A verification call that reaches one of those stubs raises a `RuntimeError`
+with the installation command for the `rust` extra. The separately tested
+Python reference branches in that module are reached when the tests disable
+the Rust flag.
 
 ### Domain Kernel Dispatch (Operational Modules)
 
-Beyond the scorer kernels, DIRECTOR-AI now dispatches selected operational
-math paths to `backfire_kernel` where available, with deterministic
-Python fallback on import or runtime FFI errors:
+Selected operational modules also call Backfire. Dispatch depends on the
+module and operation. For example, the swarm scorer's mean and sum calls
+propagate errors from the mandatory Rust path.
 
 | Module | Rust function(s) | Purpose |
 |---|---|---|
@@ -471,12 +419,6 @@ Coverage enforcement lives in dedicated module tests:
 - `tests/test_swarm_equilibrium.py`
 - `tests/test_irreversibility.py`
 
-Each suite contains explicit assertions for:
-
-1. Rust path invocation when kernel symbols are available.
-2. Python fallback behaviour when FFI raises `TypeError`/runtime errors.
-3. Stable semantic output under deterministic seeded execution where applicable.
-
 ---
 
 ## Installation
@@ -489,18 +431,18 @@ pip install maturin
 maturin develop --release -m crates/backfire-ffi/Cargo.toml
 ```
 
-### From wheel (production)
+### From a published wheel
 
 ```bash
-pip install backfire-kernel
+pip install 'director-ai[rust]'
 ```
 
-### Requirements
+### Source build requirements
 
-- Rust toolchain (≥1.75, edition 2021)
-- maturin (≥1.12)
-- Python ≥3.11
-- PyO3 ≥0.22
+Use Python 3.11 or later. The
+[Backfire wheel workflow](../.github/workflows/wheels.yml) uses stable Rust. The
+[FFI package manifest](../backfire-kernel/crates/backfire-ffi/pyproject.toml)
+declares the maturin build requirement.
 
 ---
 
@@ -613,7 +555,7 @@ Tests cover:
 
 | Scenario                     | Behaviour                              |
 |------------------------------|----------------------------------------|
-| Rust extension unbuilt       | `RuntimeError` raised (mandatory; see ADR-1) |
+| Rust claim-signal call with the extension absent | `RuntimeError` with the command to install `director-ai[rust]` |
 | Invalid config               | `PyValueError` raised at construction  |
 | Callback exception           | Safe default (0.0), kernel continues   |
 | NaN/Inf score from callback  | Treated as 0.0 (conservative)          |
