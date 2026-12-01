@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — run_nca_synthetic_nli
 #!/usr/bin/env python3
-"""EXP-NCA-01: NCA-inspired synthetic NLI data for hallucination detection.
+"""Generate synthetic NLI data with neural cellular automata-inspired rules.
 
 Generates synthetic (document, claim, label) pairs using structured
 perturbation rules inspired by Neural Cellular Automata dynamics
@@ -39,9 +39,14 @@ import random
 import re
 import sys
 import time
+from collections.abc import Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING, TypedDict
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from transformers import EvalPrediction
 
 WORKDIR = Path(os.environ.get("DIRECTOR_WORKDIR", "/home/user/director-ai"))
 SYNTHETIC_DIR = WORKDIR / "data" / "nca_synthetic"
@@ -65,6 +70,22 @@ RULE_WEIGHTS = {
     "cross_doc_mix": 0.15,  # propagation: mix claims across docs → not_supported
     "temporal_shift": 0.10,  # local: change time references → not_supported
 }
+
+
+class SyntheticExample(TypedDict):
+    """A labelled premise and hypothesis with its generation rule."""
+
+    premise: str
+    hypothesis: str
+    label: int
+    rule: str
+
+
+class TrainingExample(TypedDict):
+    """A formatted FactCG input and its numeric label."""
+
+    text: str
+    label: int
 
 
 def _extract_sentences(text: str) -> list[str]:
@@ -98,6 +119,20 @@ def _rephrase_minor(sent: str, rng: random.Random) -> str:
 
 
 def rule_faithful(doc: str, rng: random.Random) -> tuple[str, int] | None:
+    """Extract and lightly rephrase a supported claim from the document.
+
+    Parameters
+    ----------
+    doc : str
+        Source text from which an eligible sentence is drawn.
+    rng : random.Random
+        Generator for sentence selection and optional rephrasing.
+
+    Returns
+    -------
+    tuple[str, int] or None
+        The claim and label 1, or None when no sentence qualifies.
+    """
     sents = _extract_sentences(doc)
     if not sents:
         return None
@@ -110,6 +145,22 @@ def rule_entity_swap(
     all_entities: list[str],
     rng: random.Random,
 ) -> tuple[str, int] | None:
+    """Replace one named entity to generate an unsupported claim.
+
+    Parameters
+    ----------
+    doc : str
+        Text containing the sentence to perturb.
+    all_entities : list[str]
+        Candidate replacements from the source corpus.
+    rng : random.Random
+        Generator used to choose the sentence, target and replacement.
+
+    Returns
+    -------
+    tuple[str, int] or None
+        The claim and label 0, or None when the inputs provide no replacement.
+    """
     sents = _extract_sentences(doc)
     if not sents:
         return None
@@ -123,6 +174,20 @@ def rule_entity_swap(
 
 
 def rule_quantity_shift(doc: str, rng: random.Random) -> tuple[str, int] | None:
+    """Change a selected quantity while preserving its surrounding text.
+
+    Parameters
+    ----------
+    doc : str
+        Text from which a sentence containing a number is selected.
+    rng : random.Random
+        Generator for the sentence, number and scale factor.
+
+    Returns
+    -------
+    tuple[str, int] or None
+        The claim and label 0, or None when no usable quantity is found.
+    """
     sents = _extract_sentences(doc)
     if not sents:
         return None
@@ -131,18 +196,33 @@ def rule_quantity_shift(doc: str, rng: random.Random) -> tuple[str, int] | None:
     if not numbers:
         return None
     target = rng.choice(numbers)
+    number = re.split(r"[^\d.]", target, maxsplit=1)[0]
     try:
-        num_val = float(re.match(r"[\d.]+", target).group())
+        num_val = float(number)
         factor = rng.choice([0.5, 0.7, 1.5, 2.0, 3.0])
         new_val = num_val * factor
         new_str = str(int(new_val)) if num_val == int(num_val) else f"{new_val:.1f}"
-        suffix = target[len(re.match(r"[\d.]+", target).group()) :]
+        suffix = target[len(number) :]
         return sent.replace(target, new_str + suffix, 1), 0
-    except (ValueError, AttributeError):
+    except ValueError:
         return None
 
 
 def rule_negation(doc: str, rng: random.Random) -> tuple[str, int] | None:
+    """Negate the first matching predicate in randomised rule order.
+
+    Parameters
+    ----------
+    doc : str
+        Text from which a sentence is selected.
+    rng : random.Random
+        Generator for that selection and the predicate order.
+
+    Returns
+    -------
+    tuple[str, int] or None
+        The claim and label 0, or None when no predicate can be negated.
+    """
     sents = _extract_sentences(doc)
     if not sents:
         return None
@@ -168,6 +248,22 @@ def rule_cross_doc_mix(
     other_docs: list[str],
     rng: random.Random,
 ) -> tuple[str, int] | None:
+    """Use a sentence from a sampled source as an unsupported claim.
+
+    Parameters
+    ----------
+    doc : str
+        Text used when there are no alternative documents.
+    other_docs : list[str]
+        Alternative documents from which a claim can be sampled.
+    rng : random.Random
+        Generator for source and sentence selection.
+
+    Returns
+    -------
+    tuple[str, int] or None
+        The chosen sentence and label 0, or None when no sentence qualifies.
+    """
     other = rng.choice(other_docs) if other_docs else doc
     other_sents = _extract_sentences(other)
     if not other_sents:
@@ -176,6 +272,20 @@ def rule_cross_doc_mix(
 
 
 def rule_temporal_shift(doc: str, rng: random.Random) -> tuple[str, int] | None:
+    """Replace a matched time reference to generate an unsupported claim.
+
+    Parameters
+    ----------
+    doc : str
+        Text from which a sentence is selected.
+    rng : random.Random
+        Generator for that selection and the temporal rule order.
+
+    Returns
+    -------
+    tuple[str, int] or None
+        The claim and label 0, or None when no temporal rule matches.
+    """
     sents = _extract_sentences(doc)
     if not sents:
         return None
@@ -200,7 +310,25 @@ def generate_synthetic_data(
     source_docs: list[str],
     n_samples: int = 50000,
     seed: int = 42,
-) -> list[dict]:
+) -> list[SyntheticExample]:
+    """Sample labelled perturbations until the count or attempt limit is met.
+
+    Parameters
+    ----------
+    source_docs : list[str]
+        Non-empty corpus of source documents.
+    n_samples : int
+        Requested number of generated records. At most five attempts per
+        requested record are made.
+    seed : int
+        Seed for rule and text selection. Repeat runs also need the same
+        input order and Python hash seed.
+
+    Returns
+    -------
+    list[SyntheticExample]
+        Ordered samples with premises limited to 2,000 characters.
+    """
     rng = random.Random(seed)
     all_entities = []
     for doc in source_docs[:1000]:
@@ -210,7 +338,7 @@ def generate_synthetic_data(
     rules = list(RULE_WEIGHTS.keys())
     weights = [RULE_WEIGHTS[r] for r in rules]
 
-    samples = []
+    samples: list[SyntheticExample] = []
     attempts = 0
     max_attempts = n_samples * 5
 
@@ -263,14 +391,30 @@ def generate_synthetic_data(
     return samples
 
 
-def generate_from_aggrefact(n_samples: int = 50000) -> list[dict]:
-    """Use AggreFact documents as source material."""
+def generate_from_aggrefact(n_samples: int = 50000) -> list[SyntheticExample]:
+    """Generate samples from unique AggreFact documents over 100 characters.
+
+    Parameters
+    ----------
+    n_samples : int
+        Requested number of generated records.
+
+    Returns
+    -------
+    list[SyntheticExample]
+        The records built from the local AggreFact JSONL file.
+
+    Raises
+    ------
+    SystemExit
+        The source file is absent.
+    """
     jsonl_path = WORKDIR / "benchmarks" / "aggrefact_test.jsonl"
     if not jsonl_path.exists():
         print(f"ERROR: {jsonl_path} not found")
         sys.exit(1)
 
-    docs = set()
+    docs: set[str] = set()
     with open(jsonl_path) as f:
         for line in f:
             row = json.loads(line)
@@ -278,15 +422,32 @@ def generate_from_aggrefact(n_samples: int = 50000) -> list[dict]:
             if len(doc) > 100:
                 docs.add(doc)
 
-    docs = list(docs)
     print(f"Source documents: {len(docs)} unique from AggreFact")
-    return generate_synthetic_data(docs, n_samples=n_samples)
+    return generate_synthetic_data(list(docs), n_samples=n_samples)
 
 
 # --- Stage 2: Fine-tuning ---
 
 
-def train_on_synthetic(data_path: Path):
+def train_on_synthetic(data_path: Path) -> dict[str, str | int | float]:
+    """Fine-tune FactCG on generated samples and record validation metrics.
+
+    Parameters
+    ----------
+    data_path : pathlib.Path
+        JSON array of samples produced by the generator.
+
+    Returns
+    -------
+    dict[str, str or int or float]
+        Training settings, split sizes, time in minutes and validation
+        balanced accuracy. The same record is written beside the checkpoint.
+
+    Raises
+    ------
+    SystemExit
+        The trained checkpoint was not written.
+    """
     import torch
     from datasets import Dataset
     from sklearn.metrics import balanced_accuracy_score
@@ -300,9 +461,9 @@ def train_on_synthetic(data_path: Path):
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     with open(data_path) as f:
-        raw = json.load(f)
+        raw: list[SyntheticExample] = json.load(f)
 
-    def format_row(row):
+    def format_row(row: SyntheticExample) -> TrainingExample:
         return {
             "text": TEMPLATE.format(text_a=row["premise"], text_b=row["hypothesis"]),
             "label": row["label"],
@@ -320,13 +481,19 @@ def train_on_synthetic(data_path: Path):
     tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL)
     model = AutoModelForSequenceClassification.from_pretrained(BASE_MODEL, num_labels=2)
 
-    def tok_fn(batch):
-        return tokenizer(batch["text"], truncation=True, max_length=512, padding=False)
+    def tok_fn(batch: dict[str, list[str]]) -> Mapping[str, object]:
+        encoded: Mapping[str, object] = tokenizer(
+            batch["text"],
+            truncation=True,
+            max_length=512,
+            padding=False,
+        )
+        return encoded
 
     train_data = train_data.map(tok_fn, batched=True, remove_columns=["text"])
     val_data = val_data.map(tok_fn, batched=True, remove_columns=["text"])
 
-    def compute_metrics(pred):
+    def compute_metrics(pred: EvalPrediction) -> dict[str, float]:
         labels = pred.label_ids
         preds = np.argmax(pred.predictions, axis=1)
         return {
@@ -342,7 +509,7 @@ def train_on_synthetic(data_path: Path):
         gradient_accumulation_steps=4,
         learning_rate=5e-6,
         weight_decay=0.01,
-        warmup_ratio=0.1,
+        warmup_steps=0.1,
         eval_strategy="epoch",
         save_strategy="epoch",
         save_total_limit=2,
@@ -375,7 +542,7 @@ def train_on_synthetic(data_path: Path):
         sys.exit(1)
     print(f"Model saved: {safetensors} ({safetensors.stat().st_size / 1e6:.0f} MB)")
 
-    result = {
+    result: dict[str, str | int | float] = {
         "dataset": "nca_synthetic",
         "base_model": BASE_MODEL,
         "learning_rate": 5e-6,
@@ -397,7 +564,8 @@ def train_on_synthetic(data_path: Path):
 # --- Stage 3: AggreFact scoring ---
 
 
-def score_on_aggrefact():
+def score_on_aggrefact() -> None:
+    """Score local AggreFact rows and store label-score pairs by dataset."""
     import torch
 
     sys.path.insert(0, str(WORKDIR))
@@ -412,7 +580,7 @@ def score_on_aggrefact():
 
     rows = _load_aggrefact_local()
     pred = _BinaryNLIPredictor(model_name=str(OUTPUT_DIR), max_length=512)
-    by_ds: dict = {}
+    by_ds: dict[str, list[tuple[int, float]]] = {}
     t0 = time.perf_counter()
 
     for i, row in enumerate(rows):
@@ -434,10 +602,16 @@ def score_on_aggrefact():
     torch.cuda.empty_cache()
 
 
-def main():
+def main() -> None:
+    """Run the selected generation, training, and scoring stages."""
     import argparse
 
-    parser = argparse.ArgumentParser(description="NCA synthetic NLI experiment")
+    parser = argparse.ArgumentParser(
+        description=(
+            "Generate synthetic natural language inference data with neural cellular "
+            "automata-inspired perturbations, fine-tune FactCG, and score it on AggreFact."
+        ),
+    )
     parser.add_argument("--generate-only", action="store_true")
     parser.add_argument("--train-only", action="store_true")
     parser.add_argument("--score-only", action="store_true")
