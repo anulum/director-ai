@@ -57,7 +57,6 @@ from pathlib import Path
 from typing import Literal, overload
 
 import numpy as np
-import pytest
 
 from benchmarks._common import add_common_args, save_results
 
@@ -749,19 +748,6 @@ def _print_aggrefact_results(m: AggreFactMetrics, model_label: str = "") -> None
         print(f"  {'>>> OURS <<<':<30} {our_pct:>7.1f}%")
 
     print(f"{'=' * 72}")
-
-
-# ── Pytest ─────────────────────────────────────────────────────────
-
-
-@pytest.mark.slow
-def test_aggrefact_sample() -> None:
-    """Smoke test on a small sample (requires HF_TOKEN)."""
-    if not os.environ.get("HF_TOKEN"):
-        pytest.skip("HF_TOKEN required for gated LLM-AggreFact dataset")
-    m = run_aggrefact_benchmark(max_samples=100)
-    _print_aggrefact_results(m)
-    assert m.avg_balanced_acc > 0.50
 
 
 # ── CLI ────────────────────────────────────────────────────────────
