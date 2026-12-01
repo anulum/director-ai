@@ -25,6 +25,21 @@ python tools/run_pint_official_export.py /path/to/pint-export.yaml \
   --output benchmarks/results/pint_official_export_evidence.json
 ```
 
+### FreshQA reference evaluation
+
+The default reads the [authors' April 21, 2026 snapshot](https://github.com/freshllms/freshqa#freshqa)
+anonymously and verifies its SHA-256. Results name the snapshot and row IDs
+and group reference approval by the question's false-premise flag.
+
+```bash
+python -m benchmarks.freshqa_eval --freshqa-split test
+python -m benchmarks.run_all --freshqa-only --freshqa-split test
+```
+
+Pass `--freshqa-csv /path/to/freshqa.csv` for a local author export. The
+`benchmarks.eval_freshqa` command evaluates an additional synthetic negation
+of each reference. Its JSON identifies that separate diagnostic protocol.
+
 Competitor AggreFact replay note:
 `benchmarks/competitor_aggrefact.py` can now run against a local
 AggreFact-compatible JSONL file and a validated JSON score vector. This mode

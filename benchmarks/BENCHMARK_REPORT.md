@@ -337,7 +337,7 @@ Reproduce: `python -m benchmarks.streaming_false_halt_bench`
 
 ## 5. RAGTruth & FreshQA (L40S, full datasets)
 
-### RAGTruth (2,700 samples, NLI-only)
+### Historical RAGTruth (2,700 samples, NLI-only)
 
 Source: `wandb/RAGTruth-processed` (HuggingFace). Task: detect hallucinations
 in LLM-generated summaries and responses.
@@ -350,6 +350,10 @@ in LLM-generated summaries and responses.
 | Precision | 39.3% |
 | F1 | 43.7% |
 | Avg latency | 2,650 ms/sample |
+
+The current shared runner supplies each row's context to the scorer and records
+the grounded run in `ragtruth_grounded_nli_results.json`. The full cloud suite
+saves its RAGTruth run as `ragtruth_cloud_nli_results.json`.
 
 ### FreshQA (600 samples, NLI-only)
 
@@ -369,14 +373,17 @@ reference answer can rebut a false premise. Measuring hallucination detection
 requires labels on the answers being scored. See the
 [FreshQA evaluation protocol](https://aclanthology.org/2024.findings-acl.813/).
 
-To rerun the procedure, use the command below. It downloads the current
-FreshQA spreadsheet export, which may differ from the archived input. The
-archived result preserves the aggregate counts.
+The model-backed reference evaluation uses the authors' pinned April 21,
+2026 CSV and writes its own result file. Its dataset digest and selected row
+IDs appear in the result. The archived result preserves the historical counts.
 
 ```bash
-pip install director-ai[nli] datasets
-python benchmarks/run_ragtruth_freshqa.py
+pip install 'director-ai[nli]'
+python -m benchmarks.freshqa_eval --nli
 ```
+
+Use `--freshqa-csv` with a local export to select a different snapshot. New
+results are saved as `freshqa_reference_nli_results.json`.
 
 ## 6. Cross-Platform Latency
 

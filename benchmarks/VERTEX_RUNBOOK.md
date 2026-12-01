@@ -221,6 +221,12 @@ binary predictions collapse above a `0.950` majority share. These gates
 catch misrouted templates and broken model loads before weak evidence is
 uploaded as a benchmark package.
 
+The RAGTruth package stage requires two reports from its current attempt.
+Its grounded response results are in `ragtruth_grounded_nli_results.json`.
+`freshqa_reference_nli_results.json` records FreshQA reference-answer
+approval. Check the stage metadata for a successful return code and match
+the recorded SHA-256 values before using either report as evidence.
+
 Results are isolated by model alias and stage:
 
 ```text

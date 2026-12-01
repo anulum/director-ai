@@ -11,16 +11,25 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Iterable
-from dataclasses import asdict, dataclass
+from collections.abc import Iterable, Iterator
+from contextlib import nullcontext
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
+from benchmarks._common import RESULTS_ENV
+from benchmarks._ragtruth_freshqa_artifacts import (
+    RAGTRUTH_FRESHQA_FILES,
+    RAGTRUTH_GROUNDED_RESULTS_FILE,
+    validate_ragtruth_freshqa_outputs,
+)
 from benchmarks.model_benchmark_packages import (
     ModelBenchmarkPackage,
     ModelEvidenceItem,
@@ -63,7 +72,6 @@ def build_run_items(
     stage_ids: set[str] | None = None,
 ) -> tuple[CampaignRunItem, ...]:
     """Expand the package manifest into isolated Vertex run items."""
-
     manifest = load_package_manifest()
     items: list[CampaignRunItem] = []
     for package in manifest.packages:
@@ -84,6 +92,7 @@ def _build_run_item(
     *,
     output_root: Path,
 ) -> CampaignRunItem:
+    """Bind a registry entry to its command and stage output location."""
     output_dir = output_root / package.model_alias / evidence.stage_id
     result_path = output_dir / _result_filename(evidence.stage_id)
     model_var = "${DIRECTOR_RESOLVED_NLI_MODEL}"
@@ -173,9 +182,10 @@ def _build_run_item(
 
 
 def _result_filename(stage_id: str) -> str:
+    """Return the primary report name used by the given stage."""
     return {
         "aggrefact_anchor_vertex": "aggrefact_scores.json",
-        "ragtruth_vertex": "ragtruth_nli_results.json",
+        "ragtruth_vertex": RAGTRUTH_GROUNDED_RESULTS_FILE,
         "halueval_vertex": "e2e_guardrail.json",
         "financebench_vertex": "finance_eval.json",
         "legal_contractnli_vertex": "legal_eval.json",
@@ -195,7 +205,6 @@ def run_campaign(
     upload: bool = True,
 ) -> tuple[StageResult, ...]:
     """Run every selected model package stage and optionally upload outputs."""
-
     output_root.mkdir(parents=True, exist_ok=True)
     _require_free_disk(output_root, min_free_gb)
     if upload and (not _is_supported_upload_uri(bucket_uri) or not prefix.strip()):
@@ -210,25 +219,8 @@ def run_campaign(
     )
     results: list[StageResult] = []
     for item in items:
-        result = _run_one(item, output_root=output_root)
-        uploaded = ()
-        if upload:
-            uploaded = _upload_tree(
-                bucket_uri=bucket_uri,
-                prefix=f"{prefix}/{item.model_alias}/{item.stage_id}",
-                root=item.output_dir,
-            )
         results.append(
-            StageResult(
-                model_alias=result.model_alias,
-                stage_id=result.stage_id,
-                evidence_id=result.evidence_id,
-                returncode=result.returncode,
-                elapsed_seconds=result.elapsed_seconds,
-                output_dir=result.output_dir,
-                uploaded_files=uploaded,
-                error=result.error,
-            )
+            _run_and_upload_stage(item, output_root, bucket_uri, prefix, upload=upload)
         )
         _require_free_disk(output_root, min_free_gb)
     summary_path = output_root / "campaign_summary.json"
@@ -237,17 +229,59 @@ def run_campaign(
         encoding="utf-8",
     )
     if upload:
-        _upload_tree(bucket_uri=bucket_uri, prefix=prefix, root=output_root)
+        _upload_tree(bucket_uri=bucket_uri, prefix=prefix, root=summary_path)
     return tuple(results)
 
 
+def _run_and_upload_stage(
+    item: CampaignRunItem,
+    output_root: Path,
+    bucket_uri: str,
+    prefix: str,
+    *,
+    upload: bool,
+) -> StageResult:
+    """Keep each combined benchmark attempt separate from previous results."""
+    combined = item.stage_id == "ragtruth_vertex"
+    workspace = (
+        TemporaryDirectory(prefix=".ragtruth-", dir=output_root)
+        if combined
+        else nullcontext(item.output_dir)
+    )
+    with workspace as directory:
+        current = Path(directory)
+        result = _run_one(replace(item, output_dir=current), output_root=output_root)
+        upload_source = current
+        if combined:
+            metadata = current / "stage_metadata.json"
+            artifacts = () if result.returncode else RAGTRUTH_FRESHQA_FILES
+            item.output_dir.mkdir(parents=True, exist_ok=True)
+            for filename in (*artifacts, metadata.name):
+                shutil.copy2(current / filename, item.output_dir / filename)
+            if result.returncode:
+                upload_source = metadata
+        uploaded = (
+            _upload_tree(
+                bucket_uri=bucket_uri,
+                prefix=f"{prefix}/{item.model_alias}/{item.stage_id}",
+                root=upload_source,
+            )
+            if upload
+            else ()
+        )
+    return replace(result, output_dir=str(item.output_dir), uploaded_files=uploaded)
+
+
 def _run_one(item: CampaignRunItem, *, output_root: Path) -> StageResult:
+    """Execute a single subprocess and record its validation outcome."""
     item.output_dir.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     env["DIRECTOR_SCORER_MODEL"] = item.model_alias
     env["DIRECTOR_NLI_MODEL"] = item.runtime_model
     env["DIRECTOR_SCORER_TEMPLATE"] = item.scorer_template
     env["DIRECTOR_RESOLVED_NLI_MODEL"] = _resolve_model_source(item.runtime_model)
+    if item.stage_id == "ragtruth_vertex":
+        env[RESULTS_ENV] = str(item.output_dir.resolve())
     env.setdefault("HF_HOME", "/workspace/cache/huggingface")
     env.setdefault("HF_DATASETS_CACHE", "/workspace/cache/hf-datasets")
     env.setdefault("TRANSFORMERS_CACHE", "/workspace/cache/transformers")
@@ -266,7 +300,8 @@ def _run_one(item: CampaignRunItem, *, output_root: Path) -> StageResult:
         check=False,
     )
     elapsed = time.perf_counter() - start
-    _move_stage_outputs(item.stage_id, item.output_dir)
+    if item.stage_id != "ragtruth_vertex":
+        _move_stage_outputs(item.stage_id, item.output_dir)
     validation_error = _validate_stage_output(item)
     returncode = completed.returncode if completed.returncode != 0 else 0
     error = "" if completed.returncode == 0 else f"returncode={completed.returncode}"
@@ -286,6 +321,11 @@ def _run_one(item: CampaignRunItem, *, output_root: Path) -> StageResult:
         "disk_free_gb": _free_gb(output_root),
         "validation_error": validation_error,
     }
+    if item.stage_id == "ragtruth_vertex" and returncode == 0:
+        metadata["artifact_sha256"] = {
+            name: hashlib.sha256((item.output_dir / name).read_bytes()).hexdigest()
+            for name in RAGTRUTH_FRESHQA_FILES
+        }
     (item.output_dir / "stage_metadata.json").write_text(
         json.dumps(metadata, indent=2),
         encoding="utf-8",
@@ -303,6 +343,9 @@ def _run_one(item: CampaignRunItem, *, output_root: Path) -> StageResult:
 
 
 def _validate_stage_output(item: CampaignRunItem) -> str:
+    """Return a diagnostic for missing or unusable benchmark evidence."""
+    if item.stage_id == "ragtruth_vertex":
+        return validate_ragtruth_freshqa_outputs(item.output_dir)
     if item.stage_id != "aggrefact_anchor_vertex":
         return ""
     result_path = item.output_dir / _result_filename(item.stage_id)
@@ -327,20 +370,25 @@ def _validate_stage_output(item: CampaignRunItem) -> str:
 
 
 def _move_stage_outputs(stage_id: str, output_dir: Path) -> None:
-    result_name = _result_filename(stage_id)
-    candidates = [
-        Path("benchmarks/results") / result_name,
-        Path("benchmarks/results/ragtruth_nli_results.json"),
-        Path("benchmarks/results/freshqa_nli_results.json"),
-    ]
-    for candidate in candidates:
-        if candidate.exists():
-            target = output_dir / candidate.name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(candidate), target)
+    """Collect the named result for stages with a legacy output location."""
+    candidate = Path("benchmarks/results") / _result_filename(stage_id)
+    target = output_dir / candidate.name
+    if candidate.is_file() and candidate.resolve() != target.resolve():
+        shutil.move(str(candidate), target)
+
+
+def _artifact_paths(root: Path) -> Iterator[tuple[Path, Path]]:
+    """Yield an individual artifact or all artifacts under a run directory."""
+    if root.is_file():
+        yield root, Path(root.name)
+    else:
+        for path in sorted(root.rglob("*")):
+            if path.is_file():
+                yield path, path.relative_to(root)
 
 
 def _upload_tree(*, bucket_uri: str, prefix: str, root: Path) -> tuple[str, ...]:
+    """Upload the selected stage artifacts or one result to the destination."""
     if bucket_uri.startswith("file://") or "://" not in bucket_uri:
         return _copy_tree_to_local_destination(
             destination_uri=bucket_uri,
@@ -355,11 +403,8 @@ def _upload_tree(*, bucket_uri: str, prefix: str, root: Path) -> tuple[str, ...]
     clean_prefix = prefix.strip("/")
     bucket = storage.Client().bucket(bucket_name)
     uploaded: list[str] = []
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
-        rel = path.relative_to(root).as_posix()
-        blob_name = f"{clean_prefix}/{rel}"
+    for path, rel in _artifact_paths(root):
+        blob_name = f"{clean_prefix}/{rel.as_posix()}"
         bucket.blob(blob_name).upload_from_filename(str(path))
         uploaded.append(f"gs://{bucket_name}/{blob_name}")
     return tuple(uploaded)
@@ -371,13 +416,11 @@ def _copy_tree_to_local_destination(
     prefix: str,
     root: Path,
 ) -> tuple[str, ...]:
+    """Copy the selected artifacts into the local upload destination."""
     destination_root = _local_destination_path(destination_uri)
     clean_prefix = prefix.strip("/")
     uploaded: list[str] = []
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
-        rel = path.relative_to(root)
+    for path, rel in _artifact_paths(root):
         target = destination_root / clean_prefix / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, target)
@@ -386,12 +429,14 @@ def _copy_tree_to_local_destination(
 
 
 def _local_destination_path(destination_uri: str) -> Path:
+    """Resolve the location of a local upload destination."""
     if destination_uri.startswith("file://"):
         return Path(destination_uri.removeprefix("file://")).expanduser()
     return Path(destination_uri).expanduser()
 
 
 def _is_supported_upload_uri(destination_uri: str) -> bool:
+    """Accept the object store and local destinations implemented by the runner."""
     return (
         destination_uri.startswith("gs://")
         or destination_uri.startswith("file://")
@@ -400,11 +445,13 @@ def _is_supported_upload_uri(destination_uri: str) -> bool:
 
 
 def _free_gb(path: Path) -> float:
+    """Return the filesystem's free capacity in GiB."""
     usage = shutil.disk_usage(path)
     return usage.free / 1024**3
 
 
 def _require_free_disk(path: Path, min_free_gb: float) -> None:
+    """Refuse an execution when free space falls below its floor."""
     free = _free_gb(path)
     if free < min_free_gb:
         raise RuntimeError(
@@ -413,17 +460,20 @@ def _require_free_disk(path: Path, min_free_gb: float) -> None:
 
 
 def _parse_csv(raw: str) -> set[str] | None:
+    """Parse an optional command-line selection set."""
     values = {part.strip() for part in raw.split(",") if part.strip()}
     return values or None
 
 
 def _summarise(results: Iterable[StageResult]) -> int:
+    """Print stage outcomes and flag any failed execution."""
     failures = [result for result in results if result.returncode != 0]
     print(json.dumps([asdict(result) for result in results], indent=2))
     return 1 if failures else 0
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the requested campaign and return its process status."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-root", type=Path, default=Path("/workspace/output"))
     parser.add_argument(

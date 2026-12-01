@@ -137,7 +137,7 @@ result_files = [
   "benchmarks/results/freshqa_nli_results.json",
 ]
 metrics = ["catch_rate", "false_positive_rate", "precision", "f1", "avg_latency_ms"]
-claim_boundary = "Report RAGTruth catch rate with its FPR. The archived FreshQA metric keys use a question-level premise flag as ground truth and describe rejection by question category. Answer-level hallucination labels are required to measure FreshQA hallucination detection."
+claim_boundary = "Report historical RAGTruth catch rate with its FPR. The current grounded RAGTruth runner writes a separate output. The archived FreshQA metric keys use a question-level premise flag as ground truth and describe rejection by question category. Answer-level hallucination labels are required to measure FreshQA hallucination detection."
 
 [[benchmark_mode_cards]]
 id = "pure_nli_fever_prepared"
@@ -209,9 +209,9 @@ label_fields = ["source_text", "response", "hallucination_labels_processed"]
 [[datasets]]
 id = "freshqa"
 name = "FreshQA"
-source = "FreshQA Google Sheets CSV export identified by FRESHQA_SHEET_ID in the historical runner"
+source = "Authors' FreshQA November 24, 2025 spreadsheet selected by the historical runner"
 split = "600 questions in the archived run"
-access = "Public spreadsheet download. The runner fetches the current export, which may differ from the input to the archived run."
+access = "Public spreadsheet download. The current runner uses the pinned April 21, 2026 export and saves a separate reference-approval result."
 local_cache = []
 size_note = "600 primary reference answers to 148 false-premise questions and 452 other questions. The premise flag is question metadata."
 label_fields = ["question", "false_premise"]
@@ -411,7 +411,7 @@ result_files = [
   "benchmarks/results/freshqa_nli_results.json",
 ]
 metrics = ["catch_rate", "false_positive_rate", "precision", "f1", "avg_latency_ms"]
-notes = "Report RAGTruth catch rate with its FPR. FreshQA archive counts measure primary reference-answer rejection by question category. The historical catch_rate and false_positive_rate keys are rejection rates for false-premise and other questions, respectively."
+notes = "Report historical RAGTruth catch rate with its FPR. FreshQA archive counts measure primary reference-answer rejection by question category. The historical catch_rate and false_positive_rate keys are rejection rates for false-premise and other questions, respectively. The command writes new grounded RAGTruth and FreshQA reference-approval results separately from these archives."
 
 [[public_accuracy_tables]]
 id = "docs_site_benchmark_runner_matrix"

@@ -32,6 +32,7 @@ import logging
 import os
 import sys
 import time
+from collections.abc import Mapping
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -46,14 +47,16 @@ RESULTS_DIR = Path(__file__).parent / "results"
 RESULTS_DIR.mkdir(exist_ok=True)
 
 
-def _save(data: dict, name: str) -> None:
+def _save(data: Mapping[str, object], name: str) -> None:
+    """Save the existing cloud suite output."""
     path = RESULTS_DIR / name
     with open(path, "w") as f:
         json.dump(data, f, indent=2)
     logger.info("Saved %s (%d bytes)", path, path.stat().st_size)
 
 
-def _gpu_info() -> dict:
+def _gpu_info() -> dict[str, object]:
+    """Report the available CUDA device."""
     import torch
 
     if not torch.cuda.is_available():
@@ -66,13 +69,19 @@ def _gpu_info() -> dict:
     }
 
 
-def bench_ragtruth() -> None:
-    logger.info("=== RAGTruth (NLI, full dataset) ===")
+def bench_ragtruth(*, max_samples: int | None = None) -> None:
+    """Evaluate RAGTruth responses with the model-backed scorer."""
+    logger.info("=== RAGTruth (NLI) ===")
+    from benchmarks._common import save_results
     from benchmarks.e2e_eval import print_e2e_results
     from benchmarks.ragtruth_eval import run_ragtruth
 
     t0 = time.time()
-    m = run_ragtruth(use_nli=True)
+    m = run_ragtruth(
+        max_samples=max_samples,
+        use_nli=True,
+        nli_model=os.environ.get("DIRECTOR_NLI_MODEL"),
+    )
     elapsed = time.time() - t0
     print_e2e_results(m)
     result = {
@@ -81,24 +90,45 @@ def bench_ragtruth() -> None:
         **m.to_dict(),
     }
     result["hw"] = _gpu_info()
-    _save(result, "ragtruth_nli_results.json")
+    save_results(result, "ragtruth_cloud_nli_results.json")
 
 
-def bench_freshqa() -> None:
-    logger.info("=== FreshQA (NLI, full dataset) ===")
-    from benchmarks.e2e_eval import print_e2e_results
-    from benchmarks.freshqa_eval import run_freshqa
+def bench_freshqa(
+    *,
+    csv_path: Path | None = None,
+    split: str = "all",
+    max_samples: int | None = None,
+) -> None:
+    """Run the model-backed FreshQA reference-answer stage."""
+    logger.info("=== FreshQA reference answers (NLI) ===")
+    from benchmarks._common import save_results
+    from benchmarks.freshqa_eval import (
+        REFERENCE_NLI_RESULTS_FILE,
+        print_reference_results,
+        run_freshqa,
+    )
 
     t0 = time.time()
-    m = run_freshqa(use_nli=True)
+    m = run_freshqa(
+        use_nli=True,
+        nli_model=os.environ.get("DIRECTOR_NLI_MODEL"),
+        csv_path=csv_path,
+        split=split,
+        max_samples=max_samples,
+    )
     elapsed = time.time() - t0
-    print_e2e_results(m)
-    result = {"benchmark": "FreshQA-NLI", "elapsed_s": round(elapsed, 1), **m.to_dict()}
+    print_reference_results(m)
+    result = {
+        "benchmark": "FreshQA reference approval",
+        "elapsed_s": round(elapsed, 1),
+        **m.to_dict(),
+    }
     result["hw"] = _gpu_info()
-    _save(result, "freshqa_nli_results.json")
+    save_results(result, REFERENCE_NLI_RESULTS_FILE)
 
 
 def bench_hybrid_claude() -> None:
+    """Evaluate the hybrid scorer with the Claude judge."""
     logger.info("=== E2E Hybrid: NLI + Claude judge (300 traces) ===")
     from benchmarks.e2e_eval import print_e2e_results, run_e2e_benchmark
 
@@ -124,6 +154,7 @@ def bench_hybrid_claude() -> None:
 
 
 def bench_hybrid_openai() -> None:
+    """Evaluate the hybrid scorer with the OpenAI judge."""
     logger.info("=== E2E Hybrid: NLI + GPT-4o-mini judge (300 traces) ===")
     from benchmarks.e2e_eval import print_e2e_results, run_e2e_benchmark
 
@@ -149,6 +180,7 @@ def bench_hybrid_openai() -> None:
 
 
 def bench_aggrefact_l40s() -> None:
+    """Run the full AggreFact sweep and retain the device information."""
     logger.info("=== AggreFact sweep (29K samples, L40S latency) ===")
     from benchmarks.aggrefact_eval import (
         _print_aggrefact_results,
@@ -169,6 +201,7 @@ def bench_aggrefact_l40s() -> None:
 
 
 def main() -> None:
+    """Run the configured cloud stages and record each stage's outcome."""
     logger.info("GPU info: %s", json.dumps(_gpu_info()))
     logger.info("ANTHROPIC_API_KEY set: %s", bool(os.environ.get("ANTHROPIC_API_KEY")))
     logger.info("OPENAI_API_KEY set: %s", bool(os.environ.get("OPENAI_API_KEY")))

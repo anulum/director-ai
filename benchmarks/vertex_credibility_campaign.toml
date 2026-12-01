@@ -39,10 +39,13 @@ claim_boundary = "Default global-threshold FactCG NLI claim only."
 stage_id = "ragtruth_vertex"
 title = "RAGTruth groundedness rerun"
 purpose = "Fresh Vertex rerun of RAG hallucination detection evidence for retrieval-grounded claims."
-dataset_ids = ["ragtruth"]
+dataset_ids = ["ragtruth", "freshqa"]
 runner = "benchmarks/run_ragtruth_freshqa.py"
 command = "python benchmarks/run_ragtruth_freshqa.py"
-expected_outputs = ["benchmarks/results/ragtruth_nli_results.json"]
+expected_outputs = [
+  "benchmarks/results/ragtruth_grounded_nli_results.json",
+  "benchmarks/results/freshqa_reference_nli_results.json",
+]
 primary_metrics = ["catch_rate", "false_positive_rate", "precision", "f1", "total"]
 requires_gated_access = false
 requires_predictions = false

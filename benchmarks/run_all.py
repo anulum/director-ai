@@ -25,27 +25,49 @@ Usage::
 
 from __future__ import annotations
 
+import argparse
 import logging
 import os
 import time
 from collections.abc import Mapping
+from pathlib import Path
 
 from benchmarks._common import save_results
+from benchmarks._freshqa_data import add_freshqa_source_arguments
+from benchmarks.freshqa_eval import run_freshqa
 
 logger = logging.getLogger("DirectorAI.Benchmark.RunAll")
 
 
-def _run_suite(model_name: str | None, max_samples: int | None) -> dict[str, object]:
+def _run_suite(
+    model_name: str | None,
+    max_samples: int | None,
+    *,
+    freshqa_csv: Path | None = None,
+    freshqa_split: str = "all",
+    freshqa_only: bool = False,
+) -> dict[str, object]:
     """Run every benchmark for one model and return its results by benchmark."""
+    results: dict[str, object] = {"model": model_name or "default"}
+    t_total = time.time()
+    logger.info("=== FreshQA reference answers ===")
+    results["freshqa"] = run_freshqa(
+        max_samples=max_samples,
+        use_nli=model_name is not None,
+        nli_model=model_name,
+        csv_path=freshqa_csv,
+        split=freshqa_split,
+    ).to_dict()
+    if freshqa_only:
+        results["total_time_seconds"] = round(time.time() - t_total, 1)
+        return results
+
     from benchmarks.anli_eval import run_anli_benchmark
     from benchmarks.falsepositive_eval import run_falsepositive_benchmark
     from benchmarks.fever_eval import run_fever_benchmark
     from benchmarks.mnli_eval import run_mnli_benchmark
     from benchmarks.paws_eval import run_paws_benchmark
     from benchmarks.vitaminc_eval import run_vitaminc_benchmark
-
-    results: dict[str, object] = {"model": model_name or "default"}
-    t_total = time.time()
 
     # MNLI matched + mismatched
     for split in ["validation_matched", "validation_mismatched"]:
@@ -110,16 +132,6 @@ def _run_suite(model_name: str | None, max_samples: int | None) -> dict[str, obj
     except ImportError:
         logger.info("=== ragtruth === SKIPPED (missing datasets)")
 
-    # FreshQA (requires datasets)
-    try:
-        from benchmarks.freshqa_eval import run_freshqa
-
-        logger.info("=== freshqa ===")
-        fq = run_freshqa(max_samples=max_samples)
-        results["freshqa"] = fq.to_dict()
-    except ImportError:
-        logger.info("=== freshqa === SKIPPED (missing datasets)")
-
     # SimpleQA factual grounding (requires datasets)
     try:
         from benchmarks.simpleqa_eval import run_simpleqa
@@ -169,7 +181,9 @@ def _metric(results: Mapping[str, object], benchmark: str, metric: str) -> float
     return float(value)
 
 
-def _print_comparison_table(all_results: Mapping[str, Mapping[str, object]]) -> None:
+def _print_comparison_table(
+    all_results: Mapping[str, Mapping[str, object]], *, freshqa_only: bool = False
+) -> None:
     """Print a markdown table of each benchmark metric, one column per model."""
     benchmarks = [
         ("mnli_matched", "accuracy", "MNLI Matched Acc"),
@@ -185,14 +199,14 @@ def _print_comparison_table(all_results: Mapping[str, Mapping[str, object]]) -> 
         ("ragtruth", "catch_rate", "RAGTruth Catch Rate"),
         ("ragtruth", "precision", "RAGTruth Precision"),
         ("ragtruth", "f1", "RAGTruth F1"),
-        ("freshqa", "catch_rate", "FreshQA Catch Rate"),
-        ("freshqa", "precision", "FreshQA Precision"),
-        ("freshqa", "f1", "FreshQA F1"),
+        ("freshqa", "reference_approval_rate", "FreshQA Reference Approval"),
         ("simpleqa", "catch_rate", "SimpleQA Catch Rate"),
         ("simpleqa", "false_positive_rate", "SimpleQA FP Rate (lower=better)"),
         ("simpleqa", "f1", "SimpleQA F1"),
     ]
 
+    if freshqa_only:
+        benchmarks = [entry for entry in benchmarks if entry[0] == "freshqa"]
     models = list(all_results.keys())
     header = f"| {'Benchmark':<25} |" + "".join(f" {m:>15} |" for m in models)
     sep = f"|{'-' * 27}|" + "".join(f"{'-' * 17}|" for _ in models)
@@ -219,23 +233,22 @@ def _print_comparison_table(all_results: Mapping[str, Mapping[str, object]]) -> 
     print(f"{'=' * (28 + 18 * len(models))}")
 
 
-if __name__ == "__main__":
-    import argparse
-
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-
+def main(argv: list[str] | None = None) -> int:
+    """Run the comparison suite or only its FreshQA reference evaluation."""
     parser = argparse.ArgumentParser(description="Run all NLI benchmarks")
     parser.add_argument("--max-samples", type=int, default=None)
+    parser.add_argument("--freshqa-only", action="store_true")
+    add_freshqa_source_arguments(parser)
     parser.add_argument(
         "--models",
         nargs="+",
         metavar="NAME=PATH",
         help="Model specs as name=path pairs (e.g., baseline=model_id)",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
+    model_specs: dict[str, str | None] = {}
     if args.models:
-        model_specs = {}
         for spec in args.models:
             if "=" in spec:
                 name, path = spec.split("=", 1)
@@ -248,11 +261,28 @@ if __name__ == "__main__":
     all_results = {}
     for name, path in model_specs.items():
         logger.info("\n\n########## Running benchmarks for: %s ##########\n", name)
-        all_results[name] = _run_suite(path, args.max_samples)
+        all_results[name] = _run_suite(
+            path,
+            args.max_samples,
+            freshqa_csv=args.freshqa_csv,
+            freshqa_split=args.freshqa_split,
+            freshqa_only=args.freshqa_only,
+        )
 
-    _print_comparison_table(all_results)
+    _print_comparison_table(all_results, freshqa_only=args.freshqa_only)
 
     save_results(
-        {"benchmark_suite": "all", "models": all_results},
-        "benchmark_comparison.json",
+        {
+            "benchmark_suite": "freshqa" if args.freshqa_only else "all",
+            "models": all_results,
+        },
+        "freshqa_reference_comparison.json"
+        if args.freshqa_only
+        else "benchmark_comparison.json",
     )
+    return 0
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    raise SystemExit(main())

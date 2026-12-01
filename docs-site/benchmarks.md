@@ -381,6 +381,16 @@ The [FreshQA evaluation protocol](https://aclanthology.org/2024.findings-acl.813
 credits correct rebuttals. Measuring hallucination detection requires labels on
 the answers being scored.
 
+The current runner reads the [authors' April 21, 2026 snapshot](https://github.com/freshllms/freshqa#freshqa)
+anonymously. It records the export's SHA-256 and selected row IDs, then reports
+approval counts for primary references grouped by question premise. Use
+`--freshqa-csv` to supply a local author export.
+
+```bash
+python -m benchmarks.freshqa_eval --freshqa-split test
+python -m benchmarks.run_all --freshqa-only --freshqa-split test
+```
+
 ### SimpleQA (factual grounding)
 
 [SimpleQA](https://arxiv.org/abs/2411.04368) (OpenAI, Wei et al. 2024) ships 4,326 short fact-seeking questions, each with one graded reference answer — `(problem, answer)` pairs, not graded model outputs. The `benchmarks/simpleqa_eval.py` harness turns this into a guardrail evaluation by grounding each question's gold answer and scoring two responses: the gold answer (a grounded positive that should be approved) and the gold answer of a different question (a real, fluent, factually wrong negative that should be halted). Only the pairing is constructed; both responses are genuine SimpleQA strings.
@@ -505,7 +515,7 @@ All scripts in `benchmarks/`. Run each with `python -m benchmarks.<name>`.
 | `aggrefact_eval --sweep` | LLM-AggreFact (29K) | Balanced accuracy | **75.6%** |
 | `e2e_eval --nli` | HaluEval (300) | Catch rate / F1 | **46.7% / 51.3%** |
 | `e2e_eval --hybrid` | HaluEval (600) | Catch rate / F1 | **90.7% / 71.2%** |
-| `run_ragtruth_freshqa` | RAGTruth (2,700) | Catch rate | **71.8%** |
+| `run_ragtruth_freshqa` | RAGTruth (2,700) | Historical catch rate | **71.8%** |
 | `run_ragtruth_freshqa` | FreshQA (600 reference answers) | Historical rejection by question category | 146/148 false-premise, 442/452 other |
 | `latency_bench` | N/A | Per-pair ms | **0.9 ms (Ada)** |
 | `gpu_bench` | N/A | Cross-GPU ms | **6 GPUs** |
