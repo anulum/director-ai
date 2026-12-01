@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import stat
@@ -20,6 +21,12 @@ from tools.test_surface_policy_manifest import KNOWN_TEST_SURFACE_CLASSIFICATION
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "tools" / "run_lite_scorer_v2_eval.py"
+ONNX_BINDING = {
+    "model_file": "model_quantized.onnx",
+    "sha256": hashlib.sha256(b"onnx-bytes").hexdigest(),
+    "precision": "int8",
+    "int8_reduce_range": True,
+}
 
 
 def _write_run_manifest(root: Path) -> Path:
@@ -86,10 +93,14 @@ def _write_onnx_artifact(root: Path) -> Path:
     artifact = root / "MODELS" / "lite-scorer-v2" / "onnx" / "model_quantized.onnx"
     artifact.parent.mkdir(parents=True, exist_ok=True)
     artifact.write_bytes(b"onnx-bytes")
+    (artifact.parent / "director_onnx_manifest.json").write_text(
+        json.dumps({"schema": "director-ai.onnx-export.v1", **ONNX_BINDING}),
+        encoding="utf-8",
+    )
     return artifact
 
 
-def _write_uv_eval_shim(root: Path) -> Path:
+def _write_uv_eval_shim(root: Path, *, wrong_binding: bool = False) -> Path:
     """Write a protocol-preserving uv shim that materialises eval JSON."""
     bin_dir = root / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
@@ -110,6 +121,9 @@ try:
 except (ValueError, IndexError) as exc:
     raise SystemExit("missing --output") from exc
 output.parent.mkdir(parents=True, exist_ok=True)
+artifact = pathlib.Path(sys.argv[sys.argv.index("--onnx-artifact") + 1])
+binding = json.loads((artifact.parent / "director_onnx_manifest.json").read_text())
+binding.pop("schema")
 output.write_text(json.dumps({
     "heldout_eval_balanced_accuracy": 0.71,
     "heldout_eval_rows": 1000,
@@ -117,6 +131,7 @@ output.write_text(json.dumps({
     "latency_p50_ms": 2.4,
     "latency_p95_ms": 4.8,
     "latency_sample_count": 100,
+    "onnx_binding": binding,
 }) + "\\n", encoding="utf-8")
 argv_receipt = pathlib.Path("benchmarks/results/lite_scorer_v2_eval_argv.json")
 argv_receipt.parent.mkdir(parents=True, exist_ok=True)
@@ -125,6 +140,15 @@ argv_receipt.write_text(json.dumps(sys.argv[1:]) + "\\n", encoding="utf-8")
         encoding="utf-8",
     )
     shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
+    if wrong_binding:
+        script = shim.read_text(encoding="utf-8")
+        shim.write_text(
+            script.replace(
+                '"onnx_binding": binding,',
+                '"onnx_binding": {**binding, "sha256": "0" * 64},',
+            ),
+            encoding="utf-8",
+        )
     return bin_dir
 
 
@@ -187,10 +211,14 @@ def test_lite_scorer_v2_eval_runner_cli_records_evaluation_receipt(
         "benchmarks/heldout/lite_scorer_v2.jsonl",
         "--model-path",
         "MODELS/lite-scorer-v2/onnx",
+        "--onnx-artifact",
+        "MODELS/lite-scorer-v2/onnx/model_quantized.onnx",
         "--latency-sample-count",
         "100",
         "--output",
         "benchmarks/results/lite_scorer_v2_eval.json",
+        "--int8-range",
+        "reduced",
     ]
     assert payload == {
         "command": expected_command,
@@ -203,6 +231,7 @@ def test_lite_scorer_v2_eval_runner_cli_records_evaluation_receipt(
             .stat()
             .st_size,
         },
+        "onnx_binding": ONNX_BINDING,
         "public_score_claim": False,
         "schema_version": "1.0.0",
         "status": "recorded",
@@ -226,3 +255,31 @@ def test_lite_scorer_v2_eval_runner_cli_rejects_missing_onnx(
         "Lite Scorer v2 ONNX artifact is missing: "
         "MODELS/lite-scorer-v2/onnx/model_quantized.onnx"
     ) in result.stderr
+
+
+def test_lite_scorer_v2_eval_runner_cli_rejects_unbound_output(tmp_path: Path) -> None:
+    """A fresh evaluation must identify the locally verified export."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    artifact = _write_onnx_artifact(tmp_path)
+    shim_dir = _write_uv_eval_shim(tmp_path, wrong_binding=True)
+    env = os.environ.copy()
+    env["PATH"] = f"{shim_dir}{os.pathsep}{env['PATH']}"
+
+    result = _run_eval_cli(tmp_path, manifest=manifest, env=env)
+    assert result.returncode == 1
+    assert "evaluated ONNX artifact does not match the export" in result.stderr
+
+    selected = manifest.with_name("full_range.toml")
+    selected.write_text(
+        manifest.read_text(encoding="utf-8") + "int8_reduce_range = false\n",
+        encoding="utf-8",
+    )
+    result = _run_eval_cli(tmp_path, manifest=selected, env=env)
+    assert result.returncode == 1
+    assert "ONNX artifact does not match run plan policy" in result.stderr
+
+    artifact.write_bytes(b"changed")
+    result = _run_eval_cli(tmp_path, manifest=manifest, env=env)
+    assert result.returncode == 1
+    assert "digest does not match its manifest" in result.stderr

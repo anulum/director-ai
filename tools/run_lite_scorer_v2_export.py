@@ -176,12 +176,17 @@ def run_lite_scorer_v2_export(
         raise ExportError(f"ONNX export command completed but {artifact} is missing")
     if artifact_status["size_bytes"] <= 0:
         raise ExportError(f"ONNX export command completed but {artifact} is empty")
+    try:
+        binding = _PLANNER.inspect_planned_onnx_artifact(root, plan, Path(artifact))
+    except (OSError, ValueError) as exc:
+        raise ExportError(str(exc)) from exc
 
     return {
         "schema_version": "1.0.0",
         "status": "recorded",
         "command": command,
         "onnx_artifact": artifact_status,
+        "onnx_binding": binding,
         "public_score_claim": False,
     }
 

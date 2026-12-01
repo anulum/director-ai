@@ -17,7 +17,10 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from director_ai.core.scoring.distilled_scorer import OnnxArtifactEvidence
 
 TOOLS_DIR = Path(__file__).resolve().parent
 VALIDATOR = TOOLS_DIR / "validate_lite_scorer_v2_plan.py"
@@ -34,6 +37,10 @@ validate_lite_scorer_v2_plan = cast(
     Callable[[Path], list[str]],
     VALIDATOR_MODULE.validate_lite_scorer_v2_plan,
 )
+inspect_lite_scorer_v2_run_export = cast(
+    "Callable[[Path, Path, Path], OnnxArtifactEvidence]",
+    VALIDATOR_MODULE.inspect_lite_scorer_v2_run_export,
+)
 EVAL_RESULT_FIELDS = {
     "heldout_eval_dataset",
     "heldout_eval_rows",
@@ -47,6 +54,8 @@ EVAL_RESULT_FIELDS = {
 
 @dataclass(frozen=True)
 class EvidenceRecord:
+    """Local artifacts and evaluation measurements for one evidence packet."""
+
     student_candidate: str
     student_artifact: Path
     teacher_artifact: Path
@@ -63,6 +72,7 @@ class EvidenceRecord:
     latency_p50_ms: float
     latency_p95_ms: float
     output: Path = DEFAULT_EVIDENCE_PACKET
+    onnx_binding: OnnxArtifactEvidence | None = None
 
 
 def _sha256(path: Path) -> str:
@@ -136,6 +146,8 @@ def _validate_record_inputs(root: Path, record: EvidenceRecord) -> list[str]:
 
 
 def _render_packet(root: Path, record: EvidenceRecord) -> str:
+    """Render the measured values and verified export identity as TOML."""
+    binding = record.onnx_binding
     student_artifact = (
         record.student_artifact
         if record.student_artifact.is_absolute()
@@ -189,8 +201,18 @@ def _render_packet(root: Path, record: EvidenceRecord) -> str:
         ("heldout_eval_threshold", repr(record.heldout_eval_threshold)),
         ("onnx_export_status", _toml_string("recorded")),
         ("onnx_artifact_path", _toml_string(_display_path(root, record.onnx_artifact))),
-        ("onnx_artifact_sha256", _toml_string(_sha256(onnx_artifact))),
-        ("quantized_latency_status", _toml_string("recorded")),
+        (
+            "onnx_artifact_sha256",
+            _toml_string(binding["sha256"] if binding else _sha256(onnx_artifact)),
+        ),
+        (
+            "quantized_latency_status",
+            _toml_string(
+                "recorded"
+                if binding is None or binding["precision"] == "int8"
+                else "pending"
+            ),
+        ),
         ("latency_backend", _toml_string(record.latency_backend)),
         ("latency_device", _toml_string(record.latency_device)),
         ("latency_sample_count", str(record.latency_sample_count)),
@@ -215,6 +237,14 @@ def _render_packet(root: Path, record: EvidenceRecord) -> str:
             ),
         ),
     ]
+    if binding is not None:
+        fields.append(
+            ("onnx_evaluated_model_file", _toml_string(binding["model_file"]))
+        )
+        fields.append(("onnx_precision", _toml_string(binding["precision"])))
+        reduce_range = binding["int8_reduce_range"]
+        if reduce_range is not None:
+            fields.append(("onnx_int8_reduce_range", str(reduce_range).lower()))
     # REUSE-IgnoreStart
     header = [
         "# SPDX-License-Identifier: Apache-2.0",
@@ -293,10 +323,31 @@ def record_lite_scorer_v2_evidence_from_eval_result(
     latency_backend: str,
     latency_device: str,
     output: Path = DEFAULT_EVIDENCE_PACKET,
+    run_manifest: Path | None = None,
 ) -> list[str]:
+    """Record evaluator JSON and verify its ONNX binding against the run plan."""
     payload, errors = _load_eval_result(eval_result)
     if errors:
         return errors
+
+    binding = None
+    if run_manifest is not None or "onnx_binding" in payload:
+        from director_ai.core.scoring.distilled_scorer import (
+            inspect_bound_onnx_artifact,
+        )
+
+        try:
+            binding = (
+                inspect_lite_scorer_v2_run_export(root, onnx_artifact, run_manifest)
+                if run_manifest is not None
+                else inspect_bound_onnx_artifact(root / onnx_artifact)
+            )
+        except (OSError, ValueError) as exc:
+            return [f"{eval_result}: {exc}"]
+        if payload.get("onnx_binding") != binding:
+            return [f"{eval_result}: evaluated ONNX artifact does not match the export"]
+        if latency_backend.casefold() != "onnxruntime":
+            return [f"{eval_result}: manifest-bound latency uses ONNX Runtime"]
 
     rows, row_errors = _integer(payload, eval_result, "heldout_eval_rows")
     balanced_accuracy, ba_errors = _number(
@@ -347,6 +398,7 @@ def record_lite_scorer_v2_evidence_from_eval_result(
         latency_p50_ms=latency_p50_ms,
         latency_p95_ms=latency_p95_ms,
         output=output,
+        onnx_binding=binding,
     )
     return record_lite_scorer_v2_evidence(root, record)
 
@@ -355,6 +407,9 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Repository root")
     parser.add_argument("--eval-result", type=Path)
+    parser.add_argument(
+        "--run-manifest", type=Path, help="Require evidence matching this run manifest"
+    )
     parser.add_argument(
         "--student-candidate", required=True, choices=sorted(REQUIRED_STUDENTS)
     )
@@ -395,6 +450,9 @@ def _missing_manual_args(args: argparse.Namespace) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+    if args.run_manifest is not None and args.eval_result is None:
+        print("--run-manifest requires --eval-result", file=sys.stderr)
+        return 1
     if args.eval_result is not None:
         errors = record_lite_scorer_v2_evidence_from_eval_result(
             root=args.root,
@@ -408,6 +466,7 @@ def main(argv: list[str] | None = None) -> int:
             latency_backend=args.latency_backend,
             latency_device=args.latency_device,
             output=args.output,
+            run_manifest=args.run_manifest,
         )
         if errors:
             for error in errors:

@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +46,17 @@ evidence_packet = "benchmarks/lite_scorer_v2_evidence_packet.toml"
     )
 
 
+def _write_run_manifest(root: Path) -> Path:
+    """Use the maintained manifest and its required local training entry point."""
+    relative = Path("benchmarks/lite_scorer_v2_run_manifest.toml")
+    manifest = root / relative
+    shutil.copyfile(ROOT / relative, manifest)
+    script = Path("training/train_distillation.py")
+    (root / script).parent.mkdir()
+    shutil.copyfile(ROOT / script, root / script)
+    return manifest
+
+
 def _write_public_claim_surfaces(root: Path) -> None:
     """Write public documentation surfaces checked by the plan validator."""
     guide = root / "docs-site" / "guide"
@@ -64,7 +77,8 @@ def _write_artifacts(root: Path) -> tuple[Path, Path, Path, Path, Path]:
     model_dir.mkdir(parents=True, exist_ok=True)
     student = model_dir / "student.safetensors"
     teacher = model_dir / "teacher.safetensors"
-    onnx = model_dir / "model_quantized.onnx"
+    onnx = model_dir / "onnx" / "model_quantized.onnx"
+    onnx.parent.mkdir()
     model_card = model_dir / "model_card.md"
     claim_review = root / "benchmarks" / "lite_scorer_v2_claim_review.md"
     student.write_bytes(b"student artefact bytes\n")
@@ -78,10 +92,13 @@ def _write_artifacts(root: Path) -> tuple[Path, Path, Path, Path, Path]:
     return student, teacher, onnx, model_card, claim_review
 
 
-def _write_eval_result(root: Path) -> Path:
+def _write_eval_result(
+    root: Path, binding: Mapping[str, str | bool | None] | None = None
+) -> Path:
     """Write evaluator JSON consumed by the evidence recorder CLI."""
     eval_result = root / "benchmarks" / "results" / "lite_scorer_v2_eval.json"
     eval_result.parent.mkdir(parents=True, exist_ok=True)
+    extra = {"onnx_binding": binding} if binding else {}
     eval_result.write_text(
         json.dumps(
             {
@@ -92,6 +109,7 @@ def _write_eval_result(root: Path) -> Path:
                 "latency_sample_count": 300,
                 "latency_p50_ms": 2.9,
                 "latency_p95_ms": 5.7,
+                **extra,
             }
         )
         + "\n",
@@ -105,14 +123,35 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _assert_refused(argv: list[str], diagnostic: str) -> None:
+    """Require the real command to reject its inputs with the given error."""
+    result = subprocess.run(
+        argv, check=False, capture_output=True, text=True, timeout=8
+    )
+    assert result.returncode == 1
+    assert diagnostic in result.stderr
+
+
 def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
     tmp_path: Path,
 ) -> None:
     """The production CLI should record validated evidence from evaluator JSON."""
     _write_plan(tmp_path)
+    run_manifest = _write_run_manifest(tmp_path)
     _write_public_claim_surfaces(tmp_path)
     student, teacher, onnx, model_card, claim_review = _write_artifacts(tmp_path)
-    eval_result = _write_eval_result(tmp_path)
+    binding: dict[str, str | bool | None] = {
+        "model_file": onnx.name,
+        "sha256": _sha256(onnx),
+        "precision": "int8",
+        "int8_reduce_range": True,
+    }
+    export_manifest = onnx.parent / "director_onnx_manifest.json"
+    export_manifest.write_text(
+        json.dumps({"schema": "director-ai.onnx-export.v1", **binding}),
+        encoding="utf-8",
+    )
+    eval_result = _write_eval_result(tmp_path, binding)
     output = tmp_path / "benchmarks" / "lite_scorer_v2_evidence_packet.toml"
 
     result = subprocess.run(
@@ -122,6 +161,8 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
             str(tmp_path),
             "--eval-result",
             str(eval_result),
+            "--run-manifest",
+            str(run_manifest),
             "--student-candidate",
             "minilm_l6",
             "--student-artifact",
@@ -156,12 +197,131 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
     assert packet["student_artifact_sha256"] == _sha256(student)
     assert packet["teacher_artifact_sha256"] == _sha256(teacher)
     assert packet["onnx_artifact_sha256"] == _sha256(onnx)
+    assert packet["onnx_evaluated_model_file"] == onnx.name
+    assert packet["onnx_precision"] == "int8"
+    assert packet["onnx_int8_reduce_range"] is True
     assert packet["model_card_sha256"] == _sha256(model_card)
     assert packet["benchmark_claim_review_sha256"] == _sha256(claim_review)
     assert packet["heldout_eval_rows"] == 1500
     assert packet["heldout_eval_balanced_accuracy"] == 0.8125
     assert packet["latency_sample_count"] == 300
     assert packet["latency_p95_ms"] == 5.7
+
+    validator = ROOT / "tools" / "validate_lite_scorer_v2_plan.py"
+    release = subprocess.run(
+        [sys.executable, str(validator), "--require-recorded-evidence", str(tmp_path)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=8,
+    )
+    assert release.returncode == 0, release.stderr
+
+    packet_bytes = output.read_bytes()
+    argv = result.args
+    backend_pos = argv.index("--latency-backend") + 1
+    _assert_refused(
+        [*argv[:backend_pos], "pytorch", *argv[backend_pos + 1 :]],
+        "manifest-bound latency uses ONNX Runtime",
+    )
+    eval_pos = argv.index("--eval-result")
+    _assert_refused(
+        [*argv[:eval_pos], *argv[eval_pos + 2 :]],
+        "--run-manifest requires --eval-result",
+    )
+    _write_eval_result(tmp_path, {**binding, "sha256": "0" * 64})
+    _assert_refused(argv, "evaluated ONNX artifact does not match the export")
+    assert output.read_bytes() == packet_bytes
+
+    onnx.write_bytes(b"")
+    _assert_refused(argv, "ONNX model file is empty")
+    onnx.write_bytes(b"different export")
+    _assert_refused(release.args, "digest does not match its manifest")
+    export_manifest.write_text(
+        json.dumps(
+            {"schema": "director-ai.onnx-export.v1", **binding, "sha256": _sha256(onnx)}
+        ),
+        encoding="utf-8",
+    )
+    _assert_refused(release.args, "recorded ONNX binding does not match the export")
+    assert output.read_bytes() == packet_bytes
+
+    _assert_range_policy_checks(tmp_path, run_manifest, argv, release.args, onnx)
+    _assert_fp32_packet(tmp_path, run_manifest, argv, release.args, onnx, output)
+
+
+def _assert_range_policy_checks(
+    root: Path, manifest: Path, record: list[str], release: list[str], onnx: Path
+) -> None:
+    """A separately selected manifest must agree with the artifact and packet."""
+    original = manifest.read_text(encoding="utf-8")
+    manifest.write_text(
+        original.replace("int8_reduce_range = true", "int8_reduce_range = false"),
+        encoding="utf-8",
+    )
+    _assert_refused(record, "ONNX artifact does not match run plan policy")
+    _assert_refused(
+        [*release, "--run-manifest", str(manifest)],
+        "ONNX artifact does not match run plan policy",
+    )
+    _assert_refused(
+        [*release, "--run-manifest", str(root / "missing.toml")],
+        "missing Lite Scorer v2 run manifest",
+    )
+    artifact_pos = record.index("--onnx-artifact") + 1
+    _assert_refused(
+        [
+            *record[:artifact_pos],
+            str(onnx.with_name("wrong.onnx")),
+            *record[artifact_pos + 1 :],
+        ],
+        "ONNX artifact does not match run plan path",
+    )
+    manifest.write_text(original, encoding="utf-8")
+
+
+def _assert_fp32_packet(
+    root: Path,
+    manifest: Path,
+    argv: list[str],
+    release: list[str],
+    onnx: Path,
+    output: Path,
+) -> None:
+    """FP32 diagnostics can be recorded but cannot qualify as INT8 evidence."""
+    fp32 = onnx.with_name("model.onnx")
+    fp32.write_bytes(b"FP32 export")
+    fp32_binding = {
+        "model_file": fp32.name,
+        "sha256": _sha256(fp32),
+        "precision": "fp32",
+        "int8_reduce_range": None,
+    }
+    (onnx.parent / "director_onnx_manifest.json").write_text(
+        json.dumps({"schema": "director-ai.onnx-export.v1", **fp32_binding}),
+        encoding="utf-8",
+    )
+    _write_eval_result(root, fp32_binding)
+    manifest.write_text(
+        manifest.read_text(encoding="utf-8")
+        .replace("quantise_onnx = true", "quantise_onnx = false")
+        .replace(onnx.name, fp32.name),
+        encoding="utf-8",
+    )
+    onnx_pos = argv.index("--onnx-artifact") + 1
+    fp32_result = subprocess.run(
+        [*argv[:onnx_pos], str(fp32), *argv[onnx_pos + 1 :]],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=8,
+    )
+    assert fp32_result.returncode == 0, fp32_result.stderr
+    fp32_packet = tomllib.loads(output.read_text(encoding="utf-8"))
+    assert fp32_packet["onnx_precision"] == "fp32"
+    assert fp32_packet["quantized_latency_status"] == "pending"
+    assert "onnx_int8_reduce_range" not in fp32_packet
+    _assert_refused(release, "release evidence requires a bound INT8 evaluation")
 
 
 def test_lite_scorer_v2_evidence_recorder_cli_rejects_missing_artifact(

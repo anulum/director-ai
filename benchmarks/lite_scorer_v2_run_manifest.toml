@@ -43,3 +43,4 @@ summ_target = 15000
 general_target = 15000
 latency_sample_count = 100
 quantise_onnx = true
+int8_reduce_range = true

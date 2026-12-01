@@ -14,7 +14,10 @@ import json
 import sys
 import tomllib
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from director_ai.core.scoring.distilled_scorer import OnnxArtifactEvidence
 
 MANIFEST = Path("benchmarks/lite_scorer_v2_run_manifest.toml")
 CLAIM_BOUNDARY = (
@@ -197,13 +200,27 @@ def validate_lite_scorer_v2_run_manifest(
     *,
     require_local_inputs: bool = False,
 ) -> list[str]:
+    """Check the maintained run manifest and optional local training inputs."""
     root = root.resolve()
     manifest = manifest_path if manifest_path.is_absolute() else root / manifest_path
     label = _manifest_label(root, manifest)
     data, errors = _load_manifest(manifest)
     if errors:
         return errors
+    return _validate_run_manifest(
+        root, data, label, require_local_inputs=require_local_inputs
+    )
 
+
+def _validate_run_manifest(
+    root: Path,
+    data: dict[str, Any],
+    label: str,
+    *,
+    require_local_inputs: bool = False,
+) -> list[str]:
+    """Validate a single loaded snapshot of the manifest."""
+    errors: list[str] = []
     errors.extend(_validate_strings(data, label))
     errors.extend(_validate_numbers(data, label))
     if data.get("schema_version") != "1.0.0":
@@ -216,6 +233,17 @@ def validate_lite_scorer_v2_run_manifest(
     quantise = data.get("quantise_onnx")
     if not isinstance(quantise, bool):
         errors.append(f"{label}: quantise_onnx must be boolean")
+    else:
+        output_dir = data.get("onnx_output_dir")
+        artifact = data.get("onnx_artifact")
+        if isinstance(output_dir, str) and isinstance(artifact, str):
+            name = "model_quantized.onnx" if quantise else "model.onnx"
+            if Path(artifact) != Path(output_dir) / name:
+                errors.append(
+                    f"{label}: onnx_artifact must point to {name} in onnx_output_dir"
+                )
+    if not isinstance(data.get("int8_reduce_range", True), bool):
+        errors.append(f"{label}: int8_reduce_range must be boolean")
     device = data.get("device")
     if isinstance(device, str) and device not in {"auto", "cpu", "cuda"}:
         errors.append(f"{label}: device must be one of auto, cpu, or cuda")
@@ -258,7 +286,10 @@ def _float_arg(data: dict[str, Any], field: str) -> str:
     return str(value)
 
 
-def _build_commands(data: dict[str, Any]) -> list[dict[str, list[str] | str]]:
+def _build_commands(
+    data: dict[str, Any], manifest_label: str
+) -> list[dict[str, list[str] | str]]:
+    """Emit executable steps with the selected export and recording policy."""
     build_heldout = [
         "uv",
         "run",
@@ -324,12 +355,17 @@ def _build_commands(data: dict[str, Any]) -> list[dict[str, list[str] | str]]:
         "--format",
         "onnx",
         "--model",
-        _path(data, "train_output_dir"),
+        f"./{_path(data, 'train_output_dir')}",
         "--output",
         _path(data, "onnx_output_dir"),
     ]
     if data["quantise_onnx"] is True:
-        export.extend(["--quantize", "int8"])
+        range_option = (
+            "--int8-reduce-range"
+            if data.get("int8_reduce_range", True)
+            else "--int8-full-range"
+        )
+        export.extend(["--quantize", "int8", range_option])
     evaluate = [
         "uv",
         "run",
@@ -340,11 +376,20 @@ def _build_commands(data: dict[str, Any]) -> list[dict[str, list[str] | str]]:
         _path(data, "heldout_eval_dataset"),
         "--model-path",
         _path(data, "onnx_output_dir"),
+        "--onnx-artifact",
+        _path(data, "onnx_artifact"),
         "--latency-sample-count",
         _int_arg(data, "latency_sample_count"),
         "--output",
         _path(data, "eval_result"),
     ]
+    if data["quantise_onnx"] is True:
+        evaluate.extend(
+            [
+                "--int8-range",
+                "reduced" if data.get("int8_reduce_range", True) else "full",
+            ]
+        )
     record = [
         "uv",
         "run",
@@ -354,6 +399,8 @@ def _build_commands(data: dict[str, Any]) -> list[dict[str, list[str] | str]]:
         ".",
         "--eval-result",
         _path(data, "eval_result"),
+        "--run-manifest",
+        manifest_label,
         "--student-candidate",
         _path(data, "student_candidate"),
         "--student-artifact",
@@ -386,26 +433,60 @@ def build_lite_scorer_v2_run_plan(
     root: Path,
     manifest_path: Path = MANIFEST,
 ) -> tuple[dict[str, Any], list[str]]:
+    """Build commands and ONNX policy from one validated manifest snapshot."""
     root = root.resolve()
     manifest = manifest_path if manifest_path.is_absolute() else root / manifest_path
-    errors = validate_lite_scorer_v2_run_manifest(root, manifest)
-    if errors:
-        return {}, errors
     data, load_errors = _load_manifest(manifest)
     if load_errors:
         return {}, load_errors
+    label = _manifest_label(root, manifest)
+    errors = _validate_run_manifest(root, data, label)
+    if errors:
+        return {}, errors
+    quantise = data["quantise_onnx"]
     plan = {
         "schema_version": "1.0.0",
         "plan_id": data["plan_id"],
-        "manifest": _manifest_label(root, manifest),
+        "manifest": label,
         "student_candidate": data["student_candidate"],
         "claim_boundary": CLAIM_BOUNDARY,
         "generated_paths": {
             field: data[field] for field in sorted(GENERATED_PATH_FIELDS)
         },
-        "commands": _build_commands(data),
+        "onnx_policy": {
+            "precision": "int8" if quantise else "fp32",
+            "int8_reduce_range": data.get("int8_reduce_range", True)
+            if quantise
+            else None,
+        },
+        "commands": _build_commands(data, label),
     }
     return plan, []
+
+
+def inspect_planned_onnx_artifact(
+    root: Path, plan: dict[str, Any], model_file: Path
+) -> OnnxArtifactEvidence:
+    """Verify that the local bound export matches the validated run plan."""
+    from director_ai.core.scoring.distilled_scorer import inspect_bound_onnx_artifact
+
+    planned_file = root / plan["generated_paths"]["onnx_artifact"]
+    actual_file = root / model_file
+    if planned_file.resolve() != actual_file.resolve():
+        raise ValueError(f"ONNX artifact does not match run plan path: {planned_file}")
+    binding = inspect_bound_onnx_artifact(actual_file)
+    policy = plan["onnx_policy"]
+    if policy != {
+        "precision": binding["precision"],
+        "int8_reduce_range": binding["int8_reduce_range"],
+    }:
+        raise ValueError(
+            f"ONNX artifact does not match run plan policy: {planned_file} "
+            f"requires {policy['precision']} with int8_reduce_range="
+            f"{policy['int8_reduce_range']}, found {binding['precision']} "
+            f"with int8_reduce_range={binding['int8_reduce_range']}"
+        )
+    return binding
 
 
 def _build_parser() -> argparse.ArgumentParser:

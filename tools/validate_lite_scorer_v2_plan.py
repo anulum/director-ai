@@ -11,10 +11,14 @@ from __future__ import annotations
 
 import argparse
 import re
+import runpy
 import sys
 import tomllib
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from director_ai.core.scoring.distilled_scorer import OnnxArtifactEvidence
 
 PLAN = Path("benchmarks/lite_scorer_v2_plan.toml")
 DEFAULT_EVIDENCE_PACKET = Path("benchmarks/lite_scorer_v2_evidence_packet.toml")
@@ -362,13 +366,53 @@ def _validate_recorded_evidence(
     return errors
 
 
-def _require_recorded_evidence_packet(packet: dict[str, Any], label: Path) -> list[str]:
+def inspect_lite_scorer_v2_run_export(
+    root: Path, model_file: Path, run_manifest: Path | None = None
+) -> OnnxArtifactEvidence:
+    """Verify an export using the selected or maintained run manifest."""
+    planner = runpy.run_path(
+        str(Path(__file__).with_name("plan_lite_scorer_v2_run.py"))
+    )
+    selected = run_manifest if run_manifest is not None else planner["MANIFEST"]
+    plan, errors = planner["build_lite_scorer_v2_run_plan"](root, selected)
+    if errors:
+        raise ValueError("; ".join(errors))
+    return cast(
+        "OnnxArtifactEvidence",
+        planner["inspect_planned_onnx_artifact"](root, plan, model_file),
+    )
+
+
+def _require_recorded_evidence_packet(
+    root: Path, packet: dict[str, Any], label: Path, run_manifest: Path | None
+) -> list[str]:
+    """Require recorded statuses and a verified INT8 evaluation binding."""
     errors: list[str] = []
     for key in EVIDENCE_STATUS_KEYS:
         if packet[key] not in RECORDED_STATUS:
             errors.append(
                 f"{label}: {key} must be recorded or validated for release evidence"
             )
+    artifact = packet.get("onnx_artifact_path")
+    if (
+        not isinstance(artifact, str)
+        or packet.get("onnx_precision") != "int8"
+        or not isinstance(packet.get("onnx_int8_reduce_range"), bool)
+    ):
+        errors.append(f"{label}: release evidence requires a bound INT8 evaluation")
+        return errors
+
+    try:
+        binding = inspect_lite_scorer_v2_run_export(root, Path(artifact), run_manifest)
+    except (OSError, ValueError) as exc:
+        return [*errors, f"{label}: {exc}"]
+    if binding != {
+        "model_file": packet.get("onnx_evaluated_model_file"),
+        "precision": packet["onnx_precision"],
+        "sha256": packet.get("onnx_artifact_sha256"),
+        "int8_reduce_range": packet["onnx_int8_reduce_range"],
+    }:
+        errors.append(f"{label}: recorded ONNX binding does not match the export")
     return errors
 
 
@@ -377,7 +421,9 @@ def _validate_evidence_packet(
     data: dict[str, Any],
     *,
     require_recorded_evidence: bool,
+    run_manifest: Path | None,
 ) -> list[str]:
+    """Check the packet and apply the run-bound release gate when requested."""
     packet_ref = data.get("evidence_packet")
     if not isinstance(packet_ref, str):
         return [f"{PLAN}: evidence_packet must be a string path"]
@@ -406,7 +452,9 @@ def _validate_evidence_packet(
         if packet[key] not in ALLOWED_EVIDENCE_STATUS:
             errors.append(f"{label}: unsupported {key} {packet[key]!r}")
     if require_recorded_evidence:
-        errors.extend(_require_recorded_evidence_packet(packet, label))
+        errors.extend(
+            _require_recorded_evidence_packet(root, packet, label, run_manifest)
+        )
     rows = data.get("minimum_real_eval_rows")
     minimum_real_eval_rows = rows if isinstance(rows, int) else 1000
     errors.extend(_validate_recorded_evidence(packet, label, minimum_real_eval_rows))
@@ -431,6 +479,7 @@ def validate_lite_scorer_v2_plan(
     root: Path,
     *,
     require_recorded_evidence: bool = False,
+    run_manifest: Path | None = None,
 ) -> list[str]:
     """Validate the Lite Scorer v2 plan and optional release evidence gate.
 
@@ -440,8 +489,12 @@ def validate_lite_scorer_v2_plan(
         Repository root containing the Lite Scorer v2 plan and evidence packet.
     require_recorded_evidence:
         When true, every release-relevant evidence status must be ``recorded``
-        or ``validated``. The default accepts the pending no-claim packet used
-        while training and review artefacts are still being produced.
+        or ``validated`` and the INT8 evaluation must match the local export
+        and run manifests. The default accepts pending and archived no-claim
+        packets.
+    run_manifest:
+        Run manifest to check when requiring recorded evidence. By default,
+        use the maintained run manifest in the repository.
 
     Returns
     -------
@@ -459,6 +512,7 @@ def validate_lite_scorer_v2_plan(
             root,
             data,
             require_recorded_evidence=require_recorded_evidence,
+            run_manifest=run_manifest,
         )
     )
     errors.extend(_validate_claim_surfaces(root))
@@ -482,11 +536,17 @@ def main(argv: list[str] | None = None) -> int:
             "model-card, and benchmark-review statuses to be recorded or validated."
         ),
     )
+    parser.add_argument(
+        "--run-manifest",
+        type=Path,
+        help="Run manifest for recorded evidence validation",
+    )
     args = parser.parse_args(argv)
 
     errors = validate_lite_scorer_v2_plan(
         args.root,
         require_recorded_evidence=args.require_recorded_evidence,
+        run_manifest=args.run_manifest,
     )
     if errors:
         for error in errors:

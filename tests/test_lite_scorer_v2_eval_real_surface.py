@@ -16,6 +16,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from tools.test_surface_policy_manifest import KNOWN_TEST_SURFACE_CLASSIFICATIONS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,7 +51,7 @@ def _write_dataset(path: Path) -> None:
     path.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
 
 
-def _write_model_bundle(root: Path) -> Path:
+def _write_model_bundle(root: Path, *, reduced_int8: bool = False) -> Path:
     """Write the local ONNX bundle required by ``DistilledNLIBackend``.
 
     The bundle carries the export manifest that ``export_onnx`` writes, as the
@@ -58,15 +60,15 @@ def _write_model_bundle(root: Path) -> Path:
     """
     model_dir = root / "model"
     model_dir.mkdir()
-    model = model_dir / "model.onnx"
+    model = model_dir / ("model_quantized.onnx" if reduced_int8 else "model.onnx")
     model.write_bytes(b"local-onnx")
     (model_dir / "tokenizer.json").write_text('{"version": "1.0"}', encoding="utf-8")
     manifest = {
         "schema": "director-ai.onnx-export.v1",
         "model_file": model.name,
         "sha256": hashlib.sha256(model.read_bytes()).hexdigest(),
-        "precision": "fp32",
-        "int8_reduce_range": None,
+        "precision": "int8" if reduced_int8 else "fp32",
+        "int8_reduce_range": True if reduced_int8 else None,
         "source_model": "local-test-model",
         "source_revision": None,
         "opset": 17,
@@ -80,7 +82,7 @@ def _write_model_bundle(root: Path) -> Path:
 def _write_external_protocol_modules(root: Path) -> Path:
     """Write local modules that preserve optional dependency protocols."""
     package_dir = root / "protocol_modules"
-    package_dir.mkdir()
+    package_dir.mkdir(exist_ok=True)
     (package_dir / "backfire_kernel.py").write_text(
         """
 from __future__ import annotations
@@ -167,8 +169,11 @@ def _run_eval_cli(
     *,
     dataset: Path,
     model_dir: Path,
-    output: Path,
+    output: Path | None = None,
     threshold: str = "0.5",
+    expected_model: Path | None = None,
+    no_onnx: bool = False,
+    int8_range: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run the production evaluator CLI with local optional-dep protocols."""
     protocol_dir = _write_external_protocol_modules(tmp_path)
@@ -180,6 +185,9 @@ def _run_eval_cli(
     env["PYTHONPATH"] = os.pathsep.join(pythonpath_parts)
     env["DIRECTOR_ONNX_ALLOWED_DIRS"] = str(model_dir)
 
+    binding_flag = ["--onnx-artifact", str(expected_model)] if expected_model else []
+    output_flag = ["--output", str(output)] if output is not None else []
+    range_flag = ["--int8-range", int8_range] if int8_range is not None else []
     return subprocess.run(
         [
             sys.executable,
@@ -188,12 +196,14 @@ def _run_eval_cli(
             str(dataset),
             "--model-path",
             str(model_dir),
+            *binding_flag,
+            *range_flag,
+            *(["--no-onnx"] if no_onnx else []),
             "--threshold",
             threshold,
             "--latency-sample-count",
             "4",
-            "--output",
-            str(output),
+            *output_flag,
         ],
         check=False,
         capture_output=True,
@@ -287,3 +297,134 @@ def test_lite_scorer_v2_eval_cli_reports_invalid_dataset_to_stderr(
     assert result.stdout == ""
     assert result.stderr == f"{dataset}: dataset must contain at least one row\n"
     assert not output.exists()
+
+
+def test_lite_scorer_v2_eval_cli_binds_result_to_loaded_graph(tmp_path: Path) -> None:
+    """The evaluator reports the selected file and digest even beside another graph."""
+    dataset = tmp_path / "heldout.jsonl"
+    output = tmp_path / "result.json"
+    _write_dataset(dataset)
+    model_dir = _write_model_bundle(tmp_path)
+    model = model_dir / "model.onnx"
+    (model_dir / "model_quantized.onnx").write_bytes(b"other-model")
+
+    result = _run_eval_cli(
+        tmp_path,
+        dataset=dataset,
+        model_dir=model_dir,
+        output=output,
+        expected_model=model,
+    )
+
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    assert payload["onnx_binding"] == {
+        "model_file": model.name,
+        "sha256": hashlib.sha256(model.read_bytes()).hexdigest(),
+        "precision": "fp32",
+        "int8_reduce_range": None,
+    }
+
+
+def test_lite_scorer_v2_eval_cli_refuses_other_graph(tmp_path: Path) -> None:
+    """A planned file cannot be substituted by a different file in the manifest."""
+    dataset = tmp_path / "heldout.jsonl"
+    output = tmp_path / "result.json"
+    _write_dataset(dataset)
+    model_dir = _write_model_bundle(tmp_path)
+    other = model_dir / "model_quantized.onnx"
+    other.write_bytes(b"other-model")
+
+    result = _run_eval_cli(
+        tmp_path,
+        dataset=dataset,
+        model_dir=model_dir,
+        output=output,
+        expected_model=other,
+    )
+
+    assert result.returncode == 1
+    assert "ONNX manifest selected" in result.stderr
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("missing_manifest", [False, True])
+def test_lite_scorer_v2_eval_cli_requires_graph_binding(
+    tmp_path: Path, missing_manifest: bool
+) -> None:
+    """An absent manifest or digest mismatch fails before scoring."""
+    dataset = tmp_path / "heldout.jsonl"
+    output = tmp_path / "result.json"
+    _write_dataset(dataset)
+    model_dir = _write_model_bundle(tmp_path)
+    model = model_dir / "model.onnx"
+    if missing_manifest:
+        (model_dir / "director_onnx_manifest.json").unlink()
+        diagnostic = "requires an export manifest"
+    else:
+        model.write_bytes(b"replacement")
+        diagnostic = "digest does not match its manifest"
+
+    result = _run_eval_cli(
+        tmp_path,
+        dataset=dataset,
+        model_dir=model_dir,
+        output=output,
+        expected_model=model,
+    )
+
+    assert result.returncode == 1
+    assert diagnostic in result.stderr
+    assert not output.exists()
+
+
+def test_lite_scorer_v2_eval_cli_stdout_and_onnx_only(tmp_path: Path) -> None:
+    """An expected graph binds stdout and requires the ONNX backend."""
+    dataset = tmp_path / "heldout.jsonl"
+    _write_dataset(dataset)
+    model_dir = _write_model_bundle(tmp_path)
+    model = model_dir / "model.onnx"
+    result = _run_eval_cli(
+        tmp_path, dataset=dataset, model_dir=model_dir, expected_model=model
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["onnx_binding"]["model_file"] == model.name
+
+    refused = _run_eval_cli(
+        tmp_path,
+        dataset=dataset,
+        model_dir=model_dir,
+        expected_model=model,
+        no_onnx=True,
+    )
+    assert refused.returncode == 1
+    assert "An expected ONNX file requires ONNX Runtime" in refused.stderr
+
+
+def test_lite_scorer_v2_eval_cli_checks_loaded_int8_range(tmp_path: Path) -> None:
+    """The emitted evaluation command refuses a graph of the opposite range."""
+    dataset = tmp_path / "heldout.jsonl"
+    output = tmp_path / "result.json"
+    _write_dataset(dataset)
+    model_dir = _write_model_bundle(tmp_path, reduced_int8=True)
+    model = model_dir / "model_quantized.onnx"
+    for expected_model, int8_range, diagnostic in (
+        (None, "reduced", "--int8-range requires --onnx-artifact"),
+        (model, "full", "Loaded ONNX artifact does not match --int8-range"),
+        (model, "reduced", ""),
+    ):
+        result = _run_eval_cli(
+            tmp_path,
+            dataset=dataset,
+            model_dir=model_dir,
+            expected_model=expected_model,
+            output=output,
+            int8_range=int8_range,
+        )
+        if diagnostic:
+            assert result.returncode == 1
+            assert diagnostic in result.stderr
+            assert not output.exists()
+        else:
+            assert result.returncode == 0, result.stderr
+            assert json.loads(output.read_text())["onnx_binding"]["int8_reduce_range"]

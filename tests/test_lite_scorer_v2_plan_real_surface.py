@@ -62,8 +62,8 @@ evidence_packet = "benchmarks/lite_scorer_v2_evidence_packet.toml"
     )
 
 
-def test_lite_scorer_v2_validator_cli_accepts_checked_in_recorded_evidence() -> None:
-    """The production CLI should accept the checked-in recorded evidence gate."""
+def test_lite_scorer_v2_validator_cli_refuses_unbound_archive_for_release() -> None:
+    """The public CLI preserves the history while refusing unbound release evidence."""
     result = subprocess.run(
         [
             sys.executable,
@@ -77,9 +77,9 @@ def test_lite_scorer_v2_validator_cli_accepts_checked_in_recorded_evidence() -> 
         timeout=8,
     )
 
-    assert result.returncode == 0
-    assert result.stdout == "lite_scorer_v2_plan_ok\n"
-    assert result.stderr == ""
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "release evidence requires a bound INT8 evaluation" in result.stderr
 
 
 def test_lite_scorer_v2_validator_cli_rejects_public_score_claim(

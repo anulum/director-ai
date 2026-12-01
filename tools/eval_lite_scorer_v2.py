@@ -18,7 +18,13 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
+
+if TYPE_CHECKING:
+    from director_ai.core.scoring.distilled_scorer import (
+        DistilledNLIBackend,
+        OnnxArtifactEvidence,
+    )
 
 
 class SupportsScore(Protocol):
@@ -233,13 +239,19 @@ def _measure_latency(
     )
 
 
-def _write_result(path: Path, result: LiteScorerV2EvalResult) -> None:
+def _write_result(
+    path: Path,
+    result: LiteScorerV2EvalResult,
+    onnx_evidence: OnnxArtifactEvidence | None = None,
+) -> None:
     """Write evaluator JSON with evidence-recorder compatibility aliases."""
     payload = asdict(result)
     payload["heldout_eval_dataset"] = result.dataset
     payload["heldout_eval_rows"] = result.rows
     payload["heldout_eval_balanced_accuracy"] = result.balanced_accuracy
     payload["heldout_eval_threshold"] = result.threshold
+    if onnx_evidence is not None:
+        payload["onnx_binding"] = onnx_evidence
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -309,6 +321,16 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", required=True, type=Path)
     parser.add_argument("--model-path", required=True)
+    parser.add_argument(
+        "--onnx-artifact",
+        type=Path,
+        help="Require the export manifest to bind evaluation to this file",
+    )
+    parser.add_argument(
+        "--int8-range",
+        choices=("reduced", "full"),
+        help="Require the loaded INT8 graph to match this range policy",
+    )
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--max-length", default=256, type=int)
     parser.add_argument("--threshold", type=float)
@@ -318,7 +340,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _build_scorer(args: argparse.Namespace) -> SupportsScore:
+def _build_scorer(args: argparse.Namespace) -> DistilledNLIBackend:
     """Build the configured production scorer backend."""
     from director_ai.core.scoring.distilled_scorer import DistilledNLIBackend
 
@@ -327,6 +349,7 @@ def _build_scorer(args: argparse.Namespace) -> SupportsScore:
         use_onnx=not args.no_onnx,
         device=args.device,
         max_length=args.max_length,
+        expected_onnx_file=args.onnx_artifact,
     )
 
 
@@ -334,18 +357,31 @@ def main(argv: list[str] | None = None) -> int:
     """Run the Lite Scorer v2 evaluator CLI."""
     args = _build_parser().parse_args(argv)
     try:
+        if args.int8_range is not None and args.onnx_artifact is None:
+            raise ValueError("--int8-range requires --onnx-artifact")
         scorer = _build_scorer(args)
         result = evaluate_lite_scorer_v2(
             dataset=args.dataset,
             scorer=scorer,
             threshold=args.threshold,
             latency_sample_count=args.latency_sample_count,
-            output=args.output,
         )
+        evidence = scorer.onnx_evidence if args.onnx_artifact is not None else None
+        if (
+            evidence is not None
+            and args.int8_range is not None
+            and evidence["int8_reduce_range"] is not (args.int8_range == "reduced")
+        ):
+            raise ValueError("Loaded ONNX artifact does not match --int8-range")
+        if args.output is not None:
+            _write_result(args.output, result, evidence)
     except (ImportError, OSError, RuntimeError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    print(json.dumps(asdict(result), sort_keys=True))
+    payload = asdict(result)
+    if evidence is not None:
+        payload["onnx_binding"] = evidence
+    print(json.dumps(payload, sort_keys=True))
     return 0
 
 

@@ -34,11 +34,14 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 import numpy as np
 
 from ..mandatory import mandatory_execution, require_rust_kernel
+
+if TYPE_CHECKING:
+    from ._nli_export import _ManifestBinding
 
 logger = logging.getLogger("DirectorAI.DistilledNLI")
 
@@ -85,6 +88,87 @@ class DistilledOnnxArtifact:
     model_dir: Path
     model_file: Path
     tokeniser_files: tuple[Path, ...]
+
+
+class OnnxArtifactEvidence(TypedDict):
+    """Identity of a verified, manifest-selected ONNX graph.
+
+    Attributes
+    ----------
+    model_file:
+        Filename selected by the export manifest.
+    sha256:
+        Digest of the graph bytes.
+    precision:
+        Export precision, such as ``"int8"`` or ``"fp32"``.
+    int8_reduce_range:
+        INT8 range policy. Non-INT8 exports use ``None``.
+    """
+
+    model_file: str
+    sha256: str
+    precision: str
+    int8_reduce_range: bool | None
+
+
+def _require_onnx_binding(
+    model_dir: Path, expected_model_file: Path
+) -> _ManifestBinding:
+    """Resolve a manifest that selects the expected graph."""
+    from ._nli_export import _resolve_served_model
+
+    _, selected, binding = _resolve_served_model(str(model_dir))
+    if binding is None:
+        raise PermissionError(
+            f"ONNX evaluation requires an export manifest: {model_dir}"
+        )
+    if selected.resolve() != expected_model_file.resolve():
+        raise PermissionError(
+            f"ONNX manifest selected {selected}, expected {expected_model_file}"
+        )
+    return binding
+
+
+def _onnx_artifact_evidence(binding: _ManifestBinding) -> OnnxArtifactEvidence:
+    """Describe the file and precision named by a verified export manifest."""
+    return {
+        "model_file": binding.model_file.name,
+        "sha256": binding.sha256,
+        "precision": binding.precision,
+        "int8_reduce_range": binding.int8_reduce_range,
+    }
+
+
+def inspect_bound_onnx_artifact(model_file: Path) -> OnnxArtifactEvidence:
+    """Verify a local ONNX export against its manifest.
+
+    Parameters
+    ----------
+    model_file:
+        Expected graph in a directory with an ONNX export manifest.
+
+    Returns
+    -------
+    OnnxArtifactEvidence
+        The manifest identity, verified against the graph on disk.
+
+    Raises
+    ------
+    OSError
+        If the artifact cannot be read or the binding cannot be verified.
+    ValueError
+        If the graph file is empty.
+    """
+    from ._nli_export import _sha256_file
+
+    binding = _require_onnx_binding(model_file.parent, model_file)
+    if not model_file.stat().st_size:
+        raise ValueError(f"ONNX model file is empty: {model_file}")
+    if _sha256_file(binding.model_file) != binding.sha256:
+        raise PermissionError(
+            f"ONNX model digest does not match its manifest: {model_file}"
+        )
+    return _onnx_artifact_evidence(binding)
 
 
 def _path_is_relative_to(path: Path, root: Path) -> bool:
@@ -188,6 +272,9 @@ class DistilledNLIBackend:
         ``"cpu"`` or ``"cuda"``. ONNX auto-detects; PyTorch uses this.
     max_length : int
         Maximum token sequence length.
+    expected_onnx_file : Path or None
+        Require the local export manifest to select this model file. Load the
+        verified bytes with ONNX Runtime and refuse backend fallback.
     """
 
     def __init__(
@@ -196,11 +283,17 @@ class DistilledNLIBackend:
         use_onnx: bool = True,
         device: str = "cpu",
         max_length: int = 256,
+        *,
+        expected_onnx_file: Path | None = None,
     ) -> None:
+        if expected_onnx_file is not None and not use_onnx:
+            raise ValueError("An expected ONNX file requires ONNX Runtime")
         self._model_path = model_path
         self._use_onnx = use_onnx
         self._device = device
         self._max_length = max_length
+        self._expected_onnx_file = expected_onnx_file
+        self._onnx_evidence: OnnxArtifactEvidence | None = None
         self._tokeniser: Any | None = None
         self._session: Any | None = None  # ONNX session
         self._model: Any | None = None  # PyTorch model
@@ -214,6 +307,10 @@ class DistilledNLIBackend:
 
         # Try ONNX first
         if self._use_onnx:
+            if self._expected_onnx_file is not None:
+                self._load_onnx()
+                self._ready = True
+                return
             local_model_path_exists = _local_model_path_exists(self._model_path)
             try:
                 self._load_onnx()
@@ -236,30 +333,34 @@ class DistilledNLIBackend:
         """Load ONNX Runtime session + tokeniser."""
         model_dir = Path(self._model_path)
         artifact: DistilledOnnxArtifact | None = None
-        if model_dir.is_dir():
+        binding: _ManifestBinding | None = None
+        if self._expected_onnx_file is not None:
+            from ._nli_export import _verified_model_bytes
+
+            binding = _require_onnx_binding(model_dir, self._expected_onnx_file)
+            model_dir = model_dir.resolve()
+            _resolve_tokeniser_files(model_dir)
+            tokenizer_model_path = str(model_dir)
+            model_source: str | bytes = _verified_model_bytes(binding)
+        elif model_dir.is_dir():
             artifact = validate_local_distilled_onnx_artifact(self._model_path)
-            onnx_path = artifact.model_file
+            model_source = str(artifact.model_file)
             tokenizer_model_path = str(artifact.model_dir)
         else:
-            onnx_path = None
             tokenizer_model_path = self._model_path
-
-        if onnx_path is None or not onnx_path.exists():
             # Try downloading from HF Hub
             from huggingface_hub import hf_hub_download
 
-            onnx_path = Path(
-                hf_hub_download(
-                    self._model_path,
-                    "model.onnx",
-                    revision=DEFAULT_DISTILLED_REVISION,
-                )
+            model_source = hf_hub_download(
+                self._model_path,
+                "model.onnx",
+                revision=DEFAULT_DISTILLED_REVISION,
             )
 
         import onnxruntime as ort
         from transformers import AutoTokenizer
 
-        if artifact is not None:
+        if artifact is not None or binding is not None:
             self._tokeniser = AutoTokenizer.from_pretrained(
                 tokenizer_model_path,
                 revision=DEFAULT_DISTILLED_REVISION,
@@ -271,10 +372,17 @@ class DistilledNLIBackend:
                 revision=DEFAULT_DISTILLED_REVISION,
             )
         self._session = ort.InferenceSession(
-            str(onnx_path),
+            model_source,
             providers=["CPUExecutionProvider"],
         )
+        if binding is not None:
+            self._onnx_evidence = _onnx_artifact_evidence(binding)
         logger.info("Distilled NLI loaded (ONNX): %s", self._model_path)
+
+    @property
+    def onnx_evidence(self) -> OnnxArtifactEvidence | None:
+        """Return the identity of the manifest-bound ONNX session, if loaded."""
+        return self._onnx_evidence
 
     def _load_pytorch(self) -> None:
         """Load PyTorch model + tokeniser."""

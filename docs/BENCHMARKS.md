@@ -46,11 +46,10 @@ array must align one-to-one with the selected rows and contain probabilities in
 `[0, 1]`. The CLI fails closed on schema or length mismatch before writing an
 output file.
 
-Lite Scorer v2 note: `benchmarks/lite_scorer_v2_evidence_packet.toml` is a
-no-claim recorded-evidence packet with student, teacher, ONNX, held-out
-evaluation, quantized latency, model-card hash, and benchmark-claim review hash
-recorded. R2 scored release wording still requires operator sign-off, and the
-recorded-evidence gate must pass:
+Lite Scorer v2's historical `benchmarks/lite_scorer_v2_evidence_packet.toml`
+preserves the recorded measurements. The release gate requires an INT8
+evaluation bound to the exact exported ONNX file, and scored release wording
+requires operator sign-off:
 
 ```bash
 python tools/validate_lite_scorer_v2_plan.py --require-recorded-evidence
@@ -58,7 +57,9 @@ python tools/validate_lite_scorer_v2_plan.py --require-recorded-evidence
 
 The default validator checks plan integrity and prevents premature public score
 claims. The recorded-evidence mode additionally requires every release-relevant
-status to be `recorded` or `validated`.
+status to be `recorded` or `validated` and checks the evaluated model name,
+precision, range and digest against the local export. Historical packets without
+that binding remain readable in the default mode.
 `tests/test_lite_scorer_v2_plan_real_surface.py` covers this contract through
 the production validator CLI against the checked-in package and a temporary
 broken public-score-claim plan.
@@ -72,9 +73,18 @@ packet into a release claim. `tests/test_lite_scorer_v2_run_plan_real_surface.py
 covers that CLI contract against a temporary manifest and verifies the same
 error boundary for unsupported student candidates.
 
+The INT8 recipe defaults to reduced range for portability. Set
+`int8_reduce_range = false` only for a target that supports full-range INT8.
+The plan passes the expected graph and INT8 range to the evaluator. ONNX
+Runtime receives the bytes verified against the export manifest, and the JSON
+result identifies those bytes. Both runners check the graph policy against
+the selected run manifest.
+
 `tools/record_lite_scorer_v2_evidence.py` records the evidence packet from
 local student, teacher, ONNX, model-card, benchmark-review, and evaluator JSON
 artefacts, then re-runs the Lite Scorer validator before keeping the file.
+Planned recording and release validation verify the binding against the
+export and run manifests.
 `tests/test_lite_scorer_v2_record_evidence_real_surface.py` covers that CLI
 contract with temporary artefacts, hash assertions, measured evaluator fields,
 and the fail-closed missing-artefact path.

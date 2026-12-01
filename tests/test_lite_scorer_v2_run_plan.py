@@ -179,11 +179,12 @@ def test_lite_scorer_v2_run_plan_emits_ordered_argv_commands(tmp_path: Path) -> 
         "--format",
         "onnx",
         "--model",
-        "MODELS/lite-scorer-v2/student",
+        "./MODELS/lite-scorer-v2/student",
         "--output",
         "MODELS/lite-scorer-v2/onnx",
         "--quantize",
         "int8",
+        "--int8-reduce-range",
     ]
     assert commands[4]["argv"][-2:] == [
         "--output",
@@ -192,6 +193,9 @@ def test_lite_scorer_v2_run_plan_emits_ordered_argv_commands(tmp_path: Path) -> 
     assert "--model-card" in commands[4]["argv"]
     assert "MODELS/lite-scorer-v2/model_card.md" in commands[4]["argv"]
     assert "--benchmark-claim-review" in commands[4]["argv"]
+    manifest_pos = commands[4]["argv"].index("--run-manifest")
+    assert commands[4]["argv"][manifest_pos + 1] == str(manifest.relative_to(tmp_path))
+    assert commands[3]["argv"][-2:] == ["--int8-range", "reduced"]
     assert "benchmarks/lite_scorer_v2_claim_review.md" in commands[4]["argv"]
 
 
@@ -274,3 +278,45 @@ def test_lite_scorer_v2_run_plan_omits_quantisation_flag_when_disabled(
     assert errors == []
     assert "--quantize" not in plan["commands"][2]["argv"]
     assert "MODELS/lite-scorer-v2/onnx/model.onnx" in plan["commands"][4]["argv"]
+
+
+def test_lite_scorer_v2_run_plan_selects_explicit_full_range(tmp_path: Path) -> None:
+    """A manifest can target CPUs that support full-range INT8."""
+    _write_training_script(tmp_path)
+    manifest = _write_manifest(tmp_path, int8_reduce_range=False)
+
+    plan, errors = build_lite_scorer_v2_run_plan(tmp_path, manifest)
+
+    assert errors == []
+    assert plan["commands"][2]["argv"][-3:] == [
+        "--quantize",
+        "int8",
+        "--int8-full-range",
+    ]
+    assert plan["commands"][3]["argv"][-2:] == ["--int8-range", "full"]
+
+
+def test_lite_scorer_v2_run_plan_rejects_precision_path_mismatch(
+    tmp_path: Path,
+) -> None:
+    """A quantized plan cannot nominate the FP32 artifact."""
+    _write_training_script(tmp_path)
+    manifest = _write_manifest(
+        tmp_path, onnx_artifact="MODELS/lite-scorer-v2/onnx/model.onnx"
+    )
+
+    assert any(
+        "onnx_artifact must point to model_quantized.onnx" in error
+        for error in validate_lite_scorer_v2_run_manifest(tmp_path, manifest)
+    )
+
+
+def test_lite_scorer_v2_run_plan_rejects_invalid_binding_fields(tmp_path: Path) -> None:
+    """The public planner rejects a non-path artifact and non-boolean range."""
+    _write_training_script(tmp_path)
+    manifest = _write_manifest(tmp_path, onnx_artifact=17, int8_reduce_range="reduced")
+    plan, errors = build_lite_scorer_v2_run_plan(tmp_path, manifest)
+
+    assert plan == {}
+    assert any("onnx_artifact" in error for error in errors)
+    assert any("int8_reduce_range must be boolean" in error for error in errors)

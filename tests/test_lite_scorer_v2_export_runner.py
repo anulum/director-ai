@@ -9,7 +9,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import json
 import subprocess
 from pathlib import Path
 
@@ -58,6 +60,7 @@ def _patch_export_plan(
                     }
                 ],
                 "generated_paths": {"onnx_artifact": artifact},
+                "onnx_policy": {"precision": "int8", "int8_reduce_range": True},
             },
             [],
         ),
@@ -136,6 +139,12 @@ def test_export_runner_uses_plan_command_and_verifies_onnx_artifact(
     """The runner should execute the planned command and record the ONNX artefact."""
     calls: list[dict[str, object]] = []
     artifact = tmp_path / "MODELS" / "lite-scorer-v2" / "onnx" / "model_quantized.onnx"
+    binding = {
+        "model_file": artifact.name,
+        "sha256": hashlib.sha256(b"onnx-bytes").hexdigest(),
+        "precision": "int8",
+        "int8_reduce_range": True,
+    }
 
     _patch_export_ready_status(monkeypatch)
     _patch_export_plan(monkeypatch)
@@ -149,6 +158,10 @@ def test_export_runner_uses_plan_command_and_verifies_onnx_artifact(
         calls.append({"argv": argv, "cwd": cwd, "check": check})
         artifact.parent.mkdir(parents=True)
         artifact.write_bytes(b"onnx-bytes")
+        (artifact.parent / "director_onnx_manifest.json").write_text(
+            json.dumps({"schema": "director-ai.onnx-export.v1", **binding}),
+            encoding="utf-8",
+        )
         return subprocess.CompletedProcess(argv, 0)
 
     result = run_lite_scorer_v2_export(tmp_path, run_command=fake_run)
@@ -168,6 +181,7 @@ def test_export_runner_uses_plan_command_and_verifies_onnx_artifact(
             "exists": True,
             "size_bytes": len(b"onnx-bytes"),
         },
+        "onnx_binding": binding,
         "public_score_claim": False,
         "status": "recorded",
     }

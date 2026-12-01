@@ -170,11 +170,12 @@ def test_lite_scorer_v2_run_planner_cli_emits_reproducible_argv(
         "--format",
         "onnx",
         "--model",
-        "MODELS/lite-scorer-v2/student",
+        "./MODELS/lite-scorer-v2/student",
         "--output",
         "MODELS/lite-scorer-v2/onnx",
         "--quantize",
         "int8",
+        "--int8-reduce-range",
     ]
     assert _command_argv(commands[4])[-2:] == [
         "--output",

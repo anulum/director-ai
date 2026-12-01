@@ -28,8 +28,12 @@ def test_lite_scorer_v2_plan_validates_current_package() -> None:
     assert validate_lite_scorer_v2_plan(ROOT) == []
 
 
-def test_lite_scorer_v2_release_gate_accepts_recorded_evidence() -> None:
-    assert validate_lite_scorer_v2_plan(ROOT, require_recorded_evidence=True) == []
+def test_lite_scorer_v2_release_gate_refuses_unbound_archive() -> None:
+    """The historical packet stays readable without qualifying the release."""
+    errors = validate_lite_scorer_v2_plan(ROOT, require_recorded_evidence=True)
+    assert any(
+        "release evidence requires a bound INT8 evaluation" in error for error in errors
+    )
 
 
 def test_lite_scorer_v2_plan_rejects_public_score_claim(tmp_path: Path) -> None:

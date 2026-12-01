@@ -160,6 +160,15 @@ def _validate_numeric_result(relative_path: str, payload: dict[str, Any]) -> Non
         )
 
 
+def _result_signature(path: Path) -> tuple[int, int, int] | None:
+    """Identify the current result so a no-op cannot certify an old run."""
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return None
+    return stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns
+
+
 def run_lite_scorer_v2_eval(
     root: Path,
     *,
@@ -200,7 +209,13 @@ def run_lite_scorer_v2_eval(
     eval_result = _generated_path(plan, "eval_result")
 
     _assert_onnx_artifact_ready(root, onnx_artifact)
-
+    try:
+        binding = _PLANNER.inspect_planned_onnx_artifact(
+            root, plan, Path(onnx_artifact)
+        )
+    except (OSError, ValueError) as exc:
+        raise EvalError(str(exc)) from exc
+    previous = _result_signature(root / eval_result)
     try:
         run_command(command, cwd=root, check=True)
     except subprocess.CalledProcessError as exc:
@@ -210,11 +225,18 @@ def run_lite_scorer_v2_eval(
 
     payload = _read_eval_result(root, eval_result)
     _validate_numeric_result(eval_result, payload)
+    if previous is not None and previous == _result_signature(root / eval_result):
+        raise EvalError(f"evaluation command left the previous {eval_result} untouched")
+    if payload.get("onnx_binding") != binding:
+        raise EvalError(
+            f"{eval_result}: evaluated ONNX artifact does not match the export"
+        )
     return {
         "schema_version": "1.0.0",
         "status": "recorded",
         "command": command,
         "eval_result": _artifact_status(root, eval_result),
+        "onnx_binding": binding,
         "public_score_claim": False,
     }
 

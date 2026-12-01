@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.machinery
 import importlib.util as importlib_util
 import json
@@ -58,10 +59,19 @@ def _patch_eval_plan(
                     "eval_result": result_path,
                     "onnx_artifact": onnx_path,
                 },
+                "onnx_policy": {"precision": "int8", "int8_reduce_range": True},
             },
             [],
         ),
     )
+
+
+_ONNX_BINDING = {
+    "model_file": "model_quantized.onnx",
+    "sha256": hashlib.sha256(b"onnx").hexdigest(),
+    "precision": "int8",
+    "int8_reduce_range": True,
+}
 
 
 def _write_onnx_artifact(root: Path, *, payload: bytes = b"onnx") -> Path:
@@ -69,6 +79,10 @@ def _write_onnx_artifact(root: Path, *, payload: bytes = b"onnx") -> Path:
     onnx = root / "MODELS" / "lite-scorer-v2" / "onnx" / "model_quantized.onnx"
     onnx.parent.mkdir(parents=True)
     onnx.write_bytes(payload)
+    (onnx.parent / "director_onnx_manifest.json").write_text(
+        json.dumps({"schema": "director-ai.onnx-export.v1", **_ONNX_BINDING}),
+        encoding="utf-8",
+    )
     return onnx
 
 
@@ -84,6 +98,7 @@ def _write_eval_result(
         "latency_p50_ms": 2.4,
         "latency_p95_ms": 4.8,
         "latency_sample_count": 100,
+        "onnx_binding": _ONNX_BINDING,
     }
     if payload is not None:
         result.update(payload)
@@ -241,6 +256,7 @@ def test_eval_runner_uses_plan_command_and_validates_result(
             "exists": True,
             "size_bytes": result_path.stat().st_size,
         },
+        "onnx_binding": _ONNX_BINDING,
         "public_score_claim": False,
     }
 
@@ -335,19 +351,25 @@ def test_eval_runner_reports_command_failure(
         run_lite_scorer_v2_eval(tmp_path, run_command=fail_run)
 
 
-def test_eval_runner_fails_when_command_does_not_create_result(
+@pytest.mark.parametrize("old_result_exists", [False, True])
+def test_eval_runner_requires_a_fresh_result(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    old_result_exists: bool,
 ) -> None:
-    """The runner should reject successful commands that leave no result file."""
+    """A successful command must write a fresh result even when one already exists."""
     _write_onnx_artifact(tmp_path)
     _patch_eval_plan(monkeypatch, command=["evaluate"])
+    relative_path = "benchmarks/results/lite_scorer_v2_eval.json"
+    if old_result_exists:
+        _write_eval_result(tmp_path / relative_path)
 
     with pytest.raises(
         EvalError,
         match=(
-            "evaluation command completed but "
-            "benchmarks/results/lite_scorer_v2_eval.json is missing"
+            "evaluation command left the previous .* untouched"
+            if old_result_exists
+            else f"evaluation command completed but {relative_path} is missing"
         ),
     ):
         run_lite_scorer_v2_eval(

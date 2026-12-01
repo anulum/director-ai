@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import stat
@@ -102,15 +103,21 @@ def _write_training_inputs(root: Path) -> None:
     script.write_text("print('training placeholder')\n", encoding="utf-8")
 
 
-def _write_uv_export_shim(root: Path) -> Path:
+def _write_uv_export_shim(
+    root: Path, *, bad_digest: bool = False, force_reduced: bool = False
+) -> Path:
     """Write a protocol-preserving uv shim that materialises the ONNX artefact."""
     bin_dir = root / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
     shim = bin_dir / "uv"
+    digest = '"0" * 64' if bad_digest else 'hashlib.sha256(b"onnx-bytes").hexdigest()'
+    range_policy = "True" if force_reduced else '"--int8-reduce-range" in sys.argv'
     shim.write_text(
         """#!/usr/bin/env python3
 from __future__ import annotations
 
+import hashlib
+import json
 import pathlib
 import sys
 
@@ -122,7 +129,14 @@ except (ValueError, IndexError) as exc:
     raise SystemExit("missing --output") from exc
 output.mkdir(parents=True, exist_ok=True)
 (output / "model_quantized.onnx").write_bytes(b"onnx-bytes")
-""",
+(output / "director_onnx_manifest.json").write_text(json.dumps({
+    "schema": "director-ai.onnx-export.v1",
+    "model_file": "model_quantized.onnx",
+    "sha256": DIGEST_EXPRESSION,
+    "precision": "int8",
+    "int8_reduce_range": RANGE_POLICY,
+}), encoding="utf-8")
+""".replace("DIGEST_EXPRESSION", digest).replace("RANGE_POLICY", range_policy),
         encoding="utf-8",
     )
     shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
@@ -191,21 +205,51 @@ def test_lite_scorer_v2_export_runner_cli_records_export_receipt(
             "--format",
             "onnx",
             "--model",
-            "MODELS/lite-scorer-v2/student",
+            "./MODELS/lite-scorer-v2/student",
             "--output",
             "MODELS/lite-scorer-v2/onnx",
             "--quantize",
             "int8",
+            "--int8-reduce-range",
         ],
         "onnx_artifact": {
             "exists": True,
             "path": "MODELS/lite-scorer-v2/onnx/model_quantized.onnx",
             "size_bytes": len(b"onnx-bytes"),
         },
+        "onnx_binding": {
+            "model_file": "model_quantized.onnx",
+            "sha256": hashlib.sha256(b"onnx-bytes").hexdigest(),
+            "precision": "int8",
+            "int8_reduce_range": True,
+        },
         "public_score_claim": False,
         "schema_version": "1.0.0",
         "status": "recorded",
     }
+
+
+def test_lite_scorer_v2_export_runner_cli_rejects_bad_manifest(tmp_path: Path) -> None:
+    """An export with a graph that differs from its manifest fails."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    run_dir = _write_training_status(tmp_path)
+    shim_dir = _write_uv_export_shim(tmp_path, bad_digest=True)
+    env = os.environ.copy()
+    env["PATH"] = f"{shim_dir}{os.pathsep}{env['PATH']}"
+
+    result = _run_export_cli(tmp_path, manifest=manifest, run_dir=run_dir, env=env)
+    assert result.returncode == 1
+    assert "digest does not match its manifest" in result.stderr
+
+    manifest.write_text(
+        manifest.read_text(encoding="utf-8") + "int8_reduce_range = false\n",
+        encoding="utf-8",
+    )
+    _write_uv_export_shim(tmp_path, force_reduced=True)
+    result = _run_export_cli(tmp_path, manifest=manifest, run_dir=run_dir, env=env)
+    assert result.returncode == 1
+    assert "ONNX artifact does not match run plan policy" in result.stderr
 
 
 def test_lite_scorer_v2_export_runner_cli_rejects_unready_training(

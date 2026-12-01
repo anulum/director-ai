@@ -160,9 +160,9 @@ as an experimental backend for local student artefacts and readiness testing,
 but public accuracy or latency claims require a held-out evaluation packet,
 ONNX export evidence, quantized latency evidence, a model card, a benchmark
 claim review, and the validator gate in `tools/validate_lite_scorer_v2_plan.py`.
-The current evidence placeholder is `benchmarks/lite_scorer_v2_evidence_packet.toml`;
-all evidence statuses remain `pending` until a trained student artefact is
-evaluated.
+The historical packet `benchmarks/lite_scorer_v2_evidence_packet.toml`
+preserves the recorded measurements. The release check requires an INT8
+evaluation tied to the exact graph that ONNX Runtime loaded.
 
 Use the validator in two modes:
 
@@ -171,11 +171,13 @@ python tools/validate_lite_scorer_v2_plan.py
 python tools/validate_lite_scorer_v2_plan.py --require-recorded-evidence
 ```
 
-The first command preserves the no-claim placeholder and claim-surface guard.
+The first command checks the packet schema and the public claim surfaces.
 The second command is the R2 release-evidence gate: it requires recorded or
 validated student, teacher, ONNX, held-out evaluation, quantized latency,
-model-card, and benchmark-review statuses. A pending packet may stay in the
-repository for planning, but it cannot close Lite Scorer v2 evidence.
+model-card, and benchmark-review statuses. It checks the recorded graph
+against the export manifest and the active run manifest. Pass `--run-manifest`
+to validate evidence from a custom recipe. The default validator mode accepts
+historical packets without a model binding.
 
 After training a student artefact, measure it with
 `tools/eval_lite_scorer_v2.py`, then record the evidence packet with
@@ -184,13 +186,22 @@ balanced accuracy, threshold, and latency percentiles. The recorder hashes the
 student, teacher, ONNX, model-card, and benchmark-claim review artefacts, can
 consume the evaluator JSON output via `--eval-result`, writes the measured
 values, and re-runs the Lite Scorer v2 validator before keeping the packet.
+Pass `--onnx-artifact` to measure a named, manifest-bound export. The evaluator
+records the model loaded by ONNX Runtime, and `--int8-range` checks that model
+against the selected INT8 range. Planned recording uses `--run-manifest` to
+match the binding against both manifests. The evaluator searches the supplied
+dataset for a threshold when `--threshold` is omitted. Use a threshold selected
+without the test data for independent release evaluation.
 
 The reproducible command plan is defined in
 `benchmarks/lite_scorer_v2_run_manifest.toml` and emitted by
 `tools/plan_lite_scorer_v2_run.py`. The planner prints held-out dataset build,
 train, ONNX export, held-out evaluation, and evidence-recording argv arrays
 only; it does not mark the evidence packet as recorded or make any public score
-claim. `tools/build_lite_scorer_v2_heldout.py` builds the held-out JSONL from
+claim. Its INT8 export defaults to reduced range. Set `int8_reduce_range = false`
+for a target that supports full-range INT8. The export and evaluation runners
+verify the graph against the selected range. `tools/build_lite_scorer_v2_heldout.py`
+builds the held-out JSONL from
 the local evaluation split with deterministic sampling, balanced supported and
 unsupported labels, source counts, and a SHA-256 provenance manifest.
 That builder expects a Hugging Face dataset saved on disk and fails closed when
