@@ -1,22 +1,16 @@
 # Director-AI Gateway (Go)
 
-Phase 2 of the multi-language refactor. The Go gateway is the
-front-door HTTP endpoint clients talk to. In this phase it is a
-pure **passthrough proxy** to an upstream OpenAI-compatible API —
-the point is to own the Go hop (TLS termination, auth, rate limit,
-audit) without yet wiring the Python scoring service. Phase 3 adds
-the scoring integration.
+The Go gateway forwards HTTP requests to an upstream OpenAI-compatible API.
+It handles API-key authentication, rate limiting and audit logging. Set
+`DIRECTOR_SCORING_ADDR` to enable [response scoring](#response-scoring-over-grpc)
+through the Python gRPC service.
 
 ## Why a Go front door
 
-- Goroutine-based concurrency gives thousands of simultaneous
-  SSE streams per process with flat memory. Python + Uvicorn
-  reaches the same throughput only by scaling replicas.
-- `net/http` has a mature streaming `Flusher` path that matches the
-  SSE behaviour of OpenAI-compatible APIs without reinventing
-  anything.
-- The gateway is stateless — config on boot, buckets in memory,
-  audit to disk. A replica can restart without losing correctness.
+- The proxy uses `net/http` to flush server-sent events (SSE) during
+  passthrough.
+- Each replica loads its configuration at startup and keeps rate-limit
+  buckets in memory. Audit output goes to stdout or a local JSONL file.
 
 ## Layout
 
@@ -30,8 +24,9 @@ gateway/go/
 │   ├── ratelimit/   # per-key token bucket
 │   ├── proxy/       # upstream passthrough
 │   ├── audit/       # JSONL audit sink
+│   ├── scoring/     # response middleware and gRPC client
 │   └── server/      # middleware chain + handlers
-├── proto/director/v1/ # generated stubs (Phase 1)
+├── proto/director/v1/ # generated scoring service bindings
 └── bench/passthrough.js # k6 load test
 ```
 
@@ -91,15 +86,14 @@ client.
 | Path | Behaviour |
 | --- | --- |
 | `GET /health`, `/healthz`, `/ready` | returns `{"status":"ok"}` |
-| `/v1/*` | passthrough to `DIRECTOR_UPSTREAM_URL` |
+| `/v1/*` | forwards to `DIRECTOR_UPSTREAM_URL`, with optional scoring of assistant responses |
 | `GET /metrics` | scoring outcomes by reason, Prometheus text format |
 
 ## Request pipeline
 
 ```
-client ──► requestID ──► auth ──► audit ──► rate ──► proxy ──► upstream
-                                     │
-                                     └─► JSONL audit sink
+client → request ID → auth → audit → optional risk budget → rate limit
+       → optional response scoring → proxy → upstream
 ```
 
 - `requestID` echoes `X-Request-ID` or mints one.
@@ -108,6 +102,8 @@ client ──► requestID ──► auth ──► audit ──► rate ──�
 - `audit` captures status + bytes + latency + fingerprint.
 - `rate` token-bucket per fingerprint (or remote host in no-auth
   mode). 429 + `Retry-After` on overflow.
+- When enabled, response scoring wraps the proxy and evaluates the assistant
+  response before it reaches the client.
 - `proxy` forwards path, query, headers (hop-by-hop stripped) and
   body. Streams SSE chunks with `Flusher`.
 
@@ -130,26 +126,8 @@ cd gateway/go
 go test ./...
 ```
 
-Coverage (Phase 2):
-
-- `config` — 8 cases (defaults, env overrides, salt file, invalid
-  timeout, invalid RPM, HTTPS enforcement, key splitting)
-- `auth` — 13 cases (fingerprint stability, salt sensitivity, 16-hex
-  length, exempt paths, no-auth mode, missing/wrong/valid key,
-  context propagation, key rotation, Bearer precedence, extract
-  edge cases)
-- `ratelimit` — 10 cases (unlimited mode, burst, refill, cap, per-key
-  isolation, 429 body + Retry-After, X-Forwarded-For, port strip,
-  concurrency, reset)
-- `proxy` — 7 cases (scheme validation, body/status passthrough,
-  path+query, SSE chunk streaming, 502 on unreachable, auth
-  forwarding on/off, hop-by-hop strip)
-- `audit` — 7 cases (JSONL round-trip, auto-timestamp, concurrency,
-  file perms 0o600, append-across-reopen, unwritable path, nil
-  writer fallback)
-- `server` — 5 integration cases (health open, 401 without key,
-  end-to-end with echo + audit record, 429 enforcement, X-Request-ID
-  echo)
+The suite exercises the assembled HTTP pipeline, including upstream
+forwarding, tenant binding, rate limits, audit output and scoring policies.
 
 ## Benchmark source qualification
 
@@ -189,14 +167,11 @@ benchmark dependency lock with failures blocking at every head.
 
 ## Benchmarking
 
-`bench/passthrough.js` is a k6 scenario that hammers the gateway's
-`/v1/chat/completions` endpoint against a fake upstream. Install k6
-from <https://k6.io> or `apt install k6`, then run:
+`bench/passthrough.js` sends load to the gateway's `/v1/chat/completions`
+endpoint. With the gateway and its upstream already running, use the pinned
+k6 binary from the repository root:
 
 ```bash
-# spin up a mock upstream
-go run ./cmd/director-gateway &  # with DIRECTOR_UPSTREAM_URL=http://localhost:9001
-
 DIRECTOR_URL=http://localhost:8080 \
 DIRECTOR_KEY=sk-test-1 \
 DIRECTOR_VUS=100 \
@@ -204,23 +179,22 @@ DIRECTOR_DURATION=30s \
 k6 run gateway/go/bench/passthrough.js
 ```
 
-Thresholds in the script flag `http_req_duration` p95 > 500 ms and
-failure rate > 1%. Numbers should **not** be quoted as fact until
-they come from a run on representative hardware with a real
-upstream; Gemini-style "8-12× speedup" claims are explicitly out of
-scope for this phase.
+The thresholds flag p95 request duration above 500 ms and a failure rate
+above 1%. Use representative hardware and a real upstream for performance
+claims.
 
-## Scoring integration (Phase 3)
+## Response scoring over gRPC
 
-When `DIRECTOR_SCORING_ADDR` is set, the gateway wraps the proxy
-with a scoring middleware that:
+When `DIRECTOR_SCORING_ADDR` is set, the scoring middleware buffers the
+upstream response to inspect its status, media type and body. An explicit
+streaming request can take the separate stream path described below. The
+middleware forwards upstream errors, unexpected media types and JSON with
+no assistant message content without calling the scorer.
 
-1. buffers the upstream response (chat-completion JSON only),
-2. extracts the assistant message,
-3. calls `director.v1.CoherenceScoring/ScoreClaim` over gRPC,
-4. stamps `X-Coherence-Score` + `X-Coherence-Halted` response
-   headers, and
-5. rewrites halted responses as HTTP 422 with a JSON error body.
+For an eligible response, the middleware sends the assistant message to
+`director.v1.CoherenceScoring/ScoreClaim`. A verdict adds `X-Coherence-Score`
+and `X-Coherence-Halted` headers. If the verdict halts the response, the
+gateway replaces the body with a JSON error and returns HTTP 422.
 
 Additional env vars:
 
@@ -236,23 +210,29 @@ Clients may tighten the scoring server's threshold per request with
 stricter of the two. A value that is not a number in (0, 1] gets 400
 `bad_threshold`, before the upstream is called.
 
-A streamed response cannot be scored here. By default it gets 406
-`stream_scoring_unavailable`, whether `Accept: text/event-stream` or the
-request body asked for it. `DIRECTOR_STREAM_POLICY=passthrough_unscored`
-forwards it unscored, stamped `X-Coherence-Unscored: stream`.
+By default, a POST with `Accept: text/event-stream` gets 406
+`stream_scoring_unavailable` before forwarding. The gateway also returns 406
+if the upstream responds with a successful event stream, including when the
+request body asked for one. `DIRECTOR_STREAM_POLICY=passthrough_unscored`
+forwards streams with the `X-Coherence-Unscored: stream` header.
 
-When scoring fails, the gateway answers 503 `scoring_unavailable` and sends
-none of the upstream body. `DIRECTOR_SCORING_FAILURE=fail_open` forwards the
-unscored response with `X-Coherence-Error: scoring unavailable` instead.
+When an attempted scoring RPC fails, the gateway answers 503
+`scoring_unavailable` and discards the upstream body. Set
+`DIRECTOR_SCORING_FAILURE=fail_open` to forward the unscored response with
+`X-Coherence-Error: scoring unavailable`.
 
 `/metrics` counts each refusal and each unscored forward by reason in
 `director_gateway_scoring_outcomes_total`: `bad_threshold`,
 `stream_scoring_unavailable`, `stream_passthrough_unscored`,
 `scoring_unavailable` and `scoring_failed_open`.
 
-The Python-side server lives in `src/director_ai/grpc_scoring.py`;
-run it with `make grpc-scoring` or `python -m
-director_ai.grpc_scoring`.
+Install the Python service with `pip install 'director-ai[grpc]'`. For a local
+deployment, run the scorer and set the gateway's `DIRECTOR_SCORING_ADDR` to
+`127.0.0.1:50052`:
+
+```bash
+python -m director_ai.grpc_scoring --listen 127.0.0.1:50052
+```
 
 ## A/B benchmark
 
@@ -272,20 +252,19 @@ for which `http_req_failed` is true.
 make ab-bench          # defaults: VUS=50 DURATION=30s
 ```
 
-## Not in this phase
+## Deployment boundaries
 
-- Streaming scoring integration (requires SSE parsing + a `ScoreStream`
-  wrapper around the upstream token stream).
-- Distributed rate limiting across replicas (Redis backend).
-- Circuit breaker on upstream errors.
-- Structured metrics (Prometheus or OpenTelemetry).
-- TLS termination on the gateway itself (still recommend a
-  reverse proxy / load balancer in front).
+- Each replica enforces its own rate limit.
+- Terminate client TLS at a reverse proxy or load balancer in front of the
+  gateway.
+- The gateway's connection to the scorer uses plaintext gRPC. Client-facing
+  TLS ends at the front proxy. Keep the scorer on loopback as shown above,
+  or protect the scoring connection with a separate secure transport.
 
 ## Failure response messages
 
 An unreachable upstream returns 502 with the fixed JSON message
-`upstream unreachable`. Scoring transport failures retain the upstream response
-and set `X-Coherence-Error: scoring unavailable`, so clients can detect that the
-optional score is absent. Native HTTP/gRPC error details are logged on the
-server and do not enter these response bodies or headers.
+`upstream unreachable`. Failed scoring RPCs return 503 by default.
+With `DIRECTOR_SCORING_FAILURE=fail_open`, the gateway forwards the upstream
+body with `X-Coherence-Error: scoring unavailable`. Native HTTP and gRPC error
+details go to the server logs.

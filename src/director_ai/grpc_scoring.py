@@ -10,8 +10,9 @@
 
 Sits in front of :class:`director_ai.core.scoring.scorer.CoherenceScorer`
 and exposes it over the schema declared in
-``schemas/proto/director/v1/director.proto``. The Go gateway (Phase 2)
-dials this server on port ``50052`` by default.
+``schemas/proto/director/v1/director.proto``. The server listens on port
+``50052`` by default. The Go gateway calls ``ScoreClaim`` when its
+``DIRECTOR_SCORING_ADDR`` points to this service.
 
 Two RPCs:
 

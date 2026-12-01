@@ -366,7 +366,7 @@ the full surface.
 | Component | Path | Purpose |
 |-----------|------|---------|
 | **Rust `backfire-kernel`** | `backfire-kernel/` | 83 PyO3 bindings, including 20 compute functions measured in the committed Rust-vs-Python benchmark |
-| **Go gateway** _(experimental)_ | `gateway/go/` | High-concurrency HTTP front door (auth, rate limit, audit). A passthrough proxy today; Python scoring integration is in progress (Phase 3) |
+| **Go gateway** _(experimental)_ | [`gateway/go/`](gateway/go/README.md) | OpenAI-compatible HTTP proxy with authentication, rate limiting, audit logging and optional Python scoring over gRPC |
 | **`director.v1` wire schema** | `schemas/proto/` | Frozen protobuf messages shared by Python and Go |
 | **CoherenceScoring gRPC** | `src/director_ai/grpc_scoring.py` | `ScoreClaim` unary + `ScoreStream` bidi RPCs over `director.v1` |
 | **Julia threshold tuner** | `tools/julia_tuner/` | Offline bootstrap + Bayesian threshold analysis with uncertainty bands |

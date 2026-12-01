@@ -6,10 +6,9 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Director-Class AI — passthrough HTTP proxy to the upstream LLM API
 
-// Package proxy forwards client requests to an upstream OpenAI-
-// compatible endpoint. No scoring integration yet — that is Phase 3.
-// The point of this phase is the Go hop itself: terminating TLS,
-// counting requests, and streaming server-sent events without buffering.
+// Package proxy forwards HTTP requests to an OpenAI-compatible upstream and
+// flushes server-sent events as they arrive. The gateway applies optional
+// response scoring in a separate middleware.
 package proxy
 
 import (
