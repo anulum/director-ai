@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI - live fine-tuned-scorer hot-swap real-surface tests
-"""Real-surface coverage for live fine-tuned-scorer hot-swap (BUG-2).
+"""Verify live activation of a fine-tuned scorer.
 
 The fine-tune ``/activate`` endpoint used to only flip a flag while its docstring
 claimed to activate the model. These tests exercise the real swap plumbing: the

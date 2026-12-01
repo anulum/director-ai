@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — License Tier Enforcement Tests
-"""Multi-angle tests for runtime license-tier enforcement (SEC-3)."""
+"""Test runtime licence-tier enforcement."""
 
 from __future__ import annotations
 
@@ -33,38 +33,38 @@ class TestTierRank:
         ("tier", "expected"),
         [("community", 0), ("indie", 1), ("trial", 2), ("pro", 2), ("enterprise", 3)],
     )
-    def test_known_tiers_rank_in_order(self, tier, expected):
+    def test_known_tiers_rank_in_order(self, tier: str, expected: int) -> None:
         assert tier_rank(tier) == expected
 
-    def test_unknown_tier_ranks_as_community(self):
+    def test_unknown_tier_ranks_as_community(self) -> None:
         assert tier_rank("platinum") == 0
 
-    def test_rank_is_case_insensitive(self):
+    def test_rank_is_case_insensitive(self) -> None:
         assert tier_rank("PRO") == tier_rank("pro")
 
 
 class TestRequireTier:
-    def test_higher_tier_satisfies_lower_minimum(self):
+    def test_higher_tier_satisfies_lower_minimum(self) -> None:
         require_tier(_license("enterprise"), "pro")
 
-    def test_equal_tier_passes(self):
+    def test_equal_tier_passes(self) -> None:
         require_tier(_license("pro"), "pro")
 
-    def test_below_minimum_raises_naming_required_and_active_tiers(self):
+    def test_below_minimum_raises_naming_required_and_active_tiers(self) -> None:
         with pytest.raises(LicenseError, match="pro") as exc:
             require_tier(_license("indie"), "pro", capability="sector_policy")
         message = str(exc.value)
         assert "indie" in message
         assert "sector_policy" in message
 
-    def test_community_minimum_always_passes(self):
+    def test_community_minimum_always_passes(self) -> None:
         require_tier(_license("community", valid=False), "community")
 
-    def test_invalid_license_is_treated_as_community(self):
+    def test_invalid_license_is_treated_as_community(self) -> None:
         with pytest.raises(LicenseError):
             require_tier(_license("enterprise", valid=False), "pro")
 
-    def test_trial_satisfies_pro_but_not_enterprise(self):
+    def test_trial_satisfies_pro_but_not_enterprise(self) -> None:
         require_tier(_license("trial"), "pro")
         with pytest.raises(LicenseError):
             require_tier(_license("trial"), "enterprise")
@@ -72,22 +72,28 @@ class TestRequireTier:
 
 class TestEnforcementToggle:
     @pytest.mark.parametrize("value", ["1", "true", "TRUE", "yes", "on"])
-    def test_truthy_values_enable(self, monkeypatch, value):
+    def test_truthy_values_enable(
+        self, monkeypatch: pytest.MonkeyPatch, value: str
+    ) -> None:
         monkeypatch.setenv(_ENV, value)
         assert tier_enforcement_enabled() is True
 
     @pytest.mark.parametrize("value", ["", "0", "false", "no", "off"])
-    def test_falsy_values_disable(self, monkeypatch, value):
+    def test_falsy_values_disable(
+        self, monkeypatch: pytest.MonkeyPatch, value: str
+    ) -> None:
         monkeypatch.setenv(_ENV, value)
         assert tier_enforcement_enabled() is False
 
-    def test_absent_env_disables(self, monkeypatch):
+    def test_absent_env_disables(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(_ENV, raising=False)
         assert tier_enforcement_enabled() is False
 
 
 class TestEnforceCapabilityTier:
-    def test_noop_when_disabled_does_not_load_license(self, monkeypatch):
+    def test_noop_when_disabled_does_not_load_license(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.delenv(_ENV, raising=False)
 
         def _boom() -> LicenseInfo:
@@ -96,7 +102,9 @@ class TestEnforceCapabilityTier:
         monkeypatch.setattr("director_ai.core.license.load_license", _boom)
         enforce_capability_tier("sector_policy")
 
-    def test_raises_when_enabled_and_license_insufficient(self, monkeypatch):
+    def test_raises_when_enabled_and_license_insufficient(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setenv(_ENV, "1")
         monkeypatch.setattr(
             "director_ai.core.license.load_license", lambda: _license("community")
@@ -104,14 +112,16 @@ class TestEnforceCapabilityTier:
         with pytest.raises(LicenseError, match="sector_policy"):
             enforce_capability_tier("sector_policy")
 
-    def test_passes_when_enabled_and_license_sufficient(self, monkeypatch):
+    def test_passes_when_enabled_and_license_sufficient(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setenv(_ENV, "1")
         monkeypatch.setattr(
             "director_ai.core.license.load_license", lambda: _license("enterprise")
         )
         enforce_capability_tier("sector_policy")
 
-    def test_custom_minimum_is_honoured(self, monkeypatch):
+    def test_custom_minimum_is_honoured(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(_ENV, "1")
         monkeypatch.setattr(
             "director_ai.core.license.load_license", lambda: _license("pro")
@@ -121,8 +131,10 @@ class TestEnforceCapabilityTier:
                 "future_enterprise_capability", minimum="enterprise"
             )
 
-    def test_federated_dp_is_gated_at_pro(self, monkeypatch):
-        """SEC-3 taxonomy (D6): ``federated_dp`` sits in the Pro tier."""
+    def test_federated_dp_is_gated_at_pro(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Require the Pro tier for federated differential privacy."""
         monkeypatch.setenv(_ENV, "1")
         monkeypatch.setattr(
             "director_ai.core.license.load_license", lambda: _license("pro")
@@ -142,7 +154,7 @@ def _gate_raises(capability: str, *, minimum: str = "pro") -> None:
 
 
 class TestGuardTierWiring:
-    def test_repair_stream_gates_on_tier(self, monkeypatch):
+    def test_repair_stream_gates_on_tier(self, monkeypatch: pytest.MonkeyPatch) -> None:
         guard = ProductionGuard()
         monkeypatch.setattr(
             "director_ai._guard_defence.enforce_capability_tier", _gate_raises
@@ -150,7 +162,7 @@ class TestGuardTierWiring:
         with pytest.raises(LicenseError, match="repair_stream"):
             guard.repair_stream("prompt", "response")
 
-    def test_sector_policy_gates_on_tier(self, monkeypatch):
+    def test_sector_policy_gates_on_tier(self, monkeypatch: pytest.MonkeyPatch) -> None:
         guard = ProductionGuard()
         monkeypatch.setattr("director_ai.guard.enforce_capability_tier", _gate_raises)
         with pytest.raises(LicenseError, match="sector_policy"):

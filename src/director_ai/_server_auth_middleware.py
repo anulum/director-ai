@@ -147,8 +147,8 @@ def install_auth_middleware(app: FastAPI, cfg: DirectorConfig) -> None:
             # Salted truncated SHA-256 fingerprint for audit logs only — NOT
             # used for authentication or password storage. The API key is
             # verified via constant-time HMAC comparison above. Salt is
-            # per-installation (VULN-DAI-003) so a leaked log from one
-            # deployment cannot be replayed against fingerprints from another.
+            # per installation so an audit log from one
+            # deployment cannot be matched against fingerprints from another.
             api_key_hash = hashlib.sha256(
                 get_audit_salt() + provided.encode(),
             ).hexdigest()[:16]

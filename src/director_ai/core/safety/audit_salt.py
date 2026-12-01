@@ -10,8 +10,8 @@
 
 Fingerprints in audit logs hash API keys with this salt so that leaked
 logs cannot be directly mapped back to keys. A static salt shared across
-all Director-AI installations is a rainbow-table target (VULN-DAI-003);
-each deployment should set its own.
+all Director-AI installations would let audit fingerprints be compared
+across deployments. Set a unique salt for each deployment.
 
 Resolution order:
 

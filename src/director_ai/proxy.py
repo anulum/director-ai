@@ -225,7 +225,7 @@ def create_proxy_app(
         from director_ai.compliance.audit_log import AuditLog
         from director_ai.core.redactor import PIIRedactor
 
-        # SEC-2: mask PII before it is sealed into the durable compliance chain
+        # Mask PII before it is sealed into the durable compliance chain
         # when redact_pii is on; a disabled redactor is a passthrough.
         # KIMI2-C: audit_strict_mode fails construction closed (redactor +
         # durable HMAC secret required) instead of warning.

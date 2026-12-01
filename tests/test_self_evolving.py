@@ -847,7 +847,7 @@ class TestSelfEvolver:
 
     def test_tiny_store_refuses_instead_of_reusing_training_fold(self) -> None:
         """A store without an independent calibration fold refuses the round."""
-        # Regression for F-P5-06: a single-event store used to calibrate on
+        # A store with one event previously calibrated on
         # its own training fold, which voids the coverage guarantee. The
         # round must now refuse before training.
         store = InMemoryFeedbackStore()

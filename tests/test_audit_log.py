@@ -314,7 +314,7 @@ def test_audit_log_closed_connection_paths_are_noops(
     log.close()
 
 
-# --- tamper-evident hash chain (SEC-2) -------------------------------------
+# --- Tamper-evident hash chain ----------------------------------------------
 
 
 def test_audit_log_seals_entries_into_verifiable_chain(

@@ -7,10 +7,10 @@
 # Director-Class AI - Linux Offline Licence Key Ceremony Launcher
 set -euo pipefail
 
-ceremony_root="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
+ceremony_root="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)"
 cd "$ceremony_root"
 
-printf '%s\n' 'Director-AI SEC-1 offline key ceremony'
+printf '%s\n' 'Director-AI offline licence key ceremony'
 printf '%s\n\n' 'This computer must be offline before you continue.'
 
 rm -rf -- .ceremony-venv

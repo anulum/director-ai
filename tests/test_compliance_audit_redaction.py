@@ -4,12 +4,12 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Director-Class AI — SEC-2 compliance-audit PII redaction at the sink
+# Director-Class AI — Compliance audit PII redaction at the sink
 """Real-surface coverage for opt-in PII redaction in the compliance audit log.
 
 The compliance trail is durable and tamper-evident (SHA-256 content hash +
 prev_hash linkage + HMAC chain tag), so raw PII written into it would persist
-forever inside the seal. SEC-2 masks the prompt and response **before** they are
+forever inside the seal. The audit log masks the prompt and response before they are
 sealed when a redactor is supplied (opt-in; the wiring layer enables it via
 ``redact_pii``). These tests exercise the real ``AuditLog`` against the real
 ``PIIRedactor`` — no mocks — and prove: the default retains raw content, an

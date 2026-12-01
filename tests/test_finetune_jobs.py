@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Fine-tuning Job Store Persistence Tests
 
-"""Real-surface tests for the persistent fine-tuning job stores (BUG-2).
+"""Test persistent fine-tuning job stores and their HTTP integration.
 
 Exercises the SQLite write-through path: restart survival, interrupted-job
 recovery, cross-instance (multi-worker) visibility, the cross-process
@@ -17,6 +17,7 @@ in-memory fallbacks.
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 import pytest
 
@@ -29,7 +30,8 @@ from director_ai.finetune_jobs import (
 )
 
 
-def _db(tmp_path):
+def _db(tmp_path: Path) -> Path:
+    """Return the isolated job database path used by each test."""
     return tmp_path / "finetune_jobs.sqlite3"
 
 
@@ -47,7 +49,7 @@ def _managed_record(job_id: str, tenant: str = "acme") -> ManagedTrainingRecord:
 
 
 class TestJobStorePersistence:
-    def test_completed_job_survives_restart(self, tmp_path):
+    def test_completed_job_survives_restart(self, tmp_path: Path) -> None:
         store = _JobStore(_db(tmp_path))
         job = store.create({"epochs": 3})
         job.state = "completed"
@@ -63,7 +65,7 @@ class TestJobStorePersistence:
         assert loaded.model_path == "/models/x"
         assert loaded.metrics == {"balanced_accuracy": 0.91}
 
-    def test_activation_designation_survives_restart(self, tmp_path):
+    def test_activation_designation_survives_restart(self, tmp_path: Path) -> None:
         store = _JobStore(_db(tmp_path))
         job = store.create({})
         job.state = "completed"
@@ -76,7 +78,7 @@ class TestJobStorePersistence:
         assert loaded is not None
         assert loaded.activated is True
 
-    def test_interrupted_job_fails_closed_on_restart(self, tmp_path):
+    def test_interrupted_job_fails_closed_on_restart(self, tmp_path: Path) -> None:
         store = _JobStore(_db(tmp_path))
         job = store.create({})
         job.state = "training"
@@ -89,7 +91,7 @@ class TestJobStorePersistence:
         assert loaded.state == "failed"
         assert "interrupted by restart" in loaded.error
 
-    def test_recovered_jobs_free_the_concurrency_cap(self, tmp_path):
+    def test_recovered_jobs_free_the_concurrency_cap(self, tmp_path: Path) -> None:
         store = _JobStore(_db(tmp_path))
         for _ in range(_MAX_CONCURRENT_JOBS):
             job = store.create({})
@@ -102,7 +104,7 @@ class TestJobStorePersistence:
         # The ghost "training" jobs were failed on open, so capacity is back.
         assert reopened.create({}).state == "pending"
 
-    def test_cross_instance_visibility(self, tmp_path):
+    def test_cross_instance_visibility(self, tmp_path: Path) -> None:
         # Two live stores on one database = two server workers.
         worker_a = _JobStore(_db(tmp_path))
         worker_b = _JobStore(_db(tmp_path))
@@ -113,7 +115,7 @@ class TestJobStorePersistence:
         assert seen.job_id == job.job_id
         assert any(j.job_id == job.job_id for j in worker_b.list_all())
 
-    def test_concurrency_cap_counts_across_instances(self, tmp_path):
+    def test_concurrency_cap_counts_across_instances(self, tmp_path: Path) -> None:
         worker_a = _JobStore(_db(tmp_path))
         worker_b = _JobStore(_db(tmp_path))
         for _ in range(_MAX_CONCURRENT_JOBS):
@@ -124,7 +126,7 @@ class TestJobStorePersistence:
         with pytest.raises(ValueError, match="Too many concurrent jobs"):
             worker_b.create({})
 
-    def test_delete_removes_the_persisted_row(self, tmp_path):
+    def test_delete_removes_the_persisted_row(self, tmp_path: Path) -> None:
         store = _JobStore(_db(tmp_path))
         job = store.create({})
         store.save(job)
@@ -134,7 +136,7 @@ class TestJobStorePersistence:
         reopened = _JobStore(_db(tmp_path))
         assert reopened.get(job.job_id) is None
 
-    def test_delete_of_another_workers_job(self, tmp_path):
+    def test_delete_of_another_workers_job(self, tmp_path: Path) -> None:
         worker_a = _JobStore(_db(tmp_path))
         worker_b = _JobStore(_db(tmp_path))
         job = worker_a.create({})
@@ -146,14 +148,14 @@ class TestJobStorePersistence:
 
 
 class TestJobStoreFallbacks:
-    def test_no_path_is_ephemeral(self):
+    def test_no_path_is_ephemeral(self) -> None:
         store = _JobStore()
         assert store.persistent is False
         job = store.create({"epochs": 3})
         assert store.get(job.job_id) is job
         assert store.delete(job.job_id) is True
 
-    def test_unwritable_path_falls_back_to_memory(self, tmp_path):
+    def test_unwritable_path_falls_back_to_memory(self, tmp_path: Path) -> None:
         blocker = tmp_path / "not-a-directory"
         blocker.write_text("occupied")
         store = _JobStore(blocker / "jobs.sqlite3")  # cannot be created
@@ -162,7 +164,7 @@ class TestJobStoreFallbacks:
         job = store.create({})
         assert store.get(job.job_id) is job
 
-    def test_ephemeral_jobs_do_not_survive_a_new_store(self):
+    def test_ephemeral_jobs_do_not_survive_a_new_store(self) -> None:
         first = _JobStore()
         job = first.create({})
         second = _JobStore()
@@ -170,7 +172,9 @@ class TestJobStoreFallbacks:
 
 
 class TestManagedJobStorePersistence:
-    def test_record_survives_restart_and_keeps_tenant_isolation(self, tmp_path):
+    def test_record_survives_restart_and_keeps_tenant_isolation(
+        self, tmp_path: Path
+    ) -> None:
         store = _ManagedJobStore(_db(tmp_path))
         store.add(_managed_record("mj-1", tenant="acme"))
 
@@ -178,7 +182,7 @@ class TestManagedJobStorePersistence:
         assert reopened.get("acme", "mj-1") is not None
         assert reopened.get("other", "mj-1") is None
 
-    def test_update_state_is_written_through(self, tmp_path):
+    def test_update_state_is_written_through(self, tmp_path: Path) -> None:
         store = _ManagedJobStore(_db(tmp_path))
         store.add(_managed_record("mj-2"))
         updated = store.update_state("acme", "mj-2", "running", error="")
@@ -189,7 +193,7 @@ class TestManagedJobStorePersistence:
         assert loaded is not None
         assert loaded.state == "running"
 
-    def test_update_state_rejects_foreign_tenant(self, tmp_path):
+    def test_update_state_rejects_foreign_tenant(self, tmp_path: Path) -> None:
         store = _ManagedJobStore(_db(tmp_path))
         store.add(_managed_record("mj-3", tenant="acme"))
         assert store.update_state("mallory", "mj-3", "cancelled") is None
@@ -199,7 +203,9 @@ class TestManagedJobStorePersistence:
         assert loaded is not None
         assert loaded.state == "submitted"
 
-    def test_list_for_tenant_merges_database_and_live_records(self, tmp_path):
+    def test_list_for_tenant_merges_database_and_live_records(
+        self, tmp_path: Path
+    ) -> None:
         seeder = _ManagedJobStore(_db(tmp_path))
         seeder.add(_managed_record("mj-old", tenant="acme"))
 
@@ -210,7 +216,7 @@ class TestManagedJobStorePersistence:
         ids = {r.job_id for r in live.list_for_tenant("acme")}
         assert ids == {"mj-old", "mj-new"}
 
-    def test_no_path_is_ephemeral(self):
+    def test_no_path_is_ephemeral(self) -> None:
         store = _ManagedJobStore()
         assert store.persistent is False
         store.add(_managed_record("mj-eph"))
@@ -219,9 +225,11 @@ class TestManagedJobStorePersistence:
 
 
 class TestRouterPersistenceWiring:
-    def test_router_serves_jobs_persisted_before_it_started(self, tmp_path):
+    def test_router_serves_jobs_persisted_before_it_started(
+        self, tmp_path: Path
+    ) -> None:
         # Real API surface: a completed job written by a previous process is
-        # visible through a freshly created router (restart survival, BUG-2).
+        # visible through a freshly created router after a restart.
         pytest.importorskip("fastapi", reason="fastapi required for router test")
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
@@ -250,7 +258,7 @@ class TestRouterPersistenceWiring:
         assert len(mine) == 1
         assert mine[0]["activated"] is True
 
-    def test_activation_via_api_survives_a_router_restart(self, tmp_path):
+    def test_activation_via_api_survives_a_router_restart(self, tmp_path: Path) -> None:
         pytest.importorskip("fastapi", reason="fastapi required for router test")
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
@@ -284,7 +292,7 @@ class TestRouterPersistenceWiring:
 
 
 class TestJobRecordShapes:
-    def test_finetune_job_round_trips_all_fields(self, tmp_path):
+    def test_finetune_job_round_trips_all_fields(self, tmp_path: Path) -> None:
         store = _JobStore(_db(tmp_path))
         job = store.create({"batch_size": 8})
         job.state = "completed"
@@ -302,14 +310,14 @@ class TestJobRecordShapes:
         loaded = _JobStore(_db(tmp_path)).get(job.job_id)
         assert loaded == job
 
-    def test_job_ids_are_unique_hex(self, tmp_path):
+    def test_job_ids_are_unique_hex(self, tmp_path: Path) -> None:
         store = _JobStore(_db(tmp_path))
         ids = {store.create({}).job_id for _ in range(3)}
         assert len(ids) == 3
         assert all(len(i) == 32 for i in ids)
 
 
-def test_reexports_through_finetune_api():
+def test_reexports_through_finetune_api() -> None:
     """The historical import surface stays intact after the module split."""
     from director_ai import finetune_api
 

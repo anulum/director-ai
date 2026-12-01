@@ -5,13 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Ed25519 License Signing Tests
-"""Tests for asymmetric Ed25519 license signing and verification (SEC-1)."""
+"""Test Ed25519 licence signing and verification."""
 
 from __future__ import annotations
 
 import json
 import os
 import stat
+from pathlib import Path
 
 import pytest
 
@@ -21,7 +22,7 @@ from tools.generate_license_keypair import main as keygen_main
 
 
 @pytest.fixture
-def signing_keypair(monkeypatch):
+def signing_keypair(monkeypatch: pytest.MonkeyPatch) -> tuple[str, str]:
     """Embed a fresh test public key and expose its private key for signing."""
     private_hex, public_hex = generate_keypair()
     monkeypatch.setattr(lic, "_LICENSE_ED25519_PUBLIC_KEY_HEX", public_hex)
@@ -31,13 +32,13 @@ def signing_keypair(monkeypatch):
 
 
 class TestKeygenTool:
-    def test_generate_keypair_returns_two_distinct_32_byte_keys(self):
+    def test_generate_keypair_returns_two_distinct_32_byte_keys(self) -> None:
         private_hex, public_hex = generate_keypair()
         assert len(bytes.fromhex(private_hex)) == 32
         assert len(bytes.fromhex(public_hex)) == 32
         assert private_hex != public_hex
 
-    def test_keypair_round_trips_sign_and_verify(self):
+    def test_keypair_round_trips_sign_and_verify(self) -> None:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import (
             Ed25519PrivateKey,
             Ed25519PublicKey,
@@ -53,7 +54,9 @@ class TestKeygenTool:
             signature, message
         )
 
-    def test_main_writes_private_key_0600_and_prints_public(self, tmp_path, capsys):
+    def test_main_writes_private_key_0600_and_prints_public(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
         private_dir = tmp_path / "private"
         public_dir = tmp_path / "public"
         private_dir.mkdir()
@@ -79,7 +82,7 @@ class TestKeygenTool:
         assert "Public key" in captured.out
         assert out.read_text().strip() not in captured.out
 
-    def test_main_refuses_to_overwrite_private_key(self, tmp_path):
+    def test_main_refuses_to_overwrite_private_key(self, tmp_path: Path) -> None:
         out = tmp_path / "priv.hex"
         out.write_text("keep-me", encoding="utf-8")
 
@@ -89,8 +92,8 @@ class TestKeygenTool:
         assert out.read_text(encoding="utf-8") == "keep-me"
 
     def test_main_refuses_existing_public_output_without_private_residue(
-        self, tmp_path
-    ):
+        self, tmp_path: Path
+    ) -> None:
         private_dir = tmp_path / "private"
         public_dir = tmp_path / "public"
         private_dir.mkdir()
@@ -112,7 +115,9 @@ class TestKeygenTool:
         assert not private_out.exists()
         assert public_out.read_text(encoding="utf-8") == "keep-public"
 
-    def test_main_refuses_private_and_public_outputs_in_same_directory(self, tmp_path):
+    def test_main_refuses_private_and_public_outputs_in_same_directory(
+        self, tmp_path: Path
+    ) -> None:
         with pytest.raises(SystemExit):
             keygen_main(
                 [
@@ -125,7 +130,7 @@ class TestKeygenTool:
         assert list(tmp_path.iterdir()) == []
 
     @pytest.mark.skipif(os.name == "nt", reason="symlink setup varies on Windows")
-    def test_main_refuses_private_output_symlink(self, tmp_path):
+    def test_main_refuses_private_output_symlink(self, tmp_path: Path) -> None:
         target = tmp_path / "target.hex"
         target.write_text("keep-target", encoding="utf-8")
         link = tmp_path / "priv.hex"
@@ -136,7 +141,7 @@ class TestKeygenTool:
 
         assert target.read_text(encoding="utf-8") == "keep-target"
 
-    def test_main_requires_explicit_absolute_private_output(self):
+    def test_main_requires_explicit_absolute_private_output(self) -> None:
         with pytest.raises(SystemExit):
             keygen_main([])
         with pytest.raises(SystemExit):
@@ -145,13 +150,15 @@ class TestKeygenTool:
 
 class TestEd25519SigningAndVerification:
     def test_generate_signs_with_ed25519_when_private_key_present(
-        self, signing_keypair
-    ):
+        self, signing_keypair: tuple[str, str]
+    ) -> None:
         payload = lic.generate_license("pro", "Acme", "a@acme.example")
         assert "ed25519_signature" in payload
         assert "signature" not in payload
 
-    def test_signed_license_validates(self, signing_keypair, tmp_path):
+    def test_signed_license_validates(
+        self, signing_keypair: tuple[str, str], tmp_path: Path
+    ) -> None:
         payload = lic.generate_license("pro", "Acme", "a@acme.example")
         path = tmp_path / "lic.json"
         path.write_text(json.dumps(payload), encoding="utf-8")
@@ -161,7 +168,9 @@ class TestEd25519SigningAndVerification:
         assert info.valid is True
         assert info.tier == "pro"
 
-    def test_tampered_tier_is_rejected(self, signing_keypair, tmp_path):
+    def test_tampered_tier_is_rejected(
+        self, signing_keypair: tuple[str, str], tmp_path: Path
+    ) -> None:
         payload = lic.generate_license("pro", "Acme", "a@acme.example")
         payload["tier"] = "enterprise"  # attempt a self-serve tier upgrade
         path = tmp_path / "lic.json"
@@ -172,7 +181,9 @@ class TestEd25519SigningAndVerification:
         assert info.valid is False
         assert "signature" in info.message.lower()
 
-    def test_forged_signature_is_rejected(self, signing_keypair, tmp_path):
+    def test_forged_signature_is_rejected(
+        self, signing_keypair: tuple[str, str], tmp_path: Path
+    ) -> None:
         payload = lic.generate_license("pro", "Acme", "a@acme.example")
         payload["ed25519_signature"] = "00" * 64
         path = tmp_path / "lic.json"
@@ -183,8 +194,8 @@ class TestEd25519SigningAndVerification:
         assert info.valid is False
 
     def test_malformed_signature_hex_is_rejected_with_clear_message(
-        self, signing_keypair, tmp_path
-    ):
+        self, signing_keypair: tuple[str, str], tmp_path: Path
+    ) -> None:
         payload = lic.generate_license("pro", "Acme", "a@acme.example")
         payload["ed25519_signature"] = "not-hex!"
         path = tmp_path / "malformed.json"
@@ -195,7 +206,9 @@ class TestEd25519SigningAndVerification:
         assert info.valid is False
         assert "malformed" in info.message.lower()
 
-    def test_signature_from_a_different_key_is_rejected(self, tmp_path, monkeypatch):
+    def test_signature_from_a_different_key_is_rejected(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         # A client with only the public key cannot forge: signing with their own
         # private key fails verification against ANULUM's embedded public key.
         attacker_priv, _attacker_pub = generate_keypair()
@@ -216,8 +229,8 @@ class TestEd25519SigningAndVerification:
 
 class TestEmbeddedKeyAndBackwardCompatibility:
     def test_signed_license_without_embedded_key_cannot_verify(
-        self, tmp_path, monkeypatch
-    ):
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         private_hex, _public_hex = generate_keypair()
         monkeypatch.setenv("DIRECTOR_LICENSE_PRIVATE_KEY", private_hex)
         monkeypatch.setattr(lic, "_LICENSE_ED25519_PUBLIC_KEY_HEX", "")
@@ -231,8 +244,8 @@ class TestEmbeddedKeyAndBackwardCompatibility:
         assert "public key" in info.message.lower()
 
     def test_legacy_hmac_license_validates_only_with_explicit_opt_in(
-        self, tmp_path, monkeypatch
-    ):
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.delenv("DIRECTOR_LICENSE_PRIVATE_KEY", raising=False)
         monkeypatch.setenv("DIRECTOR_LICENSE_SIGNING_KEY", "legacy-secret")
         monkeypatch.setenv("DIRECTOR_LICENSE_ALLOW_LEGACY_HMAC", "1")
@@ -247,17 +260,19 @@ class TestEmbeddedKeyAndBackwardCompatibility:
         assert info.valid is True
         assert info.tier == "indie"
 
-    def test_default_build_ships_no_embedded_public_key(self):
+    def test_default_build_ships_no_embedded_public_key(self) -> None:
         # Empty until ANULUM completes the key ceremony (see the module comment);
         # this test guards against an accidental placeholder key being committed.
         assert lic._LICENSE_ED25519_PUBLIC_KEY_HEX == ""
 
 
 class TestLegacyHmacDowngradeIsClosed:
-    """The HMAC path must not offer a downgrade forge around Ed25519 (SEC-1)."""
+    """Keep Ed25519 verification separate from opt-in legacy HMAC signing."""
 
     @pytest.fixture
-    def legacy_minting_env(self, monkeypatch, tmp_path):
+    def legacy_minting_env(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> Path:
         """Mint a legacy HMAC licence, then drop the migration opt-in."""
         monkeypatch.delenv("DIRECTOR_LICENSE_PRIVATE_KEY", raising=False)
         monkeypatch.setenv("DIRECTOR_LICENSE_SIGNING_KEY", "shared-secret")
@@ -268,7 +283,7 @@ class TestLegacyHmacDowngradeIsClosed:
         monkeypatch.delenv("DIRECTOR_LICENSE_ALLOW_LEGACY_HMAC", raising=False)
         return path
 
-    def test_hmac_licence_rejected_by_default(self, legacy_minting_env):
+    def test_hmac_licence_rejected_by_default(self, legacy_minting_env: Path) -> None:
         # Holding the shared HMAC secret must NOT be enough to mint a licence:
         # without the migration opt-in the HMAC branch is closed outright.
         info = lic.validate_file(legacy_minting_env)
@@ -278,8 +293,11 @@ class TestLegacyHmacDowngradeIsClosed:
         assert "DIRECTOR_LICENSE_ALLOW_LEGACY_HMAC" in info.message
 
     def test_stripping_ed25519_signature_cannot_downgrade_to_hmac(
-        self, signing_keypair, tmp_path, monkeypatch
-    ):
+        self,
+        signing_keypair: tuple[str, str],
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
         # Downgrade attack: take a signed licence, strip the Ed25519 signature,
         # re-sign the upgraded payload with the known shared HMAC secret.
         import hashlib
@@ -288,7 +306,9 @@ class TestLegacyHmacDowngradeIsClosed:
         payload = lic.generate_license("pro", "Acme", "a@acme.example")
         del payload["ed25519_signature"]
         payload["tier"] = "enterprise"
-        payload["key"] = payload["key"].replace("DAI-PRO-", "DAI-ENTERPRISE-")
+        key = payload["key"]
+        assert isinstance(key, str)
+        payload["key"] = key.replace("DAI-PRO-", "DAI-ENTERPRISE-")
         secret = b"shared-secret"
         payload["signature"] = hmac_mod.new(
             secret, json.dumps(payload, sort_keys=True).encode(), hashlib.sha256
@@ -303,7 +323,9 @@ class TestLegacyHmacDowngradeIsClosed:
         assert info.valid is False
         assert "deprecated" in info.message.lower()
 
-    def test_generate_refuses_hmac_minting_by_default(self, monkeypatch):
+    def test_generate_refuses_hmac_minting_by_default(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.delenv("DIRECTOR_LICENSE_PRIVATE_KEY", raising=False)
         monkeypatch.delenv("DIRECTOR_LICENSE_ALLOW_LEGACY_HMAC", raising=False)
         monkeypatch.setenv("DIRECTOR_LICENSE_SIGNING_KEY", "shared-secret")

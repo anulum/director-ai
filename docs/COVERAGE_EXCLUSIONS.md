@@ -54,7 +54,7 @@ pre-split-failure tests then closed every split edge, the baseline fell
 50 → 48, and the same commit removed the hash-seed-dependent
 `has_cycle` coverage flake by iterating graph nodes in sorted order;
 run `29169607735` at commit `256892b0`, 44 432 statements, 50 edges after
-WCA-7 + SEC-3; run `29151154365` at commit `21282dc7`, 44 389
+WCA-7 and runtime licence-tier enforcement; run `29151154365` at commit `21282dc7`, 44 389
 statements after the WCA-4
 conformal-review intervals; run `29149449959` at commit
 `00e1b8f9`, 44 363 statements after the WCB-2 follow-up `_task_accel`

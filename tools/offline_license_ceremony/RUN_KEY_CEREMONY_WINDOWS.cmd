@@ -8,7 +8,7 @@
 setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0"
 
-echo Director-AI SEC-1 offline key ceremony
+echo Director-AI offline licence key ceremony
 echo This computer must be offline before you continue.
 echo.
 

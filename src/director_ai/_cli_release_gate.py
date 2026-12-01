@@ -12,8 +12,8 @@
 from the per-stage manifest JSON files (WCC-3 — previously reachable only via
 ``tools/assemble_customer_model_factory_release.py``, which now delegates
 here). ``director-ai model-activate`` / ``model-rollback`` flip the persisted
-activation designation in the fine-tuning job store (BUG-2): the flag is
-durable and protects the model from deletion; a RUNNING server applies it
+activation designation in the fine-tuning job store. The flag is durable
+and protects the model from deletion. A RUNNING server applies it
 after a restart — use the REST ``/v1/finetune/{job_id}/activate`` endpoint for
 a live hot-swap.
 """

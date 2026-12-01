@@ -7,7 +7,7 @@
 The private key mints licences (set it as ``DIRECTOR_LICENSE_PRIVATE_KEY`` when
 calling ``generate_license``); it must never leave the signing machine. The
 public key is embedded in ``core/license.py`` as ``_LICENSE_ED25519_PUBLIC_KEY_HEX``
-so every install can verify signatures without being able to forge them (SEC-1).
+so every installation can verify licence signatures with the public key.
 
     python tools/generate_license_keypair.py \
         --private-out /media/KEY_VAULT/director_license_private_key.hex \

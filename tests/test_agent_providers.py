@@ -24,30 +24,30 @@ from director_ai.core.agent import CoherenceAgent
 
 
 class TestAgentProvider:
-    def test_default_uses_mock(self):
+    def test_default_uses_mock(self) -> None:
         agent = CoherenceAgent()
         from director_ai.core.actor import MockGenerator
 
         assert isinstance(agent.generator, MockGenerator)
 
-    def test_llm_api_url_uses_llm_generator(self):
+    def test_llm_api_url_uses_llm_generator(self) -> None:
         agent = CoherenceAgent(llm_api_url="http://localhost:8080/completion")
         from director_ai.core.actor import LLMGenerator
 
         assert isinstance(agent.generator, LLMGenerator)
 
-    def test_provider_and_url_mutually_exclusive(self):
+    def test_provider_and_url_mutually_exclusive(self) -> None:
         with pytest.raises(ValueError, match="mutually exclusive"):
             CoherenceAgent(llm_api_url="http://x", provider="openai")
 
-    def test_unknown_provider_raises(self):
+    def test_unknown_provider_raises(self) -> None:
         with (
             patch.dict(os.environ, {"FAKE_KEY": "x"}),
             pytest.raises(ValueError, match="Unknown provider"),
         ):
             CoherenceAgent(provider="gemini")
 
-    def test_missing_api_key_raises(self):
+    def test_missing_api_key_raises(self) -> None:
         env = {k: v for k, v in os.environ.items() if k != "OPENAI_API_KEY"}
         with (
             patch.dict(os.environ, env, clear=True),
@@ -55,9 +55,8 @@ class TestAgentProvider:
         ):
             CoherenceAgent(provider="openai")
 
-    def test_explicit_api_key_does_not_touch_env(self):
-        """VULN-DAI-001 regression: api_key passed directly must not set
-        OPENAI_API_KEY in the process environment."""
+    def test_explicit_api_key_does_not_touch_env(self) -> None:
+        """Accept an explicit API key without changing the process environment."""
         env = {k: v for k, v in os.environ.items() if k != "OPENAI_API_KEY"}
         with patch.dict(os.environ, env, clear=True):
             agent = CoherenceAgent(provider="openai", api_key="sk-direct")
@@ -67,13 +66,13 @@ class TestAgentProvider:
             assert agent.generator.api_key == "sk-direct"
             assert "OPENAI_API_KEY" not in os.environ
 
-    def test_explicit_api_key_overrides_env(self):
+    def test_explicit_api_key_overrides_env(self) -> None:
         """Passed api_key wins over environment value."""
         with patch.dict(os.environ, {"OPENAI_API_KEY": "sk-env"}):
             agent = CoherenceAgent(provider="openai", api_key="sk-explicit")
             assert agent.generator.api_key == "sk-explicit"
 
-    def test_anthropic_explicit_api_key_no_env_leak(self):
+    def test_anthropic_explicit_api_key_no_env_leak(self) -> None:
         env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
         with patch.dict(os.environ, env, clear=True):
             agent = CoherenceAgent(provider="anthropic", api_key="ant-direct")
@@ -84,7 +83,7 @@ class TestAgentProvider:
             assert "ANTHROPIC_API_KEY" not in os.environ
 
     @patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test-key"})
-    def test_openai_provider_creates_openai(self):
+    def test_openai_provider_creates_openai(self) -> None:
         agent = CoherenceAgent(provider="openai")
         from director_ai.integrations.providers import OpenAIProvider
 
@@ -92,14 +91,14 @@ class TestAgentProvider:
         assert agent.generator.api_key == "sk-test-key"
 
     @patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test"})
-    def test_anthropic_provider_creates_anthropic(self):
+    def test_anthropic_provider_creates_anthropic(self) -> None:
         agent = CoherenceAgent(provider="anthropic")
         from director_ai.integrations.providers import AnthropicProvider
 
         assert isinstance(agent.generator, AnthropicProvider)
         assert agent.generator.api_key == "sk-ant-test"
 
-    def test_process_still_works_with_default(self):
+    def test_process_still_works_with_default(self) -> None:
         agent = CoherenceAgent()
         result = agent.process("What color is the sky?")
         assert result.output
@@ -113,14 +112,14 @@ class TestAgentProvider:
             "https://api.example.com/v1/completions",
         ],
     )
-    def test_parametrised_llm_urls(self, url):
+    def test_parametrised_llm_urls(self, url: str) -> None:
         from director_ai.core.actor import LLMGenerator
 
         agent = CoherenceAgent(llm_api_url=url)
         assert isinstance(agent.generator, LLMGenerator)
 
     @pytest.mark.parametrize("bad_provider", ["gemini", "cohere", "mistral", ""])
-    def test_parametrised_unknown_providers(self, bad_provider):
+    def test_parametrised_unknown_providers(self, bad_provider: str) -> None:
         env = {k: v for k, v in os.environ.items() if k != "OPENAI_API_KEY"}
         with patch.dict(os.environ, env, clear=True):
             if bad_provider:
@@ -131,7 +130,7 @@ class TestAgentProvider:
 class TestAgentProviderPerformanceDoc:
     """Document agent provider pipeline performance."""
 
-    def test_default_agent_creates_fast(self):
+    def test_default_agent_creates_fast(self) -> None:
         import time
 
         t0 = time.perf_counter()
@@ -139,7 +138,7 @@ class TestAgentProviderPerformanceDoc:
         elapsed_ms = (time.perf_counter() - t0) * 1000
         assert elapsed_ms < 1000, f"Agent creation took {elapsed_ms:.0f}ms"
 
-    def test_process_returns_required_fields(self):
+    def test_process_returns_required_fields(self) -> None:
         agent = CoherenceAgent()
         result = agent.process("Test query")
         assert hasattr(result, "output")

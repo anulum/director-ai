@@ -79,7 +79,7 @@ def create_scoring_router() -> APIRouter:
         if not scorer:  # pragma: no cover - lifespan always sets scorer
             raise HTTPException(503, "Server not ready")
 
-        # Tenant routing - S-05: log tenant access for audit trail
+        # Record the tenant that made the scoring request in the audit trail.
         tenant_id = getattr(
             request.state,
             "tenant_id",

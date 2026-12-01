@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI - Offline Licence Ceremony Bundle Builder
-"""Build a platform-specific, secret-free SEC-1 ceremony ZIP."""
+"""Build a platform-specific offline licence key ceremony archive."""
 
 from __future__ import annotations
 
@@ -69,9 +69,9 @@ def main(argv: list[str] | None = None) -> int:
 
     tools_root = Path(__file__).resolve().parent
     template_root = tools_root / "offline_license_ceremony"
-    bundle_name = f"director-ai-sec1-{args.target}-py{major}{minor}"
+    bundle_name = f"director-ai-offline-license-ceremony-{args.target}-py{major}{minor}"
     archive = args.output_dir.resolve() / f"{bundle_name}.zip"
-    with tempfile.TemporaryDirectory(prefix="director-sec1-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="license-ceremony-") as temporary:
         stage = Path(temporary) / bundle_name
         shutil.copytree(template_root, stage)
         shutil.copy2(tools_root / "generate_license_keypair.py", stage)

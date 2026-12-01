@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Proxy facts_path security tests
 
-"""VULN-DAI-002 regression: ``_load_facts`` must refuse ``facts_path``
+"""Verify that the proxy refuses a facts path
 that escapes ``facts_root``, including via symlinks and relative
 traversal (``../``). ``facts_root=None`` preserves operator-trusted CLI
 behaviour.

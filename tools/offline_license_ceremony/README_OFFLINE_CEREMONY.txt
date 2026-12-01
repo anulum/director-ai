@@ -5,8 +5,8 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Director-Class AI - Offline Licence Key Ceremony Runbook
 
-Director-AI SEC-1 offline key ceremony
-=======================================
+Director-AI offline licence key ceremony
+========================================
 
 This bundle generates the production Ed25519 licence-signing keypair.
 

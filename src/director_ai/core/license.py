@@ -13,8 +13,8 @@ Example: DAI-PRO-a8f3e2b1-9c4d-4e5f-b6a7-1234567890ab
 License files are signed JSON containing key, tier, licensee, and dates.
 Validation is offline-only — no phone-home, no DRM.
 
-Key handling (SEC-1)
---------------------
+Offline signing and verification
+--------------------------------
 Licences are signed with an offline Ed25519 private key
 (``DIRECTOR_LICENSE_PRIVATE_KEY``, held by ANULUM, never distributed) and
 verified against the public key embedded below — holders of the public key

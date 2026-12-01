@@ -335,7 +335,7 @@ async def _serve(app: FastAPI, audit_resources: ExitStack) -> AsyncIterator[None
         from .compliance.drift_detector import DriftDetector
         from .compliance.reporter import ComplianceReporter
 
-        # SEC-2: the compliance trail is durable and sealed, so raw PII in
+        # The compliance trail is durable and sealed, so raw PII in
         # prompt/response would persist forever. Reuse the single pipeline
         # redactor (enabled by redact_pii) so the sealed content is masked
         # at the sink; a disabled redactor is a passthrough (raw retained).

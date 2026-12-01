@@ -8,8 +8,8 @@
 """Multi-angle tests for Phase 3 hardening pipeline.
 
 Covers: H28 ROB-5 NLI assert, H29 CON-1 batch asyncio,
-H30 ROB-1 batch coherence guard, H34 SEC-3 actor truncation,
-H35 SEC-5 config coerce, H36 API-2 port/workers validation,
+H30 ROB-1 batch coherence guard, truncation of audit actor identifiers,
+configuration value coercion, H36 API-2 port/workers validation,
 H37 RES-3 config from_yaml UTF-8, H39 API-1 cli port safety,
 H42 CON-2 scorer history lock, H44 ROB-8 scorer setLevel.
 """
@@ -30,21 +30,21 @@ import pytest
 class TestH28NLIAssert:
     """NLI scorer should raise RuntimeError (not AssertionError) when model is None."""
 
-    def test_nli_scorer_no_model_raises_runtime_error(self):
+    def test_nli_scorer_no_model_raises_runtime_error(self) -> None:
         from director_ai.core.nli import NLIScorer
 
         scorer = NLIScorer(use_model=False)
         with pytest.raises(RuntimeError, match="NLI model not loaded"):
             scorer._model_score("premise", "hypothesis")
 
-    def test_nli_scorer_heuristic_fallback(self):
+    def test_nli_scorer_heuristic_fallback(self) -> None:
         from director_ai.core.nli import NLIScorer
 
         scorer = NLIScorer(use_model=False)
         result = scorer.score("The sky is blue", "consistent with reality")
         assert 0.0 <= result <= 1.0
 
-    def test_nli_scorer_batch(self):
+    def test_nli_scorer_batch(self) -> None:
         from director_ai.core.nli import NLIScorer
 
         scorer = NLIScorer(use_model=False)
@@ -64,10 +64,10 @@ class TestH28NLIAssert:
 class TestH29AsyncLoop:
     """Batch async should use get_running_loop (not deprecated get_event_loop)."""
 
-    def test_process_batch_runs(self):
+    def test_process_batch_runs(self) -> None:
         from unittest.mock import MagicMock
 
-        from director_ai.core.batch import BatchProcessor
+        from director_ai.core.runtime.batch import BatchProcessor
         from director_ai.core.types import CoherenceScore, ReviewResult
 
         mock_backend = MagicMock()
@@ -93,10 +93,10 @@ class TestH29AsyncLoop:
 class TestH30CoherenceNoneGuard:
     """Batch _process_one should not crash when coherence is None."""
 
-    def test_process_one_none_coherence(self):
+    def test_process_one_none_coherence(self) -> None:
         from unittest.mock import MagicMock
 
-        from director_ai.core.batch import BatchProcessor
+        from director_ai.core.runtime.batch import BatchProcessor
         from director_ai.core.types import ReviewResult
 
         mock_backend = MagicMock()
@@ -118,7 +118,7 @@ class TestH30CoherenceNoneGuard:
 class TestH34ResponseTruncation:
     """LLMGenerator error log should truncate long responses."""
 
-    def test_long_error_response_does_not_crash(self):
+    def test_long_error_response_does_not_crash(self) -> None:
         from unittest.mock import MagicMock, patch
 
         from director_ai.core.actor import LLMGenerator
@@ -139,7 +139,7 @@ class TestH34ResponseTruncation:
 class TestH35CoerceError:
     """_coerce ValueError should name the offending env var."""
 
-    def test_invalid_env_var_reports_key(self):
+    def test_invalid_env_var_reports_key(self) -> None:
         from director_ai.core.config import DirectorConfig
 
         env = {"DIRECTOR_COHERENCE_THRESHOLD": "not_a_float"}
@@ -159,31 +159,31 @@ class TestH35CoerceError:
 class TestH36ServerValidation:
     """DirectorConfig should reject invalid server_port and server_workers."""
 
-    def test_port_zero_rejected(self):
+    def test_port_zero_rejected(self) -> None:
         from director_ai.core.config import DirectorConfig
 
         with pytest.raises(ValueError, match="server_port"):
             DirectorConfig(server_port=0)
 
-    def test_port_65536_rejected(self):
+    def test_port_65536_rejected(self) -> None:
         from director_ai.core.config import DirectorConfig
 
         with pytest.raises(ValueError, match="server_port"):
             DirectorConfig(server_port=65536)
 
-    def test_valid_port_accepted(self):
+    def test_valid_port_accepted(self) -> None:
         from director_ai.core.config import DirectorConfig
 
         cfg = DirectorConfig(server_port=8080)
         assert cfg.server_port == 8080
 
-    def test_workers_zero_rejected(self):
+    def test_workers_zero_rejected(self) -> None:
         from director_ai.core.config import DirectorConfig
 
         with pytest.raises(ValueError, match="server_workers"):
             DirectorConfig(server_workers=0)
 
-    def test_workers_positive_accepted(self):
+    def test_workers_positive_accepted(self) -> None:
         from director_ai.core.config import DirectorConfig
 
         cfg = DirectorConfig(server_workers=4)
@@ -196,7 +196,7 @@ class TestH36ServerValidation:
 class TestH37YamlUtf8:
     """from_yaml should handle UTF-8 files correctly."""
 
-    def test_yaml_with_unicode(self):
+    def test_yaml_with_unicode(self) -> None:
         from director_ai.core.config import DirectorConfig
 
         with tempfile.NamedTemporaryFile(
@@ -215,7 +215,7 @@ class TestH37YamlUtf8:
         finally:
             os.unlink(path)
 
-    def test_yaml_with_unicode_chars(self):
+    def test_yaml_with_unicode_chars(self) -> None:
         from director_ai.core.config import DirectorConfig
 
         with tempfile.NamedTemporaryFile(
@@ -241,13 +241,13 @@ class TestH37YamlUtf8:
 class TestH39CLIPort:
     """CLI --port should handle non-integer gracefully."""
 
-    def test_cli_serve_with_invalid_port(self):
+    def test_cli_serve_with_invalid_port(self) -> None:
         from director_ai.cli import _cmd_serve
 
         with pytest.raises((ValueError, SystemExit)):
             _cmd_serve(["--port", "not_a_number"])
 
-    def test_cli_batch_with_nonexistent_file(self):
+    def test_cli_batch_with_nonexistent_file(self) -> None:
         from director_ai.cli import _cmd_batch
 
         with pytest.raises((FileNotFoundError, SystemExit)):
@@ -260,20 +260,20 @@ class TestH39CLIPort:
 class TestH42ScorerThreadLock:
     """CoherenceScorer should protect history mutations with a lock."""
 
-    def test_scorer_has_lock(self):
-        from director_ai.core.scorer import CoherenceScorer
+    def test_scorer_has_lock(self) -> None:
+        from director_ai.core.scoring.scorer import CoherenceScorer
 
         s = CoherenceScorer(use_nli=False)
         assert hasattr(s, "_history_lock")
         assert isinstance(s._history_lock, type(threading.Lock()))
 
-    def test_concurrent_reviews(self):
-        from director_ai.core.scorer import CoherenceScorer
+    def test_concurrent_reviews(self) -> None:
+        from director_ai.core.scoring.scorer import CoherenceScorer
 
         scorer = CoherenceScorer(threshold=0.3, use_nli=False)
         errors = []
 
-        def review_many():
+        def review_many() -> None:
             try:
                 for i in range(50):
                     scorer.review(f"prompt {i}", "consistent with reality")
@@ -296,8 +296,8 @@ class TestH42ScorerThreadLock:
 class TestH44ScorerSetLevel:
     """CoherenceScorer logger should respect the logging hierarchy."""
 
-    def test_scorer_logger_level_not_forced(self):
-        from director_ai.core.scorer import CoherenceScorer
+    def test_scorer_logger_level_not_forced(self) -> None:
+        from director_ai.core.scoring.scorer import CoherenceScorer
 
         # Reset logger to isolate scorer behavior from prior test side-effects
         logging.getLogger("DirectorAI").setLevel(logging.NOTSET)

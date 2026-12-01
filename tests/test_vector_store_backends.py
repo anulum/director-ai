@@ -1144,7 +1144,7 @@ class TestColBERTBackend:
     ) -> None:
         """ColBERT results reach the store with a source id.
 
-        BUG-1 regression: ColBERT results omitted a top-level ``id`` while
+        ColBERT results previously omitted a top-level ``id`` while
         every other backend supplied one, so
         ``VectorGroundTruthStore.retrieve_context_with_chunks`` raised
         ``KeyError`` building ``source=f"vector:{r['id']}"``. The backend now

@@ -13,6 +13,8 @@ import hashlib
 import hmac
 import json
 import time
+from collections.abc import Iterator
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -31,7 +33,7 @@ from director_ai.core.polar_license import (
 
 
 class _Response:
-    def __init__(self, status_code: int, payload: object):
+    def __init__(self, status_code: int, payload: object) -> None:
         self.status_code = status_code
         self._payload = payload
 
@@ -42,10 +44,10 @@ class _Response:
 
 
 @pytest.fixture(autouse=True)
-def _license_env(monkeypatch):
+def _license_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DIRECTOR_LICENSE_SIGNING_KEY", "test-license-key-for-ci")
     # The file-fallback test mints a legacy HMAC licence, which needs the
-    # deprecated-path migration opt-in (SEC-1).
+    # opt-in for migration from legacy signing.
     monkeypatch.setenv("DIRECTOR_LICENSE_ALLOW_LEGACY_HMAC", "1")
     monkeypatch.delenv("DIRECTOR_LICENSE_KEY", raising=False)
     monkeypatch.delenv("DIRECTOR_LICENSE_FILE", raising=False)
@@ -66,10 +68,10 @@ def _license_env(monkeypatch):
     monkeypatch.delenv("DIRECTOR_AI_POLAR_WEBHOOK_SECRET", raising=False)
 
 
-def test_polar_granted_license_is_commercial(monkeypatch):
-    captured = {}
+def test_polar_granted_license_is_commercial(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, object] = {}
 
-    def fake_post(url, *, json, timeout):
+    def fake_post(url: str, *, json: dict[str, object], timeout: float) -> _Response:
         captured["url"] = url
         captured["json"] = json
         captured["timeout"] = timeout
@@ -106,7 +108,7 @@ def test_polar_granted_license_is_commercial(monkeypatch):
     assert captured["timeout"] == 1.25
 
 
-def test_polar_revoked_license_is_not_valid(monkeypatch):
+def test_polar_revoked_license_is_not_valid(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "director_ai.core.polar_license.requests.post",
         lambda *args, **kwargs: _Response(200, {"status": "revoked"}),
@@ -118,7 +120,7 @@ def test_polar_revoked_license_is_not_valid(monkeypatch):
     assert "revoked" in info.message
 
 
-def test_polar_benefit_id_maps_to_tier(monkeypatch):
+def test_polar_benefit_id_maps_to_tier(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DIRECTOR_AI_POLAR_BENEFIT_TIERS", "benefit-pro=enterprise")
     monkeypatch.setattr(
         "director_ai.core.polar_license.requests.post",
@@ -138,10 +140,14 @@ def test_polar_benefit_id_maps_to_tier(monkeypatch):
     assert info.tier == "enterprise"
 
 
-def test_polar_server_validation_uses_bearer_token_and_conditions(monkeypatch):
-    captured = {}
+def test_polar_server_validation_uses_bearer_token_and_conditions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
 
-    def fake_post(url, *, json, timeout, headers):
+    def fake_post(
+        url: str, *, json: dict[str, object], timeout: float, headers: dict[str, str]
+    ) -> _Response:
         captured["url"] = url
         captured["json"] = json
         captured["headers"] = headers
@@ -182,10 +188,12 @@ def test_polar_server_validation_uses_bearer_token_and_conditions(monkeypatch):
     }
 
 
-def test_polar_invalid_conditions_are_rejected_before_network(monkeypatch):
+def test_polar_invalid_conditions_are_rejected_before_network(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     post = SimpleNamespace(called=False)
 
-    def fake_post(*args, **kwargs):
+    def fake_post(*args: object, **kwargs: object) -> _Response:
         post.called = True
         return _Response(200, {"status": "granted"})
 
@@ -199,8 +207,10 @@ def test_polar_invalid_conditions_are_rejected_before_network(monkeypatch):
     assert post.called is False
 
 
-def test_polar_network_error_falls_back_to_signed_file(monkeypatch, tmp_path):
-    def raise_timeout(*args, **kwargs):
+def test_polar_network_error_falls_back_to_signed_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def raise_timeout(*args: object, **kwargs: object) -> None:
         raise requests.Timeout("network unavailable")
 
     license_file = tmp_path / "license.json"
@@ -222,7 +232,9 @@ def test_polar_network_error_falls_back_to_signed_file(monkeypatch, tmp_path):
     assert info.licensee == "Fallback Corp"
 
 
-def test_load_license_accepts_polar_before_offline_key_syntax(monkeypatch):
+def test_load_license_accepts_polar_before_offline_key_syntax(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("DIRECTOR_LICENSE_KEY", "polar-generated-key")
     monkeypatch.setenv(
         "DIRECTOR_AI_POLAR_ORG_ID", "550e8400-e29b-41d4-a716-446655440000"
@@ -246,7 +258,7 @@ def test_load_license_accepts_polar_before_offline_key_syntax(monkeypatch):
     assert info.licensee == "Polar Customer"
 
 
-def test_polar_invalid_json_is_rejected(monkeypatch):
+def test_polar_invalid_json_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "director_ai.core.polar_license.requests.post",
         lambda *args, **kwargs: _Response(200, ValueError("bad json")),
@@ -258,10 +270,10 @@ def test_polar_invalid_json_is_rejected(monkeypatch):
     assert "invalid JSON" in info.message
 
 
-def test_polar_missing_org_is_rejected(monkeypatch):
+def test_polar_missing_org_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     post = SimpleNamespace(called=False)
 
-    def fake_post(*args, **kwargs):
+    def fake_post(*args: object, **kwargs: object) -> _Response:
         post.called = True
         return _Response(200, {"status": "granted"})
 
@@ -274,10 +286,12 @@ def test_polar_missing_org_is_rejected(monkeypatch):
     assert post.called is False
 
 
-def test_polar_blank_key_is_rejected_before_network(monkeypatch):
+def test_polar_blank_key_is_rejected_before_network(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     post = SimpleNamespace(called=False)
 
-    def fake_post(*args, **kwargs):
+    def fake_post(*args: object, **kwargs: object) -> _Response:
         post.called = True
         return _Response(200, {"status": "granted"})
 
@@ -290,10 +304,10 @@ def test_polar_blank_key_is_rejected_before_network(monkeypatch):
     assert post.called is False
 
 
-def test_polar_increment_usage_must_be_integer(monkeypatch):
+def test_polar_increment_usage_must_be_integer(monkeypatch: pytest.MonkeyPatch) -> None:
     post = SimpleNamespace(called=False)
 
-    def fake_post(*args, **kwargs):
+    def fake_post(*args: object, **kwargs: object) -> _Response:
         post.called = True
         return _Response(200, {"status": "granted"})
 
@@ -307,7 +321,9 @@ def test_polar_increment_usage_must_be_integer(monkeypatch):
     assert post.called is False
 
 
-def test_polar_http_statuses_return_actionable_messages(monkeypatch):
+def test_polar_http_statuses_return_actionable_messages(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     responses = iter(
         [
             _Response(404, {}),
@@ -329,7 +345,9 @@ def test_polar_http_statuses_return_actionable_messages(monkeypatch):
     assert failed.message == "Polar validation failed with HTTP 500"
 
 
-def test_polar_invalid_payload_shape_is_rejected(monkeypatch):
+def test_polar_invalid_payload_shape_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(
         "director_ai.core.polar_license.requests.post",
         lambda *args, **kwargs: _Response(200, ["granted"]),
@@ -341,8 +359,10 @@ def test_polar_invalid_payload_shape_is_rejected(monkeypatch):
     assert info.message == "Polar validation returned invalid payload"
 
 
-def test_polar_network_request_exception_is_reported(monkeypatch):
-    def raise_connection_error(*args, **kwargs):
+def test_polar_network_request_exception_is_reported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def raise_connection_error(*args: object, **kwargs: object) -> None:
         raise requests.ConnectionError("offline")
 
     monkeypatch.setattr(
@@ -367,11 +387,11 @@ def test_polar_network_request_exception_is_reported(monkeypatch):
     ],
 )
 def test_polar_condition_validation_rejects_bad_policy_inputs(
-    monkeypatch, conditions, message
-):
+    monkeypatch: pytest.MonkeyPatch, conditions: str, message: str
+) -> None:
     post = SimpleNamespace(called=False)
 
-    def fake_post(*args, **kwargs):
+    def fake_post(*args: object, **kwargs: object) -> _Response:
         post.called = True
         return _Response(200, {"status": "granted"})
 
@@ -385,10 +405,12 @@ def test_polar_condition_validation_rejects_bad_policy_inputs(
     assert post.called is False
 
 
-def test_polar_timeout_env_and_explicit_endpoint_without_auth_header(monkeypatch):
-    captured = {}
+def test_polar_timeout_env_and_explicit_endpoint_without_auth_header(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
 
-    def fake_post(url, *, json, timeout):
+    def fake_post(url: str, *, json: dict[str, object], timeout: float) -> _Response:
         captured["url"] = url
         captured["json"] = json
         captured["timeout"] = timeout
@@ -414,13 +436,17 @@ def test_polar_timeout_env_and_explicit_endpoint_without_auth_header(monkeypatch
     assert info.valid
     assert info.tier == "pro"
     assert captured["timeout"] == 0.1
-    assert captured["url"].endswith("/validate/")
+    url = captured["url"]
+    assert isinstance(url, str)
+    assert url.endswith("/validate/")
 
 
-def test_polar_invalid_timeout_env_falls_back_to_default(monkeypatch):
-    captured = {}
+def test_polar_invalid_timeout_env_falls_back_to_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
 
-    def fake_post(url, *, json, timeout):
+    def fake_post(url: str, *, json: dict[str, object], timeout: float) -> _Response:
         captured["timeout"] = timeout
         return _Response(
             200,
@@ -436,10 +462,14 @@ def test_polar_invalid_timeout_env_falls_back_to_default(monkeypatch):
     assert captured["timeout"] == 5.0
 
 
-def test_polar_explicit_validate_url_and_legacy_token_use_server_auth(monkeypatch):
-    captured = {}
+def test_polar_explicit_validate_url_and_legacy_token_use_server_auth(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
 
-    def fake_post(url, *, json, timeout, headers):
+    def fake_post(
+        url: str, *, json: dict[str, object], timeout: float, headers: dict[str, str]
+    ) -> _Response:
         captured["url"] = url
         captured["headers"] = headers
         return _Response(
@@ -460,7 +490,9 @@ def test_polar_explicit_validate_url_and_legacy_token_use_server_auth(monkeypatc
     }
 
 
-def test_polar_expired_and_malformed_expiry_are_invalid(monkeypatch):
+def test_polar_expired_and_malformed_expiry_are_invalid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     responses = iter(
         [
             _Response(
@@ -495,7 +527,7 @@ def test_polar_expired_and_malformed_expiry_are_invalid(monkeypatch):
     assert "expired on not-a-date" in malformed.message
 
 
-def test_polar_unknown_tier_is_rejected(monkeypatch):
+def test_polar_unknown_tier_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "director_ai.core.polar_license.requests.post",
         lambda *args, **kwargs: _Response(
@@ -514,8 +546,8 @@ def test_polar_unknown_tier_is_rejected(monkeypatch):
 
 
 def test_polar_tier_resolution_uses_customer_metadata_key_prefix_and_default(
-    monkeypatch,
-):
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     responses = iter(
         [
             _Response(
@@ -553,7 +585,9 @@ def test_polar_tier_resolution_uses_customer_metadata_key_prefix_and_default(
     assert default.tier == "pro"
 
 
-def test_polar_benefit_map_skips_blank_and_malformed_entries(monkeypatch):
+def test_polar_benefit_map_skips_blank_and_malformed_entries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv(
         "DIRECTOR_AI_POLAR_BENEFIT_TIERS",
         " , malformed, ignored:indie, benefit-pro:pro",
@@ -575,7 +609,9 @@ def test_polar_benefit_map_skips_blank_and_malformed_entries(monkeypatch):
     assert info.tier == "pro"
 
 
-def test_polar_benefit_map_falls_back_when_unconfigured_or_unmatched(monkeypatch):
+def test_polar_benefit_map_falls_back_when_unconfigured_or_unmatched(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     responses = iter(
         [
             _Response(200, {"status": "granted", "benefit_id": "benefit-pro"}),
@@ -601,10 +637,14 @@ def test_polar_benefit_map_falls_back_when_unconfigured_or_unmatched(monkeypatch
     assert unmatched.tier == "enterprise"
 
 
-def test_polar_activation_uses_server_auth_conditions_and_meta(monkeypatch):
-    captured = {}
+def test_polar_activation_uses_server_auth_conditions_and_meta(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
 
-    def fake_post(url, *, json, timeout, headers):
+    def fake_post(
+        url: str, *, json: dict[str, object], timeout: float, headers: dict[str, str]
+    ) -> _Response:
         captured["url"] = url
         captured["json"] = json
         captured["timeout"] = timeout
@@ -657,10 +697,12 @@ def test_polar_activation_uses_server_auth_conditions_and_meta(monkeypatch):
     }
 
 
-def test_polar_activation_rejects_bad_inputs_before_network(monkeypatch):
+def test_polar_activation_rejects_bad_inputs_before_network(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     post = SimpleNamespace(called=False)
 
-    def fake_post(*args, **kwargs):
+    def fake_post(*args: object, **kwargs: object) -> _Response:
         post.called = True
         return _Response(200, {"id": "activation-id"})
 
@@ -700,8 +742,10 @@ def test_polar_activation_rejects_bad_inputs_before_network(monkeypatch):
     assert post.called is False
 
 
-def test_polar_activation_reports_network_http_and_payload_failures(monkeypatch):
-    responses = iter(
+def test_polar_activation_reports_network_http_and_payload_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    responses: Iterator[_Response | requests.ConnectionError] = iter(
         [
             requests.ConnectionError("offline"),
             _Response(500, {}),
@@ -710,7 +754,7 @@ def test_polar_activation_reports_network_http_and_payload_failures(monkeypatch)
         ]
     )
 
-    def fake_post(*args, **kwargs):
+    def fake_post(*args: object, **kwargs: object) -> _Response:
         response = next(responses)
         if isinstance(response, BaseException):
             raise response
@@ -738,10 +782,12 @@ def test_polar_activation_reports_network_http_and_payload_failures(monkeypatch)
     assert fallback_payload.license.valid
 
 
-def test_polar_deactivation_accepts_204_and_requires_activation_id(monkeypatch):
-    captured = {}
+def test_polar_deactivation_accepts_204_and_requires_activation_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
 
-    def fake_post(url, *, json, timeout):
+    def fake_post(url: str, *, json: dict[str, object], timeout: float) -> _Response:
         captured["url"] = url
         captured["json"] = json
         captured["timeout"] = timeout
@@ -775,10 +821,12 @@ def test_polar_deactivation_accepts_204_and_requires_activation_id(monkeypatch):
     assert "activation_id" in missing.message
 
 
-def test_polar_deactivation_reports_preflight_and_http_failures(monkeypatch):
+def test_polar_deactivation_reports_preflight_and_http_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     post = SimpleNamespace(called=False)
 
-    def fake_post(*args, **kwargs):
+    def fake_post(*args: object, **kwargs: object) -> _Response:
         post.called = True
         return _Response(409, {"detail": "already inactive"})
 
@@ -803,8 +851,10 @@ def test_polar_deactivation_reports_preflight_and_http_failures(monkeypatch):
     assert post.called is True
 
 
-def test_polar_deactivation_reports_network_failure(monkeypatch):
-    def raise_connection_error(*args, **kwargs):
+def test_polar_deactivation_reports_network_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def raise_connection_error(*args: object, **kwargs: object) -> None:
         raise requests.ConnectionError("offline")
 
     monkeypatch.setattr(
@@ -822,10 +872,14 @@ def test_polar_deactivation_reports_network_failure(monkeypatch):
     assert result.message == "Polar request unavailable: offline"
 
 
-def test_polar_customer_portal_session_uses_org_token(monkeypatch):
-    captured = {}
+def test_polar_customer_portal_session_uses_org_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
 
-    def fake_post(url, *, json, timeout, headers):
+    def fake_post(
+        url: str, *, json: dict[str, object], timeout: float, headers: dict[str, str]
+    ) -> _Response:
         captured["url"] = url
         captured["json"] = json
         captured["headers"] = headers
@@ -859,7 +913,9 @@ def test_polar_customer_portal_session_uses_org_token(monkeypatch):
     }
 
 
-def test_polar_customer_portal_session_rejects_invalid_inputs(monkeypatch):
+def test_polar_customer_portal_session_rejects_invalid_inputs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     with pytest.raises(ValueError, match="ACCESS_TOKEN is required"):
         create_polar_customer_portal_session(customer_id="customer-id")
 
@@ -877,8 +933,10 @@ def test_polar_customer_portal_session_rejects_invalid_inputs(monkeypatch):
         create_polar_customer_portal_session(customer_external_id=" ")
 
 
-def test_polar_customer_portal_session_reports_response_failures(monkeypatch):
-    responses = iter(
+def test_polar_customer_portal_session_reports_response_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    responses: Iterator[_Response | requests.ConnectionError] = iter(
         [
             requests.ConnectionError("offline"),
             _Response(403, {}),
@@ -887,7 +945,7 @@ def test_polar_customer_portal_session_reports_response_failures(monkeypatch):
         ]
     )
 
-    def fake_post(*args, **kwargs):
+    def fake_post(*args: object, **kwargs: object) -> _Response:
         response = next(responses)
         if isinstance(response, BaseException):
             raise response
@@ -906,7 +964,9 @@ def test_polar_customer_portal_session_reports_response_failures(monkeypatch):
         create_polar_customer_portal_session(customer_id="customer-id")
 
 
-def test_polar_webhook_validation_uses_standard_webhooks(monkeypatch):
+def test_polar_webhook_validation_uses_standard_webhooks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     secret = base64.b64encode(b"webhook-secret-32-bytes-minimum").decode()
     body = b'{"type":"license_key.updated","data":{"id":"lk_1"}}'
     timestamp = str(int(time.time()))
@@ -934,7 +994,7 @@ def test_polar_webhook_validation_uses_standard_webhooks(monkeypatch):
         validate_polar_webhook(body, headers, "whsec_" + secret)
 
 
-def test_polar_webhook_validation_rejects_metadata_and_payload_errors():
+def test_polar_webhook_validation_rejects_metadata_and_payload_errors() -> None:
     secret = base64.b64encode(b"webhook-secret-32-bytes-minimum").decode()
     body = b'{"type":"license_key.updated"}'
     timestamp = str(int(time.time()))
@@ -985,7 +1045,7 @@ def test_polar_webhook_validation_rejects_metadata_and_payload_errors():
         validate_polar_webhook(bad_json, bad_json_headers, "whsec_" + secret)
 
 
-def test_polar_webhook_rejects_invalid_json_body():
+def test_polar_webhook_rejects_invalid_json_body() -> None:
     secret = base64.b64encode(b"webhook-secret-32-bytes-minimum").decode()
     body = b"{"
     timestamp = str(int(time.time()))
@@ -1001,7 +1061,7 @@ def test_polar_webhook_rejects_invalid_json_body():
         validate_polar_webhook(body, headers, "whsec_" + secret)
 
 
-def test_polar_signature_parser_skips_non_matching_items():
+def test_polar_signature_parser_skips_non_matching_items() -> None:
     expected = b"x" * 32
     wrong = base64.b64encode(b"y" * 32).decode()
     signature = base64.b64encode(expected).decode()
@@ -1026,7 +1086,9 @@ def test_polar_signature_parser_skips_non_matching_items():
     )
 
 
-def test_polar_deployment_env_validation_surfaces_operational_gaps(monkeypatch):
+def test_polar_deployment_env_validation_surfaces_operational_gaps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     report = validate_polar_deployment_env()
 
     assert not report.ready
@@ -1052,7 +1114,9 @@ def test_polar_deployment_env_validation_surfaces_operational_gaps(monkeypatch):
     assert ready.warnings == []
 
 
-def test_polar_deployment_env_reports_invalid_optional_settings(monkeypatch):
+def test_polar_deployment_env_reports_invalid_optional_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("DIRECTOR_LICENSE_KEY", "polar-key")
     monkeypatch.setenv(
         "DIRECTOR_AI_POLAR_ORG_ID", "550e8400-e29b-41d4-a716-446655440000"
@@ -1072,9 +1136,15 @@ def test_polar_deployment_env_reports_invalid_optional_settings(monkeypatch):
     assert "DIRECTOR_AI_POLAR_INCREMENT_USAGE must be int" in report.errors
 
 
-def test_polar_payload_and_secret_helpers_cover_edge_shapes():
-    assert polar_mod._response_payload(_Response(204, {})) == {}
-    assert polar_mod._response_payload(_Response(200, ValueError("bad json"))) is None
+def test_polar_payload_and_secret_helpers_cover_edge_shapes() -> None:
+    no_content = requests.Response()
+    no_content.status_code = 204
+    assert polar_mod._response_payload(no_content) == {}
+
+    bad_json = requests.Response()
+    bad_json.status_code = 200
+    bad_json._content = b"invalid JSON"
+    assert polar_mod._response_payload(bad_json) is None
     assert (
         polar_mod._decode_webhook_secret(
             base64.b64encode(b"webhook-secret-32-bytes-minimum").decode()

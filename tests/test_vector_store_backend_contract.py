@@ -9,7 +9,7 @@
 
 The ``VectorBackend.query`` contract is ``list[dict[str, Any]]`` with no enforced
 keys, so a third-party backend (e.g. ColBERT) may omit ``id`` or ``text``. These
-tests prove the store skips such results safely (BUG-1) instead of raising
+tests verify that the store skips results with missing fields without raising
 ``KeyError`` mid-review, using a concrete backend subclass — no mocking.
 """
 
@@ -19,11 +19,12 @@ from typing import Any
 
 import pytest
 
+from director_ai.core.retrieval.vector_store.base import VectorBackend
 from director_ai.core.retrieval.vector_store.store import (
+    VectorGroundTruthStore,
     _result_evidence_text,
     _result_source,
 )
-from director_ai.core.vector_store import VectorBackend, VectorGroundTruthStore
 
 
 class _StaticBackend(VectorBackend):
@@ -54,7 +55,7 @@ class _StaticBackend(VectorBackend):
 
 @pytest.mark.consumer
 class TestResultEvidenceTextHelper:
-    def test_returns_text_when_present(self):
+    def test_returns_text_when_present(self) -> None:
         assert _result_evidence_text({"text": "Paris is the capital"}) == (
             "Paris is the capital"
         )
@@ -69,19 +70,19 @@ class TestResultEvidenceTextHelper:
             {"id": "doc1"},  # id but no text
         ],
     )
-    def test_returns_none_for_unusable_text(self, result):
+    def test_returns_none_for_unusable_text(self, result: dict[str, object]) -> None:
         assert _result_evidence_text(result) is None
 
-    def test_source_tolerates_missing_id(self):
+    def test_source_tolerates_missing_id(self) -> None:
         assert _result_source({"text": "x"}) == "vector:"
 
-    def test_source_uses_id_when_present(self):
+    def test_source_uses_id_when_present(self) -> None:
         assert _result_source({"id": "doc7", "text": "x"}) == "vector:doc7"
 
 
 @pytest.mark.consumer
 class TestChunksPathNeverKeyErrors:
-    def test_result_missing_id_still_yields_chunk(self):
+    def test_result_missing_id_still_yields_chunk(self) -> None:
         store = VectorGroundTruthStore(
             backend=_StaticBackend([{"text": "The sky is blue", "distance": 0.1}]),
         )
@@ -90,7 +91,7 @@ class TestChunksPathNeverKeyErrors:
         assert chunks[0].text == "The sky is blue"
         assert chunks[0].source == "vector:"
 
-    def test_result_missing_text_is_skipped_not_raised(self):
+    def test_result_missing_text_is_skipped_not_raised(self) -> None:
         store = VectorGroundTruthStore(
             backend=_StaticBackend(
                 [
@@ -103,7 +104,7 @@ class TestChunksPathNeverKeyErrors:
         assert [c.text for c in chunks] == ["Water is wet"]
         assert chunks[0].source == "vector:good"
 
-    def test_all_malformed_results_fall_back_to_parent(self):
+    def test_all_malformed_results_fall_back_to_parent(self) -> None:
         # No usable text anywhere → chunks empty → parent keyword store answers.
         store = VectorGroundTruthStore(
             backend=_StaticBackend([{"id": "a"}, {"id": "b"}]),
@@ -114,7 +115,7 @@ class TestChunksPathNeverKeyErrors:
 
 @pytest.mark.consumer
 class TestStringPathNeverKeyErrors:
-    def test_string_context_skips_textless_results(self):
+    def test_string_context_skips_textless_results(self) -> None:
         store = VectorGroundTruthStore(
             backend=_StaticBackend(
                 [
@@ -125,10 +126,11 @@ class TestStringPathNeverKeyErrors:
             ),
         )
         context = store.retrieve_context("temperature facts", top_k=3)
+        assert context is not None
         assert "Fire is hot" in context
         assert "Ice is cold" in context
 
-    def test_string_context_all_textless_falls_back(self):
+    def test_string_context_all_textless_falls_back(self) -> None:
         store = VectorGroundTruthStore(
             backend=_StaticBackend([{"id": "x"}, {"id": "y"}]),
         )

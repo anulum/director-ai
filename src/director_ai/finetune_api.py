@@ -158,7 +158,7 @@ def create_finetune_router(
 
     # Jobs persist next to the model artefacts, so records — including the
     # ``activated`` designations that protect models from deletion — survive
-    # restarts and are shared across workers (BUG-2). The stores fall back to
+    # restarts and are shared across workers. The stores fall back to
     # memory-only when the database cannot be created (read-only filesystem).
     job_db_path = models_dir / _JOB_DB_FILENAME
     store = _JobStore(job_db_path)
