@@ -11,6 +11,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+_ACTOR = "reviewer"
+
 
 def _repo_root() -> Path:
     """Return the checked-out repository root."""
@@ -32,11 +34,11 @@ def test_validate_rejects_legacy_text_source_shape(tmp_path: Path) -> None:
     """The validator must reject pre-broadcast text/source records."""
     stimulus_dir = tmp_path / "snn_stimuli"
     stimulus_dir.mkdir()
-    (stimulus_dir / "codex_1781901159.json").write_text(
+    (stimulus_dir / f"{_ACTOR}_1781901159.json").write_text(
         json.dumps(
             {
                 "text": "Closed a previous DIRECTOR-AI hardening lane.",
-                "source": "codex",
+                "source": _ACTOR,
                 "project": "DIRECTOR-AI",
             }
         )
@@ -55,11 +57,11 @@ def test_migrate_apply_rewrites_legacy_signal_record(tmp_path: Path) -> None:
     """The migrator should convert agent/repo/signal records in place."""
     stimulus_dir = tmp_path / "snn_stimuli"
     stimulus_dir.mkdir()
-    stimulus_path = stimulus_dir / "codex_1782553887.json"
+    stimulus_path = stimulus_dir / f"{_ACTOR}_1782553887.json"
     stimulus_path.write_text(
         json.dumps(
             {
-                "agent": "codex",
+                "agent": _ACTOR,
                 "repo": "DIRECTOR-AI",
                 "timestamp": "2026-06-27T11:51:00+02:00",
                 "task": "middleware real-surface companion",
@@ -88,7 +90,7 @@ def test_migrate_apply_rewrites_legacy_signal_record(tmp_path: Path) -> None:
             "strict mypy passed"
         ),
         "project": "DIRECTOR-AI",
-        "actor": "codex",
+        "actor": _ACTOR,
         "timestamp": "2026-06-27T11:51:00+02:00",
         "kind": "session_evidence",
     }
@@ -99,8 +101,9 @@ def test_write_creates_canonical_record_and_validate_accepts_it(
 ) -> None:
     """The writer should create the canonical broadcast schema directly."""
     stimulus_dir = tmp_path / "snn_stimuli"
-    output_path = stimulus_dir / "codex_1783211111.json"
-    content = "Closed W001 memory-write discipline with validator evidence."
+    output_path = stimulus_dir / f"{_ACTOR}_1783211111.json"
+    content = "Completed the stimulus validation review."
+    source_ref = "CONTRIBUTING.md"
 
     write = _run_tool(
         _repo_root(),
@@ -112,7 +115,7 @@ def test_write_creates_canonical_record_and_validate_accepts_it(
         "--project",
         "DIRECTOR-AI",
         "--actor",
-        "codex",
+        _ACTOR,
         "--timestamp",
         "2026-07-05T14:21:00+02:00",
         "--content",
@@ -120,7 +123,7 @@ def test_write_creates_canonical_record_and_validate_accepts_it(
         "--kind",
         "session_evidence",
         "--source-ref",
-        ".coordination/sessions/DIRECTOR-AI/codex_2026-07-05_w001.md",
+        source_ref,
         "--entity",
         "tools/validate_snn_stimuli.py",
         "--entity",
@@ -134,21 +137,21 @@ def test_write_creates_canonical_record_and_validate_accepts_it(
     assert payload == {
         "content": content,
         "project": "DIRECTOR-AI",
-        "actor": "codex",
+        "actor": _ACTOR,
         "timestamp": "2026-07-05T14:21:00+02:00",
         "entities": [
             "tools/validate_snn_stimuli.py",
             "tests/test_snn_stimuli_real_surface.py",
         ],
         "kind": "session_evidence",
-        "source_ref": ".coordination/sessions/DIRECTOR-AI/codex_2026-07-05_w001.md",
+        "source_ref": source_ref,
     }
 
 
 def test_write_defaults_to_parseable_timestamp(tmp_path: Path) -> None:
     """The writer should supply a canonical timestamp when one is omitted."""
     stimulus_dir = tmp_path / "snn_stimuli"
-    output_path = stimulus_dir / "codex_default_timestamp.json"
+    output_path = stimulus_dir / f"{_ACTOR}_default_timestamp.json"
 
     write = _run_tool(
         _repo_root(),
@@ -160,7 +163,7 @@ def test_write_defaults_to_parseable_timestamp(tmp_path: Path) -> None:
         "--project",
         "DIRECTOR-AI",
         "--actor",
-        "codex",
+        _ACTOR,
         "--content",
         "Default timestamp path for canonical memory discipline.",
     )
