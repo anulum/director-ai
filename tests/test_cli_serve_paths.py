@@ -17,57 +17,12 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import ModuleType, SimpleNamespace
-from typing import ClassVar
+from unittest.mock import Mock, call
 
 import pytest
 
 from director_ai import _cli_serve
 from director_ai.core.config import DirectorConfig
-
-
-@dataclass
-class FakeDirectorConfig:
-    """A configuration stand-in that records how the CLI built it.
-
-    Like the real configuration, it applies the ``DIRECTOR_<FIELD>`` variables
-    when it is built from the environment, so serve's multi-worker export can
-    rebuild it.
-    """
-
-    from_env_calls: ClassVar[int] = 0
-    from_profile_calls: ClassVar[list[tuple[str, bool]]] = []
-
-    profile: str = "default"
-    mode: str = "general"
-    server_host: str = ""
-    server_port: int = 0
-    cors_origins: str = ""
-
-    def _with_environment(self) -> FakeDirectorConfig:
-        """Apply the ``DIRECTOR_*`` variable of every field but the profile."""
-        for name in ("mode", "server_host", "cors_origins"):
-            value = os.environ.get(f"DIRECTOR_{name.upper()}")
-            if value is not None:
-                setattr(self, name, value)
-        port = os.environ.get("DIRECTOR_SERVER_PORT")
-        if port is not None:
-            self.server_port = int(port)
-        return self
-
-    @classmethod
-    def from_env(cls) -> FakeDirectorConfig:
-        """Count the call and return an environment configuration."""
-        cls.from_env_calls += 1
-        return cls(profile="env-profile")._with_environment()
-
-    @classmethod
-    def from_profile(
-        cls, profile: str, *, with_environment: bool = False
-    ) -> FakeDirectorConfig:
-        """Record the profile and whether the environment was asked for."""
-        cls.from_profile_calls.append((profile, with_environment))
-        config = cls(profile=profile)
-        return config._with_environment() if with_environment else config
 
 
 def _module(monkeypatch: pytest.MonkeyPatch, name: str, **members: object) -> None:
@@ -78,11 +33,13 @@ def _module(monkeypatch: pytest.MonkeyPatch, name: str, **members: object) -> No
     monkeypatch.setitem(sys.modules, name, module)
 
 
-def _install_fake_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make the CLI's configuration import return :class:`FakeDirectorConfig`."""
-    FakeDirectorConfig.from_env_calls = 0
-    FakeDirectorConfig.from_profile_calls = []
-    _module(monkeypatch, "director_ai.core.config", DirectorConfig=FakeDirectorConfig)
+def _record_config_loads(monkeypatch: pytest.MonkeyPatch) -> tuple[Mock, Mock]:
+    """Record calls while retaining the real config class and loaders."""
+    from_env = Mock(wraps=DirectorConfig.from_env)
+    from_profile = Mock(wraps=DirectorConfig.from_profile)
+    monkeypatch.setattr(DirectorConfig, "from_env", from_env)
+    monkeypatch.setattr(DirectorConfig, "from_profile", from_profile)
+    return from_env, from_profile
 
 
 def _recording_uvicorn(
@@ -112,11 +69,12 @@ def test_serve_http_applies_mode_cors_and_single_worker(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """One worker serves the app built from the environment, with the flags applied."""
-    _install_fake_config(monkeypatch)
+    from_env, _ = _record_config_loads(monkeypatch)
+    monkeypatch.setenv("DIRECTOR_PROFILE", "env-profile")
     uvicorn_calls = _recording_uvicorn(monkeypatch)
-    created_configs: list[FakeDirectorConfig] = []
+    created_configs: list[DirectorConfig] = []
 
-    def fake_create_app(config: FakeDirectorConfig) -> dict[str, str]:
+    def fake_create_app(config: DirectorConfig) -> dict[str, str]:
         """Record the configuration and return a recognisable app."""
         created_configs.append(config)
         return {"profile": config.profile, "mode": config.mode}
@@ -137,7 +95,7 @@ def test_serve_http_applies_mode_cors_and_single_worker(
         ],
     )
 
-    assert FakeDirectorConfig.from_env_calls == 1
+    from_env.assert_called_once_with()
     config = created_configs[0]
     assert config.mode == "grounded"
     assert config.server_host == "127.0.0.1"
@@ -178,7 +136,7 @@ def test_serve_dev_flag_forces_dataclass_config_to_dev(
         """Return what the dev flag must have changed."""
         return {"production_mode": config.production_mode, "host": config.server_host}
 
-    _module(monkeypatch, "director_ai.core.config", DirectorConfig=DataclassConfig)
+    monkeypatch.setattr(DirectorConfig, "from_env", DataclassConfig.from_env)
     uvicorn_calls = _recording_uvicorn(monkeypatch)
     _module(monkeypatch, "director_ai.server", create_app=fake_create_app)
 
@@ -197,7 +155,14 @@ def test_serve_production_flag_refuses_unhardened_config(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """``--production`` on a configuration that cannot harden exits 1."""
-    _install_fake_config(monkeypatch)
+    for name in (
+        "API_KEYS",
+        "API_KEY_TENANT_MAP",
+        "KNOWLEDGE_WRITE_HMAC_KEYS",
+        "PRODUCTION_MODE",
+        "HARDENED",
+    ):
+        monkeypatch.delenv(f"DIRECTOR_{name}", raising=False)
 
     with pytest.raises(SystemExit) as exc_info:
         _cli_serve._cmd_serve(["--production"])
@@ -250,10 +215,10 @@ def test_serve_multi_worker_sets_environment_and_factory_target(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Several workers use the app factory and get serve's resolved bind address."""
-    _install_fake_config(monkeypatch)
+    _, from_profile = _record_config_loads(monkeypatch)
     calls = _recording_uvicorn(monkeypatch)
 
-    def fake_create_app(config: FakeDirectorConfig) -> dict[str, object]:
+    def fake_create_app(config: DirectorConfig) -> dict[str, object]:
         """Return the configuration inside a recognisable app."""
         return {"config": config}
 
@@ -273,7 +238,11 @@ def test_serve_multi_worker_sets_environment_and_factory_target(
         ],
     )
 
-    assert set(FakeDirectorConfig.from_profile_calls) == {("fast", True)}
+    assert from_profile.call_args_list
+    assert all(
+        recorded == call("fast", with_environment=True)
+        for recorded in from_profile.call_args_list
+    )
     assert calls == [
         {
             "app": "director_ai.server:create_app",
@@ -294,7 +263,6 @@ def test_serve_multi_worker_exports_mode_and_cors(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """``--mode`` and ``--cors-origins`` reach the workers' environment."""
-    _install_fake_config(monkeypatch)
     _recording_uvicorn(monkeypatch)
     _module(monkeypatch, "director_ai.server", create_app=lambda config: config)
     _forget_worker_variables(monkeypatch)
@@ -382,7 +350,7 @@ def test_serve_grpc_starts_and_waits(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The gRPC transport builds, starts and waits on its server."""
-    _install_fake_config(monkeypatch)
+    monkeypatch.setenv("DIRECTOR_PROFILE", "env-profile")
     events: list[str] = []
 
     class FakeServer:
@@ -397,7 +365,7 @@ def test_serve_grpc_starts_and_waits(
             events.append("wait")
 
     def create_grpc_server(
-        config: FakeDirectorConfig, max_workers: int, port: int
+        config: DirectorConfig, max_workers: int, port: int
     ) -> FakeServer:
         """Record the arguments and return the stand-in server."""
         events.append(f"{config.profile}:{max_workers}:{port}")
@@ -439,7 +407,6 @@ def test_proxy_builds_app_from_flags_and_config_env(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Every proxy flag reaches the app factory; the bind defaults to loopback."""
-    _install_fake_config(monkeypatch)
     uvicorn_calls = _recording_uvicorn(monkeypatch)
     proxy_calls = _recording_proxy(monkeypatch)
     monkeypatch.delenv("DIRECTOR_SERVER_HOST", raising=False)
@@ -482,7 +449,7 @@ def test_proxy_builds_app_from_flags_and_config_env(
             "stream_disclosure": "immediate",
         },
     ]
-    assert isinstance(proxy_calls[0]["config"], FakeDirectorConfig)
+    assert isinstance(proxy_calls[0]["config"], DirectorConfig)
     # DIR-G03: without an explicit --host or DIRECTOR_SERVER_HOST the proxy
     # binds loopback, never all interfaces.
     assert uvicorn_calls == [
@@ -551,7 +518,6 @@ def test_proxy_rejects_unknown_moderations_mode(
 
 def test_proxy_moderations_flag_is_forwarded(monkeypatch: pytest.MonkeyPatch) -> None:
     """``--moderations`` reaches the app factory."""
-    _install_fake_config(monkeypatch)
     _recording_uvicorn(monkeypatch)
     proxy_calls = _recording_proxy(monkeypatch)
 
@@ -564,13 +530,13 @@ def test_proxy_defaults_do_not_load_environment_config(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Without ``--config-env`` the proxy reads no configuration and no keys."""
-    _install_fake_config(monkeypatch)
+    from_env, _ = _record_config_loads(monkeypatch)
     _recording_uvicorn(monkeypatch)
     proxy_calls = _recording_proxy(monkeypatch)
 
     _cli_serve._cmd_proxy(["--ignored-token"])
 
-    assert FakeDirectorConfig.from_env_calls == 0
+    from_env.assert_not_called()
     assert proxy_calls[0]["config"] is None
     assert proxy_calls[0]["api_keys"] is None
     assert proxy_calls[0]["on_fail"] == "reject"
