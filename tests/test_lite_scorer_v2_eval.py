@@ -269,6 +269,29 @@ def test_lite_scorer_v2_eval_selects_best_threshold(tmp_path: Path) -> None:
     assert result.balanced_accuracy == 1.0
 
 
+@pytest.mark.parametrize("threshold", [None, 0.60000009], ids=["selected", "fixed"])
+def test_lite_scorer_v2_threshold_round_trips_without_changing_decisions(
+    tmp_path: Path, threshold: float | None
+) -> None:
+    """Use the reported decision boundary verbatim in a second evaluation."""
+    dataset = tmp_path / "heldout.jsonl"
+    output = tmp_path / "result.json"
+    _write_dataset(dataset)
+    scores = [0.6000001, 0.60000007, 0.6000002, 0.60000005]
+    first = _evaluate(dataset, scores, threshold=threshold, output=output)
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    stored_threshold = float(payload["heldout_eval_threshold"])
+    assert stored_threshold == payload["threshold"] == first.threshold
+    if threshold is not None:
+        assert stored_threshold == threshold
+
+    replay = _evaluate(dataset, scores, threshold=stored_threshold)
+
+    assert first.balanced_accuracy == replay.balanced_accuracy == 1.0
+    assert first.true_positive_rate == replay.true_positive_rate == 1.0
+    assert first.true_negative_rate == replay.true_negative_rate == 1.0
+
+
 def test_lite_scorer_v2_eval_uses_fixed_threshold(tmp_path: Path) -> None:
     """A caller-supplied threshold should be used without optimisation."""
     dataset = tmp_path / "heldout.jsonl"

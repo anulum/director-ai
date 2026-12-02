@@ -95,8 +95,10 @@ Runtime receives the bytes verified against the export manifest, and the JSON
 result identifies those bytes. Both runners check the graph policy against
 the selected run manifest.
 
-The evaluator requires finite supportedness scores, fixed thresholds and
-timing samples. The evaluation receipt, recorder and plan validator reject
+The evaluator requires finite supportedness scores, thresholds and timing
+samples. Its JSON preserves the decision threshold at full precision so an
+independent test can reuse the exact value from a separate calibration run.
+The evaluation receipt, recorder and plan validator reject
 non-finite measurements. The recorder preserves the previous evidence packet
 when the new input is invalid. The JSON readers validate optional class
 recalls and metric aliases when present and continue to read older results

@@ -337,7 +337,7 @@ def evaluate_lite_scorer_v2(
     result = LiteScorerV2EvalResult(
         dataset=dataset.as_posix(),
         rows=len(rows),
-        threshold=round(selected_threshold, 6),
+        threshold=selected_threshold,
         balanced_accuracy=round(balanced_accuracy, 6),
         true_positive_rate=round(true_positive_rate, 6),
         true_negative_rate=round(true_negative_rate, 6),

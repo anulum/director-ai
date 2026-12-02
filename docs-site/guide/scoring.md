@@ -190,8 +190,10 @@ Pass `--onnx-artifact` to measure a named, manifest-bound export. The evaluator
 records the model loaded by ONNX Runtime, and `--int8-range` checks that model
 against the selected INT8 range. Planned recording uses `--run-manifest` to
 match the binding against both manifests. The evaluator searches the supplied
-dataset for a threshold when `--threshold` is omitted. Use a threshold selected
-without the test data for independent release evaluation.
+dataset for a threshold when `--threshold` is omitted. Its JSON preserves the
+exact decision threshold. For independent release evaluation, obtain the
+threshold on separate calibration data and pass the reported value to
+`--threshold` without rounding.
 The evaluator requires finite scores, thresholds and timing samples. The run
 receipt, evidence recorder and plan validator also reject non-finite metric
 values before accepting measurements. The JSON readers validate optional
