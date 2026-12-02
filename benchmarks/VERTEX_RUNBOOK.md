@@ -322,6 +322,31 @@ These are smoke-run metrics from 500 train / 500 eval samples. They are useful
 for verifying managed training and model-choice plumbing, but not sufficient for
 production model promotion.
 
+## Lite Scorer v2 Vertex job configuration
+
+Generate a `CustomJobSpec` from the same run manifest used by the durable
+local launcher. The planner forwards the training recipe to the Vertex
+image and selects CUDA on one GPU. Use an image pinned by digest, approved
+GCS prefixes, a machine type, a Vertex GPU enum such as `NVIDIA_TESLA_T4`,
+and an explicit job timeout in seconds. Select a fresh output prefix for
+each run.
+
+```bash
+uv run --frozen python tools/plan_lite_scorer_v2_vertex.py . \
+  --image-uri "$VERTEX_IMAGE_DIGEST_URI" \
+  --machine-type "$VERTEX_MACHINE" --accelerator-type "$VERTEX_GPU" \
+  --timeout-seconds "$VERTEX_TIMEOUT_SECS" \
+  --data-uri "$VERTEX_ARROW_URI" --teacher-uri "$VERTEX_TEACHER_URI" \
+  --student-uri "$VERTEX_STUDENT_BASE_URI" --output-uri "$VERTEX_OUTPUT_URI" \
+  > lite-scorer-vertex-job.json
+```
+
+Use `--manifest` for a different validated recipe, `--strategy SPOT` for a
+Spot allocation, or `--service-account` for an approved workload identity.
+After compute and data placement are approved, pass the emitted file to
+`gcloud ai custom-jobs create --config=lite-scorer-vertex-job.json` with the
+selected project, region and display name.
+
 ## Lite Scorer v2 distillation workspace
 
 The Lite Scorer v2 Vertex runner creates a private temporary workspace for
