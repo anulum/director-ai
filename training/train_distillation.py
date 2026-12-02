@@ -32,6 +32,7 @@ if __name__ == "__main__" and __package__ is None:
 
 from training.distillation_run_receipt import write_checkpoint_receipt
 from training.distillation_selection import (
+    NLI_LABEL_ORDER,
     CheckpointSelection,
     select_checkpoint_rows,
     selected_rows_sha256,
@@ -59,7 +60,6 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
 
 DEFAULT_DATA_DIR = Path(__file__).parent / "data"
-NLI_LABEL_ORDER = ("entailment", "neutral", "contradiction")
 
 
 @dataclass(frozen=True)

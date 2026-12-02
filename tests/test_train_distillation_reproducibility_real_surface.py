@@ -374,13 +374,21 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
 
 
 @pytest.mark.parametrize(
-    ("training_source", "eval_premise", "train_label", "eval_label", "error"),
+    (
+        "training_source",
+        "eval_premise",
+        "train_label",
+        "eval_label",
+        "schema_split",
+        "error",
+    ),
     [
         (
             "halueval_summarization",
             "ＣＯＬＯＵＲ\tmixing",
             0,
             0,
+            None,
             "no checkpoint rows have premises disjoint from training",
         ),
         (
@@ -388,6 +396,7 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
             None,
             0,
             0,
+            None,
             "training and checkpoint premises must be nonempty text",
         ),
         (
@@ -395,6 +404,7 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
             "unique",
             0,
             0,
+            None,
             "training split must contain a summarisation example",
         ),
         (
@@ -402,6 +412,7 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
             "unique",
             0.5,
             0,
+            None,
             "selected NLI labels must be integer class IDs 0, 1, or 2",
         ),
         (
@@ -409,6 +420,7 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
             "unique",
             0,
             3,
+            None,
             "selected NLI labels must be integer class IDs 0, 1, or 2",
         ),
         (
@@ -416,7 +428,24 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
             "unique",
             0,
             False,
+            None,
             "selected NLI labels must be integer class IDs 0, 1, or 2",
+        ),
+        (
+            "halueval_summarization",
+            "unique",
+            0,
+            0,
+            "train",
+            "NLI label schema must assign 0, 1 and 2 to entailment, neutral and contradiction",
+        ),
+        (
+            "halueval_summarization",
+            "unique",
+            0,
+            0,
+            "eval",
+            "NLI label schema must assign 0, 1 and 2 to entailment, neutral and contradiction",
         ),
     ],
     ids=[
@@ -426,6 +455,8 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
         "fractional-training-label",
         "out-of-range-checkpoint-label",
         "boolean-checkpoint-label",
+        "swapped-training-schema",
+        "swapped-checkpoint-schema",
     ],
 )
 def test_distillation_cli_refuses_unusable_checkpoint_data_before_loading_models(
@@ -435,10 +466,11 @@ def test_distillation_cli_refuses_unusable_checkpoint_data_before_loading_models
     eval_premise: str | None,
     train_label: int | float,
     eval_label: int,
+    schema_split: str | None,
     error: str,
 ) -> None:
     """Fail before model I/O and preserve output when no valid split can be built."""
-    from datasets import Dataset, DatasetDict
+    from datasets import ClassLabel, Dataset, DatasetDict
 
     train_row = {
         "premise": "colour mixing",
@@ -453,12 +485,15 @@ def test_distillation_cli_refuses_unusable_checkpoint_data_before_loading_models
         "label": eval_label,
     }
     data = tmp_path / "data"
-    DatasetDict(
-        {
-            "train": Dataset.from_list([train_row]),
-            "eval": Dataset.from_list([eval_row]),
-        }
-    ).save_to_disk(data)
+    splits = {
+        "train": Dataset.from_list([train_row]),
+        "eval": Dataset.from_list([eval_row]),
+    }
+    if schema_split is not None:
+        splits[schema_split] = splits[schema_split].cast_column(
+            "label", ClassLabel(names=["contradiction", "neutral", "entailment"])
+        )
+    DatasetDict(splits).save_to_disk(data)
     monkeypatch.setenv("DIRECTOR_DATA_DIR", str(data))
     output = tmp_path / "unused-output"
     result = _run_training_cli(

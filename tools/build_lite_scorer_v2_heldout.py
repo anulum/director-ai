@@ -18,7 +18,12 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
+
+if __name__ == "__main__" and __package__ is None:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from training.distillation_selection import require_nli_label_order
 
 DEFAULT_SOURCE = Path("training/data/eval")
 DEFAULT_OUTPUT = Path("benchmarks/heldout/lite_scorer_v2.jsonl")
@@ -90,6 +95,12 @@ def select_lite_scorer_v2_heldout_rows(
     seed: int,
     min_sources: int,
 ) -> tuple[list[dict[str, Any]], list[str]]:
+    """Select a balanced cohort from rows in the canonical NLI label order."""
+    try:
+        require_nli_label_order(rows)
+    except ValueError as exc:
+        return [], [str(exc)]
+
     raw_rows = list(rows)
     errors = _validate_selection_request(raw_rows, target_rows, min_sources)
     if errors:
@@ -205,11 +216,11 @@ def build_lite_scorer_v2_heldout_from_rows(
     return []
 
 
-def _load_hf_eval_rows(path: Path) -> list[dict[str, Any]]:
+def _load_hf_eval_rows(path: Path) -> Iterable[dict[str, Any]]:
+    """Keep the Arrow dataset and its metadata available for selection."""
     from datasets import load_from_disk
 
-    dataset = load_from_disk(str(path))
-    return [dict(row) for row in dataset]
+    return cast("Iterable[dict[str, Any]]", load_from_disk(str(path)))
 
 
 def _build_parser() -> argparse.ArgumentParser:

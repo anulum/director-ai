@@ -16,6 +16,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Protocol, Self
 
+NLI_LABEL_ORDER = ("entailment", "neutral", "contradiction")
 SUMM_SOURCES = {
     "halueval_summarization",
     "aggrefact_AggreFact-CNN",
@@ -62,6 +63,35 @@ class CheckpointSelection:
     ordered_rows_sha256: str
 
 
+def require_nli_label_order(dataset: object) -> None:
+    """Require the canonical ID order when the source declares class names.
+
+    A plain integer column uses the positional contract. Arrow ClassLabel's
+    default numeric names preserve that same interpretation.
+
+    Parameters
+    ----------
+    dataset : object
+        A row source that may expose Arrow column metadata in `features`.
+
+    Raises
+    ------
+    ValueError
+        If the declared names disagree with the established NLI class order.
+    """
+    features = getattr(dataset, "features", None)
+    if not isinstance(features, Mapping):
+        return
+    names = getattr(features.get("label"), "names", None)
+    if names is not None and tuple(str(name).casefold() for name in names) not in (
+        NLI_LABEL_ORDER,
+        ("0", "1", "2"),
+    ):
+        raise ValueError(
+            "NLI label schema must assign 0, 1 and 2 to entailment, neutral and contradiction"
+        )
+
+
 def selected_rows_sha256(dataset: SelectableDataset) -> str:
     """Validate and hash ordered NLI rows as newline-terminated JSON arrays.
 
@@ -71,8 +101,10 @@ def selected_rows_sha256(dataset: SelectableDataset) -> str:
     Raises
     ------
     ValueError
-        If a selected label is not an integer class ID 0, 1, or 2.
+        If the declared labels are out of order or a selected label is not
+        an integer class ID 0, 1, or 2.
     """
+    require_nli_label_order(dataset)
     fields = ("premise", "hypothesis", "label", "source")
     plain = dataset.with_format(None, columns=list(fields))
     digest = hashlib.sha256()

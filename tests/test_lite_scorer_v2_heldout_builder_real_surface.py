@@ -21,6 +21,11 @@ from pathlib import Path
 
 import pytest
 
+from tools.build_lite_scorer_v2_heldout import (
+    HeldoutBuildConfig,
+    build_lite_scorer_v2_heldout_from_rows,
+)
+
 ROOT = Path(__file__).resolve().parents[1]
 BUILDER = ROOT / "tools" / "build_lite_scorer_v2_heldout.py"
 
@@ -199,15 +204,34 @@ def test_lite_scorer_v2_heldout_builder_cli_rejects_insufficient_sources(
 
 
 @pytest.mark.parametrize(
-    "labels",
-    [(False, True), (0.0, 2.0)],
-    ids=["boolean-labels", "floating-point-labels"],
+    ("labels", "names", "error"),
+    [
+        ((False, True), None, "row 1: label must be one of 0, 1, or 2"),
+        ((0.0, 2.0), None, "row 1: label must be one of 0, 1, or 2"),
+        ((0, 2), ("ENTAILMENT", "neutral", "contradiction"), None),
+        ((0, 2), ("0", "1", "2"), None),
+        (
+            (0, 2),
+            ("contradiction", "neutral", "entailment"),
+            "NLI label schema must assign 0, 1 and 2 to entailment, neutral and contradiction",
+        ),
+    ],
+    ids=[
+        "boolean-labels",
+        "floating-point-labels",
+        "named-schema",
+        "positional-schema",
+        "swapped-schema",
+    ],
 )
-def test_heldout_builder_cli_refuses_non_integer_nli_labels(
-    tmp_path: Path, labels: tuple[bool, bool] | tuple[float, float]
+def test_heldout_builder_cli_validates_arrow_nli_labels(
+    tmp_path: Path,
+    labels: tuple[int | float, int | float],
+    names: tuple[str, str, str] | None,
+    error: str | None,
 ) -> None:
-    """Refuse invalid class IDs from a real Arrow dataset without writing output."""
-    from datasets import Dataset
+    """Apply the declared NLI class order to real Arrow input and emitted labels."""
+    from datasets import ClassLabel, Dataset
 
     source = tmp_path / "source-dataset"
     output = tmp_path / "heldout.jsonl"
@@ -215,7 +239,10 @@ def test_heldout_builder_cli_refuses_non_integer_nli_labels(
     rows = _source_rows(per_label=1, distinct_sources=1)
     for row, label in zip(rows, labels, strict=True):
         row["label"] = label
-    Dataset.from_list(rows).save_to_disk(source)
+    dataset = Dataset.from_list(rows)
+    if names is not None:
+        dataset = dataset.cast_column("label", ClassLabel(names=list(names)))
+    dataset.save_to_disk(source)
 
     result = _run_command(
         [
@@ -234,8 +261,26 @@ def test_heldout_builder_cli_refuses_non_integer_nli_labels(
         ]
     )
 
-    assert result.returncode == 1
-    assert result.stdout == ""
-    assert result.stderr.strip() == "row 1: label must be one of 0, 1, or 2"
-    assert not output.exists()
-    assert not manifest.exists()
+    if error is not None:
+        assert result.returncode == 1
+        assert result.stdout == ""
+        assert error in result.stderr
+        assert not output.exists()
+        assert not manifest.exists()
+        if names is not None:
+            config = HeldoutBuildConfig(2, 20260518, 1, output, manifest, str(source))
+            assert build_lite_scorer_v2_heldout_from_rows(dataset, config) == [error]
+            assert not output.exists()
+            assert not manifest.exists()
+        return
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    records = [
+        json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()
+    ]
+    assert {record["source_label"]: record["label"] for record in records} == {
+        0: True,
+        2: False,
+    }
+    assert manifest.is_file()
