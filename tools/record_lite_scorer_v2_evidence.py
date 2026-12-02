@@ -352,11 +352,14 @@ def record_lite_scorer_v2_evidence(root: Path, record: EvidenceRecord) -> list[s
 
 
 def _load_eval_result(path: Path) -> tuple[dict[str, Any], list[str]]:
-    if not path.exists():
-        return {}, [f"{path}: eval result file does not exist"]
+    """Load one evaluator report and name any read or decode failure."""
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+    except FileNotFoundError:
+        return {}, [f"{path}: eval result file does not exist"]
+    except OSError as exc:
+        return {}, [f"{path}: unreadable eval result: {exc}"]
+    except (ValueError, RecursionError) as exc:
         return {}, [f"{path}: invalid JSON: {exc}"]
     if not isinstance(payload, dict):
         return {}, [f"{path}: eval result must be a JSON object"]

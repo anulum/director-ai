@@ -119,7 +119,7 @@ def _read_eval_result(path: Path, relative_path: str) -> dict[str, Any]:
         raise EvalError(f"evaluation command completed but {relative_path} is missing")
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise EvalError(f"{relative_path}: invalid JSON: {exc}") from exc
     if not isinstance(payload, dict):
         raise EvalError(f"{relative_path}: result must be a JSON object")
@@ -148,9 +148,13 @@ def _validate_numeric_result(relative_path: str, payload: dict[str, Any]) -> Non
             raise EvalError(f"{relative_path}: {field} must be numeric")
         if not -sys.float_info.max <= value <= sys.float_info.max:
             raise EvalError(f"{relative_path}: {field} must be finite")
-    if int(payload["heldout_eval_rows"]) < 1:
+        if field in ("heldout_eval_rows", "latency_sample_count") and not isinstance(
+            value, int
+        ):
+            raise EvalError(f"{relative_path}: {field} must be an integer")
+    if payload["heldout_eval_rows"] < 1:
         raise EvalError(f"{relative_path}: heldout_eval_rows must be positive")
-    if int(payload["latency_sample_count"]) < 1:
+    if payload["latency_sample_count"] < 1:
         raise EvalError(f"{relative_path}: latency_sample_count must be positive")
     for field in ("heldout_eval_balanced_accuracy", "heldout_eval_threshold"):
         value = float(payload[field])

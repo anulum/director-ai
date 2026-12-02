@@ -537,6 +537,10 @@ def test_lite_scorer_v2_eval_runner_cli_rejects_unbound_output(tmp_path: Path) -
         ("changed_tokenizer", "does not match the export"),
         ("failed_child", "failed with exit code 9"),
         ("invalid_metrics", "latency_p95_ms must be finite"),
+        ("invalid_report_encoding", "invalid JSON"),
+        ("too_deep_report", "invalid JSON"),
+        ("fractional_row_count", "heldout_eval_rows must be an integer"),
+        ("floating_sample_count", "latency_sample_count must be an integer"),
         ("linked_report", "staged evaluation result is a symbolic link"),
         ("valid_replacement", None),
     ],
@@ -568,6 +572,18 @@ def test_lite_scorer_v2_eval_cli_preserves_valid_report_until_publication(
             'artifact.with_name("tokenizer.json").write_text("{\\"added\\": true}")'
         ),
         "linked_report": "output.unlink()\noutput.symlink_to('missing.json')",
+        "invalid_report_encoding": r"output.write_bytes(b'\xff')",
+        "too_deep_report": "output.write_text('[' * 2048)",
+        "fractional_row_count": (
+            "report = json.loads(output.read_bytes())\n"
+            "report['heldout_eval_rows'] = 1000.5\n"
+            "output.write_text(json.dumps(report))"
+        ),
+        "floating_sample_count": (
+            "report = json.loads(output.read_bytes())\n"
+            "report['latency_sample_count'] = 100.0\n"
+            "output.write_text(json.dumps(report))"
+        ),
     }.get(scenario, "")
     _write_uv_eval_shim(
         tmp_path,
@@ -583,6 +599,7 @@ def test_lite_scorer_v2_eval_cli_preserves_valid_report_until_publication(
         assert replacement.returncode == 1
         assert replacement.stdout == ""
         assert error in replacement.stderr
+        assert "Traceback" not in replacement.stderr
         assert (report.stat().st_ino, report.read_bytes()) == (inode, original)
         return
     assert replacement.returncode == 0, replacement.stderr

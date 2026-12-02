@@ -408,6 +408,7 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
         tmp_path, run_manifest, result.args, release.args, eval_result, output
     )
     _assert_non_finite_evidence_refused(result.args, release.args, eval_result, output)
+    _assert_unreadable_evaluation_refused(result.args, eval_result, output)
     packet_bytes = output.read_bytes()
     argv = result.args
     backend_pos = argv.index("--latency-backend") + 1
@@ -447,6 +448,35 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
 
     _assert_range_policy_checks(tmp_path, run_manifest, argv, release.args, onnx)
     _assert_fp32_packet(eval_result, run_manifest, argv, release.args, onnx, output)
+
+
+def _assert_unreadable_evaluation_refused(
+    record: list[str], result: Path, packet: Path
+) -> None:
+    """Report decoding and file errors without replacing existing evidence."""
+    original_packet = packet.read_bytes()
+    input_idx = record.index("--eval-result") + 1
+    directory = result.with_name("result-directory")
+    directory.mkdir()
+    wrong_encoding = result.with_name("result-invalid-encoding.json")
+    wrong_encoding.write_bytes(b"\xff")
+    nested = result.with_name("result-too-deep.json")
+    nested.write_bytes(b"[" * 2048)
+    for bad, diagnostic in (
+        (result.with_name("result-missing.json"), "eval result file does not exist"),
+        (directory, "unreadable eval result"),
+        (wrong_encoding, "invalid JSON"),
+        (nested, "invalid JSON"),
+    ):
+        command = [*record[:input_idx], str(bad), *record[input_idx + 1 :]]
+        outcome = subprocess.run(
+            command, check=False, capture_output=True, text=True, timeout=8
+        )
+        assert outcome.returncode == 1
+        assert outcome.stdout == ""
+        assert f"{bad}: {diagnostic}" in outcome.stderr
+        assert "Traceback" not in outcome.stderr
+        assert packet.read_bytes() == original_packet
 
 
 def _assert_frozen_threshold_checked(
