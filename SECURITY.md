@@ -162,21 +162,19 @@ both reported zero findings. [GitHub advisory](https://github.com/advisories/GHS
 The audit gate requires a valid report and checks any exception against the
 locked dependency graph and its expiry.
 
-### minimatch — GHSA-g3hv-75wg-m249
+### minimatch — GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4
 
-`packages/vercel-ai` runs `npm audit` for its documentation toolchain.
-minimatch through 11.0.0 is reported by GHSA-g3hv-75wg-m249, and the fix is
-11.0.1. typedoc 0.28.20, the newest release, requires minimatch ^10.2.5 and
-fails on 11 (`mini.matchOne is not a function`) while generating the gateway
-benchmark docs. minimatch is only in that devDependency graph. It is not a
-dependency of the published middleware package. TypeDoc runs on
-repository-owned globs.
+The Vercel SDK's development graph uses minimatch 10.2.6 through TypeDoc
+0.28.20. The first fixed versions for the two findings are 11.0.1 and 11.0.8,
+respectively. TypeDoc requires minimatch ^10.2.5 and calls
+`Minimatch.matchOne` when expanding repository-owned globs. The fixed 11
+series removes that method.
 
-The middleware step writes `npm audit --json` and accepts the report only
-when every advisory is held by an unexpired `npm-audit` entry. npm's own
-exit code does not decide the step. The entry expires on 2026-12-13. The
-gateway benchmark package stays on a plain `npm audit --audit-level=low`
-because that audit is clean.
+The middleware workflow runs `npm audit --omit=dev --audit-level=low` and
+requires a clean production audit. It then writes the full audit as JSON and
+runs the exception checker from `packages/vercel-ai` with the repository on
+`PYTHONPATH`. The checker accepts both findings through 2026-12-13 in that
+directory. The gateway benchmark package runs `npm audit --audit-level=low`.
 
 Upgrading within the vulnerable no-fix range is not a remediation. The alerts
 are dismissed as not used only after the embedded-only tests pass; when an

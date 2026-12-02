@@ -785,7 +785,12 @@ def test_npm_audit_accepts_a_report_covered_by_an_unexpired_entry() -> None:
         }
     )
     assert (
-        checker.check_npm_audit(report, {"exceptions": [_npm_entry()]}, _NPM_TODAY)
+        checker.check_npm_audit(
+            report,
+            {"exceptions": [_npm_entry()]},
+            _NPM_TODAY,
+            scope="packages/vercel-ai",
+        )
         == []
     )
 
@@ -794,7 +799,10 @@ def test_npm_audit_accepts_a_report_with_no_advisories() -> None:
     """A vulnerabilities object with no via entries is a clean report."""
     assert (
         checker.check_npm_audit(
-            _npm_report({"typedoc": {}}), {"exceptions": []}, _NPM_TODAY
+            _npm_report({"typedoc": {}}),
+            {"exceptions": []},
+            _NPM_TODAY,
+            scope="packages/vercel-ai",
         )
         == []
     )
@@ -803,11 +811,11 @@ def test_npm_audit_accepts_a_report_with_no_advisories() -> None:
 def test_npm_audit_refuses_an_unregistered_advisory_with_its_whole_message() -> None:
     """An advisory with no npm-audit entry fails as that exact sentence."""
     report = _npm_report({"minimatch": {"via": [_minimatch_via()]}})
-    assert checker.check_npm_audit(report, {"exceptions": []}, _NPM_TODAY) == [
-        checker.npm_audit_unregistered(_NPM_ADVISORY)
-    ]
     assert checker.check_npm_audit(
-        report, {"exceptions": "not a list"}, _NPM_TODAY
+        report, {"exceptions": []}, _NPM_TODAY, scope="packages/vercel-ai"
+    ) == [checker.npm_audit_unregistered(_NPM_ADVISORY)]
+    assert checker.check_npm_audit(
+        report, {"exceptions": "not a list"}, _NPM_TODAY, scope="packages/vercel-ai"
     ) == [checker.npm_audit_unregistered(_NPM_ADVISORY)]
     assert checker.check_npm_audit(
         report,
@@ -820,6 +828,7 @@ def test_npm_audit_refuses_an_unregistered_advisory_with_its_whole_message() -> 
             ]
         },
         _NPM_TODAY,
+        scope="packages/vercel-ai",
     ) == [checker.npm_audit_unregistered(_NPM_ADVISORY)]
 
 
@@ -830,11 +839,13 @@ def test_npm_audit_refuses_an_expired_entry_with_its_whole_message() -> None:
         report,
         {"exceptions": [_npm_entry(expires="2026-11-12")]},
         _NPM_TODAY,
+        scope="packages/vercel-ai",
     )
     undated = checker.check_npm_audit(
         report,
         {"exceptions": [_npm_entry(expires="never")]},
         _NPM_TODAY,
+        scope="packages/vercel-ai",
     )
     assert expired == undated == [checker.npm_audit_expired(_NPM_ADVISORY)]
     held_after_expired = checker.check_npm_audit(
@@ -846,6 +857,7 @@ def test_npm_audit_refuses_an_expired_entry_with_its_whole_message() -> None:
             ]
         },
         _NPM_TODAY,
+        scope="packages/vercel-ai",
     )
     assert held_after_expired == []
 
@@ -906,14 +918,15 @@ def test_npm_audit_refuses_unusable_reports_with_their_whole_message(
 ) -> None:
     """Each empty, malformed, error and incomplete report fails as one whole sentence."""
     assert checker.check_npm_audit(
-        report, {"exceptions": [_npm_entry()]}, _NPM_TODAY
+        report, {"exceptions": [_npm_entry()]}, _NPM_TODAY, scope="packages/vercel-ai"
     ) == [message]
 
 
 def test_npm_audit_cli_prints_the_whole_refusal_and_accepts_a_covered_report(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The CLI prints only the checker message, and npm's absence from argv cannot pass a bad report."""
+    monkeypatch.chdir(_ROOT / "packages/vercel-ai")
     register = tmp_path / "register.toml"
     register.write_text(
         _COMMITTED_REGISTER.read_text(encoding="utf-8"), encoding="utf-8"
@@ -968,6 +981,23 @@ def test_npm_audit_cli_prints_the_whole_refusal_and_accepts_a_covered_report(
         == 0
     )
     assert capsys.readouterr().out == "npm audit report OK\n"
+    monkeypatch.chdir(tmp_path)
+    assert (
+        checker.main(
+            [
+                "--npm-audit",
+                str(covered),
+                "--path",
+                str(register),
+                "--today",
+                "2026-11-13",
+            ]
+        )
+        == 1
+    )
+    assert (
+        capsys.readouterr().err == checker.npm_audit_unregistered(_NPM_ADVISORY) + "\n"
+    )
     assert (
         checker.main(["--path", str(register), "--today", "2026-11-13", "--npm-audit"])
         == 0
@@ -1000,6 +1030,7 @@ def test_vercel_middleware_step_uses_the_npm_audit_checker() -> None:
         'PYTHONPATH="$GITHUB_WORKSPACE" python -m tools.check_security_exceptions '
         '--npm-audit "$audit"'
     ) in run
+    assert "npm audit --omit=dev --audit-level=low" in run
     assert "npm audit --audit-level=low" not in run
     assert "npm audit --audit-level=low" in str(gateway["run"])
     assert "--npm-audit" not in str(gateway["run"])
@@ -1014,6 +1045,7 @@ def test_vercel_middleware_step_uses_the_npm_audit_checker() -> None:
             ),
             payload,
             _NPM_TODAY,
+            scope="packages/vercel-ai",
         )
         == []
     )
@@ -1021,4 +1053,29 @@ def test_vercel_middleware_step_uses_the_npm_audit_checker() -> None:
         _npm_report({"minimatch": {"via": [_minimatch_via()]}}),
         payload,
         date(2026, 12, 14),
+        scope="packages/vercel-ai",
     ) == [checker.npm_audit_expired(_NPM_ADVISORY)]
+
+
+def test_vercel_minimatch_exception_refuses_other_scope_and_expires() -> None:
+    """The Vercel development grant remains valid through December 13."""
+    advisory = "GHSA-c859-jr93-m5j4"
+    report = _npm_report(
+        {
+            "minimatch": {
+                "via": [_minimatch_via(f"https://github.com/advisories/{advisory}")]
+            }
+        }
+    )
+    payload = tomllib.loads(_COMMITTED_REGISTER.read_text(encoding="utf-8"))
+    expiry = date(2026, 12, 13)
+    assert (
+        checker.check_npm_audit(report, payload, expiry, scope="packages/vercel-ai")
+        == []
+    )
+    assert checker.check_npm_audit(report, payload, expiry, scope="studio-web") == [
+        checker.npm_audit_unregistered(advisory)
+    ]
+    assert checker.check_npm_audit(
+        report, payload, date(2026, 12, 14), scope="packages/vercel-ai"
+    ) == [checker.npm_audit_expired(advisory)]

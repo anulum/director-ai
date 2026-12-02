@@ -52,22 +52,28 @@ in progress or provide an independent execution-authority boundary.
 
 ## Contributor checks
 
-Use Node.js 26.13.1, matching the repository CI toolchain, then run:
+Use Node.js 26.13.1, matching the repository CI toolchain. From the repository
+root, run:
 
 ```bash
+cd packages/vercel-ai
 npm ci --ignore-scripts
 npm test
 npm run docs
+npm audit --omit=dev --audit-level=low
 audit="${RUNNER_TEMP:-/tmp}/vercel-ai-npm-audit.json"
 npm audit --json > "$audit" || true
 PYTHONPATH="$(cd ../.. && pwd)" python -m tools.check_security_exceptions --npm-audit "$audit"
 ```
 
-The audit gate accepts GHSA-g3hv-75wg-m249 only while the governed
-`npm-audit` entry in `requirements/security-exceptions.toml` is unexpired.
-typedoc 0.28.20 requires minimatch ^10.2.5 and fails on 11, and minimatch
-is not part of the published package. npm's exit code does not decide the
-check.
+The production dependency audit must pass without exceptions. Run the report
+checker from `packages/vercel-ai` so it applies that package's scope.
+`requirements/security-exceptions.toml` covers GHSA-g3hv-75wg-m249 and
+GHSA-c859-jr93-m5j4 through 2026-12-13. Both findings affect the minimatch
+dependency of TypeDoc 0.28.20 in the development graph. TypeDoc requires
+minimatch ^10.2.5 and uses the `Minimatch.matchOne` method when expanding globs.
+The fixed minimatch 11 series removes that method. For the full audit, the
+checker evaluates the JSON report and refuses unregistered or expired findings.
 
 `npm test` builds the package, checks TypeScript and JavaScript test/tool types,
 and enforces 100% line, branch and function coverage for the selected SDK

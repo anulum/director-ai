@@ -19,7 +19,8 @@ Usage::
 
     python -m tools.check_security_exceptions
     python -m tools.check_security_exceptions --today 2026-12-31  # for testing
-    python -m tools.check_security_exceptions --npm-audit report.json
+    cd packages/vercel-ai
+    PYTHONPATH=../.. python -m tools.check_security_exceptions --npm-audit report.json
 """
 
 from __future__ import annotations
@@ -191,7 +192,7 @@ def npm_audit_expired(advisory: str) -> str:
 
 
 def _npm_hold(
-    payload: dict[str, object], package: str, advisory: str, today: date
+    payload: dict[str, object], package: str, advisory: str, today: date, scope: str
 ) -> str:
     """Classify whether an unexpired npm-audit entry holds one advisory.
 
@@ -205,6 +206,8 @@ def _npm_hold(
         GHSA id, compared without regard to case.
     today : datetime.date
         Validation date; an entry remains usable through its expiry date.
+    scope : str
+        Repository-relative package directory that produced the audit.
 
     Returns
     -------
@@ -219,7 +222,7 @@ def _npm_hold(
     for entry in exceptions:
         if not isinstance(entry, dict):
             continue
-        if entry.get("tool") != "npm-audit":
+        if entry.get("tool") != "npm-audit" or entry.get("scope") != scope:
             continue
         if str(entry.get("package", "")).strip() != package:
             continue
@@ -286,7 +289,9 @@ def _npm_findings(
     return findings, problems
 
 
-def check_npm_audit(report: str, payload: dict[str, object], today: date) -> list[str]:
+def check_npm_audit(
+    report: str, payload: dict[str, object], today: date, *, scope: str
+) -> list[str]:
     """Fail unless every GHSA in an npm audit JSON report is governed.
 
     Parameters
@@ -298,13 +303,15 @@ def check_npm_audit(report: str, payload: dict[str, object], today: date) -> lis
         Decoded exception register.
     today : datetime.date
         Validation date for npm-audit expiry.
+    scope : str
+        Repository-relative package directory that produced the audit.
 
     Returns
     -------
     list[str]
         Whole failure messages. Empty only when the report is JSON, is not an
         npm error, has a vulnerabilities object, and each advisory URL's GHSA
-        is held by an unexpired ``npm-audit`` entry for that package.
+        is held by an unexpired ``npm-audit`` entry for that package and scope.
     """
     if not report.strip():
         return [NPM_AUDIT_EMPTY]
@@ -323,7 +330,7 @@ def check_npm_audit(report: str, payload: dict[str, object], today: date) -> lis
     if problems:
         return problems
     for package, advisory in sorted(findings, key=lambda item: (item[1], item[0])):
-        hold = _npm_hold(payload, package, advisory, today)
+        hold = _npm_hold(payload, package, advisory, today, scope)
         if hold == "held":
             continue
         if hold == "expired":
@@ -426,7 +433,10 @@ def main(argv: list[str]) -> int:
         except OSError:
             problems = [NPM_AUDIT_EMPTY]
         else:
-            problems = check_npm_audit(report_text, payload, today)
+            root = Path(__file__).resolve().parent.parent
+            cwd = Path.cwd()
+            scope = cwd.relative_to(root).as_posix() if cwd.is_relative_to(root) else ""
+            problems = check_npm_audit(report_text, payload, today, scope=scope)
         if problems:
             print("\n".join(problems), file=sys.stderr)
             return 1
