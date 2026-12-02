@@ -108,6 +108,7 @@ def _write_uv_eval_shim(
     wrong_binding: bool = False,
     invalid_latency: bool = False,
     optional_metrics: str = "",
+    exit_code: int = 0,
 ) -> Path:
     """Write a protocol-preserving uv shim that materialises eval JSON."""
     bin_dir = root / "bin"
@@ -141,11 +142,18 @@ result = json.dumps({
     "latency_sample_count": 100,
     "onnx_binding": binding,
 })
-output.write_text(result[:-1] + __OPTIONAL_METRICS__ + "}\\n", encoding="utf-8")
+result = result[:-1] + __OPTIONAL_METRICS__ + "}"
+print(result, flush=True)
+print("evaluator diagnostic", file=sys.stderr)
+if __EXIT_CODE__:
+    raise SystemExit(__EXIT_CODE__)
+output.write_text(result + "\\n", encoding="utf-8")
 argv_receipt = pathlib.Path("benchmarks/results/lite_scorer_v2_eval_argv.json")
 argv_receipt.parent.mkdir(parents=True, exist_ok=True)
 argv_receipt.write_text(json.dumps(sys.argv[1:]) + "\\n", encoding="utf-8")
-""".replace("__OPTIONAL_METRICS__", repr(optional_metrics)),
+""".replace("__OPTIONAL_METRICS__", repr(optional_metrics)).replace(
+            "__EXIT_CODE__", str(exit_code)
+        ),
         encoding="utf-8",
     )
     shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
@@ -223,7 +231,6 @@ def test_lite_scorer_v2_eval_runner_cli_records_evaluation_receipt(
     result = _run_eval_cli(tmp_path, manifest=manifest, env=env)
 
     assert result.returncode == 0
-    assert result.stderr == ""
     payload = json.loads(result.stdout)
     expected_command = [
         "uv",
@@ -262,6 +269,33 @@ def test_lite_scorer_v2_eval_runner_cli_records_evaluation_receipt(
     }
     argv_receipt = tmp_path / "benchmarks" / "results" / "lite_scorer_v2_eval_argv.json"
     assert json.loads(argv_receipt.read_text(encoding="utf-8")) == expected_command[1:]
+    child_output, child_diagnostic = result.stderr.splitlines()
+    child_result = tmp_path / payload["eval_result"]["path"]
+    assert json.loads(child_output) == json.loads(
+        child_result.read_text(encoding="utf-8")
+    )
+    assert child_diagnostic == "evaluator diagnostic"
+
+
+def test_lite_scorer_v2_eval_runner_cli_keeps_child_failure_diagnostics(
+    tmp_path: Path,
+) -> None:
+    """Keep both child streams available on stderr when evaluation fails."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    _write_onnx_artifact(tmp_path)
+    shim_dir = _write_uv_eval_shim(tmp_path, exit_code=9)
+    env = {**os.environ, "PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}"}
+
+    result = _run_eval_cli(tmp_path, manifest=manifest, env=env)
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    child_output, child_diagnostic, runner_error = result.stderr.splitlines()
+    assert json.loads(child_output)["onnx_binding"] == ONNX_BINDING
+    assert child_diagnostic == "evaluator diagnostic"
+    assert runner_error == "Lite Scorer v2 evaluation failed with exit code 9"
+    assert not (tmp_path / "benchmarks/results/lite_scorer_v2_eval.json").exists()
 
 
 def test_lite_scorer_v2_eval_runner_cli_refuses_non_finite_latency(

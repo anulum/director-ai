@@ -101,6 +101,8 @@ non-finite measurements. The recorder preserves the previous evidence packet
 when the new input is invalid. The JSON readers validate optional class
 recalls and metric aliases when present and continue to read older results
 without those fields.
+The guarded runner `tools/run_lite_scorer_v2_eval.py` writes its JSON receipt
+to stdout only after validation. Evaluator output and diagnostics go to stderr.
 
 `tools/record_lite_scorer_v2_evidence.py` records the evidence packet from
 local student, teacher, ONNX, model-card, benchmark-review, and evaluator JSON

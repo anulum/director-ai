@@ -511,7 +511,7 @@ def test_eval_runner_main_reports_success(
     monkeypatch.setattr(
         runner,
         "run_lite_scorer_v2_eval",
-        lambda root, *, manifest: {
+        lambda root, *, manifest, run_command: {
             "schema_version": "1.0.0",
             "status": "recorded",
             "command": ["evaluate"],
@@ -540,7 +540,9 @@ def test_eval_runner_main_reports_errors(
     monkeypatch.setattr(
         runner,
         "run_lite_scorer_v2_eval",
-        lambda root, *, manifest: (_ for _ in ()).throw(EvalError("eval failed")),
+        lambda root, *, manifest, run_command: (_ for _ in ()).throw(
+            EvalError("eval failed")
+        ),
     )
 
     assert main([str(tmp_path)]) == 1

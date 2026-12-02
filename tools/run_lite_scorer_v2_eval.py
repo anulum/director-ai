@@ -18,6 +18,7 @@ import json
 import subprocess  # nosec B404
 import sys
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -265,10 +266,25 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the command-line guarded evaluation runner."""
+    """Run the evaluator with a single JSON receipt on stdout.
+
+    Parameters
+    ----------
+    argv : list of str or None
+        Command-line arguments, or None to use the process arguments.
+
+    Returns
+    -------
+    int
+        Zero when a receipt was written, or one for a failed evaluation.
+    """
     args = _build_parser().parse_args(argv)
     try:
-        result = run_lite_scorer_v2_eval(args.root, manifest=args.manifest)
+        result = run_lite_scorer_v2_eval(
+            args.root,
+            manifest=args.manifest,
+            run_command=partial(subprocess.run, stdout=sys.stderr),
+        )
     except EvalError as exc:
         print(str(exc), file=sys.stderr)
         return 1

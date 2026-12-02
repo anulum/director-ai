@@ -196,6 +196,8 @@ The evaluator requires finite scores, thresholds and timing samples. The run
 receipt, evidence recorder and plan validator also reject non-finite metric
 values before accepting measurements. The JSON readers validate optional
 class recalls and metric aliases when present. Older results can omit them.
+The guarded CLI `tools/run_lite_scorer_v2_eval.py` writes one JSON receipt
+to stdout on success and forwards evaluator output and diagnostics to stderr.
 
 The reproducible command plan is defined in
 `benchmarks/lite_scorer_v2_run_manifest.toml` and emitted by
