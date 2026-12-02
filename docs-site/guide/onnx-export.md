@@ -52,7 +52,8 @@ On the CLI, `--quantize int8` needs `--int8-reduce-range` or
 Every export writes `director_onnx_manifest.json`. It names the served file,
 its SHA-256 digest, the precision and the INT8 range policy. The ONNX backend
 serves exactly that file and refuses a file that is missing or whose digest no
-longer matches. The bytes it verifies are the bytes ONNX Runtime loads, so the
+longer matches. It also refuses invalid manifest field types and repeated JSON
+members. The bytes it verifies are the bytes ONNX Runtime loads, so the
 file cannot change between the check and the load. A manifest-bound model is
 therefore read into memory once before the session is created. While the
 session is built, peak memory can reach about twice the model's size, more

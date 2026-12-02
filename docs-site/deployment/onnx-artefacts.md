@@ -98,11 +98,11 @@ If the variable is unset, local library use remains backward compatible, but
 container and server deployments should always set it and mount the model root
 read-only.
 
-A containment refusal, a missing or malformed export manifest, a manifest
-naming a missing file or a model whose digest differs from its manifest
-raises `PermissionError` to the caller under the default policy. Full-range
-INT8 models on x86 CPUs without confirmed AVX512-VNNI, AVX-VNNI or AMX also
-raise. A missing runtime or nonexistent export directory still follows the
+A containment refusal or an invalid export manifest raises `PermissionError`.
+The default policy requires a manifest. A manifest with repeated JSON members,
+an invalid field type, a missing bound file or a digest mismatch also raises.
+Full-range INT8 models on x86 CPUs without confirmed AVX512-VNNI, AVX-VNNI or
+AMX also raise. A missing runtime or nonexistent export directory still follows the
 existing unavailable-backend handling.
 
 Re-export models to generate `director_onnx_manifest.json`. To migrate a

@@ -25,6 +25,10 @@ import numpy as np
 import pytest
 
 import director_ai.core.scoring._nli_export as nli_export
+from director_ai.core.nli import NLIScorer
+from director_ai.core.scoring.distilled_scorer import (
+    validate_local_distilled_onnx_artifact,
+)
 
 _FAKE_LOGITS = object()
 
@@ -769,6 +773,36 @@ def test_malformed_manifests_are_refused(tmp_path: Path, payload: str) -> None:
 
     with pytest.raises(PermissionError, match="ONNX manifest"):
         nli_export._resolve_onnx_model_file(str(bundle))
+
+
+@pytest.mark.parametrize(
+    "precision",
+    [
+        "[]",
+        "{}",
+        "null",
+        '"fp32", "precision": "fp32"',
+        "[" * (sys.getrecursionlimit() + 1) + "]" * (sys.getrecursionlimit() + 1),
+    ],
+    ids=["list", "object", "null", "duplicate", "excessive-depth"],
+)
+def test_malformed_precision_refuses_both_onnx_callers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, precision: str
+) -> None:
+    """Propagate the policy refusal through both public local loading paths."""
+    bundle = tmp_path / "model"
+    _bind(bundle, "fp32", b"fp32")
+    path = bundle / nli_export.ONNX_MANIFEST_FILENAME
+    payload = path.read_text()
+    assert '"precision": "fp32"' in payload
+    path.write_text(payload.replace('"precision": "fp32"', f'"precision": {precision}'))
+    monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "0")
+
+    with pytest.raises(PermissionError, match="ONNX manifest"):
+        validate_local_distilled_onnx_artifact(bundle)
+    scorer = NLIScorer(use_model=True, backend="onnx", onnx_path=str(bundle))
+    with pytest.raises(PermissionError, match="ONNX manifest"):
+        scorer.score("The rollout finished.", "The rollout finished.")
 
 
 @pytest.mark.parametrize("replacement", ["absent", "directory"])

@@ -227,6 +227,16 @@ class _ManifestBinding:
     int8_reduce_range: bool | None
 
 
+def _manifest_members(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Decode manifest members and refuse repeated names."""
+    members: dict[str, object] = {}
+    for name, value in pairs:
+        if name in members:
+            raise ValueError("Duplicate ONNX manifest member")
+        members[name] = value
+    return members
+
+
 def _manifest_binding(onnx_dir: Path, strict_manifest: bool) -> _ManifestBinding | None:
     """Return the manifest's binding after checking its form and file.
 
@@ -240,8 +250,11 @@ def _manifest_binding(onnx_dir: Path, strict_manifest: bool) -> _ManifestBinding
     if not manifest.exists():
         return None
     try:
-        payload = json.loads(manifest.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+        payload = json.loads(
+            manifest.read_text(encoding="utf-8"),
+            object_pairs_hook=_manifest_members,
+        )
+    except (OSError, ValueError, RecursionError) as exc:
         raise PermissionError(f"ONNX manifest is unreadable: {manifest}") from exc
     if not isinstance(payload, dict) or payload.get("schema") != _ONNX_MANIFEST_SCHEMA:
         raise PermissionError(f"ONNX manifest has an unknown schema: {manifest}")
@@ -250,6 +263,7 @@ def _manifest_binding(onnx_dir: Path, strict_manifest: bool) -> _ManifestBinding
     if (
         not isinstance(name, str)
         or name not in _PRECISION_FILES.values()
+        or not isinstance(precision, str)
         or precision not in _PRECISION_FILES
         or _PRECISION_FILES[precision] != name
         or not isinstance(digest, str)
