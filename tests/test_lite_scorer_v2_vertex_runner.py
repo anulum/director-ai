@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import importlib
+import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -99,6 +101,48 @@ def test_vertex_runner_rejects_overlapping_output_prefixes(tmp_path: Path) -> No
         "output_uri must not overlap teacher_uri",
         "output_uri must not overlap student_uri",
     ]
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+def test_vertex_cli_rejects_non_finite_hyperparameters(
+    tmp_path: Path, value: str
+) -> None:
+    """Refuse invalid settings before the real worker probes CUDA or stages data."""
+    workspace = tmp_path / "worker"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "training.lite_scorer_v2_vertex_runner",
+            "--data-uri",
+            "gs://bucket/data",
+            "--teacher-uri",
+            "gs://bucket/teacher",
+            "--student-uri",
+            "gs://bucket/student",
+            "--output-uri",
+            "gs://bucket/output",
+            "--work-dir",
+            str(workspace),
+            f"--temperature={value}",
+            f"--alpha={value}",
+            f"--lr={value}",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=25,
+        cwd=ROOT,
+        env={**os.environ, "DIRECTOR_REQUIRE_CUDA": "1", "CUDA_VISIBLE_DEVICES": ""},
+    )
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.strip() == (
+        "temperature must be finite and positive; alpha must be in (0, 1]; "
+        "lr must be finite and positive"
+    )
+    assert not workspace.exists()
 
 
 def test_vertex_runner_builds_train_argv_from_materialised_paths(

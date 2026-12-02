@@ -106,6 +106,34 @@ def test_train_distillation_cli_rejects_reproducibility_config_before_io(
     assert not output_dir.exists()
 
 
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+def test_train_distillation_cli_rejects_non_finite_hyperparameters(
+    tmp_path: Path, value: str
+) -> None:
+    """Refuse non-finite settings before loading data or creating output."""
+    output_dir = tmp_path / "student"
+    result = _run_training_cli(
+        "--teacher",
+        str(tmp_path / "missing-teacher"),
+        "--data-dir",
+        str(tmp_path / "missing-data"),
+        "--output-dir",
+        str(output_dir),
+        f"--temperature={value}",
+        f"--alpha={value}",
+        f"--lr={value}",
+    )
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == [
+        "temperature must be finite and positive",
+        "alpha must be in (0, 1]",
+        "lr must be finite and positive",
+    ]
+    assert not output_dir.exists()
+
+
 @pytest.mark.parametrize(
     ("teacher_segments", "num_workers", "non_finite_logit"),
     [

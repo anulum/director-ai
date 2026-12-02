@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import os
 import random
 import sys
@@ -156,12 +157,12 @@ def validate_training_run_config(config: TrainingRunConfig) -> list[str]:
         errors.append("batch_size must be positive")
     if config.max_length <= 0:
         errors.append("max_length must be positive")
-    if config.temperature <= 0.0:
-        errors.append("temperature must be positive")
-    if config.alpha <= 0.0 or config.alpha > 1.0:
+    if not 0.0 < config.temperature < math.inf:
+        errors.append("temperature must be finite and positive")
+    if not 0.0 < config.alpha <= 1.0:
         errors.append("alpha must be in (0, 1]")
-    if config.lr <= 0.0:
-        errors.append("lr must be positive")
+    if not 0.0 < config.lr < math.inf:
+        errors.append("lr must be finite and positive")
     if config.summ_target <= 0:
         errors.append("summ_target must be positive")
     if config.general_target <= 0:

@@ -82,6 +82,11 @@ Checkpoint evaluation rejects non-finite logits before calculating metrics.
 A run that encounters them exits with an error before issuing its
 completion receipt.
 
+The run manifest, local trainer and Vertex runner require a finite positive
+temperature and learning rate, and a mixing weight `alpha` in `(0, 1]`.
+The planner checks the values at the precision used by the trainer. Invalid
+values are refused before planning the run or loading training inputs.
+
 The guarded Lite Scorer v2 export command prepares a separate bundle in the
 output directory's parent. It verifies the checkpoint and the export manifest
 before installing that bundle. An export that fails either check leaves the

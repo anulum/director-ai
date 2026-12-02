@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import runpy
 import sys
@@ -147,15 +148,15 @@ def _validate_numbers(data: dict[str, Any], label: str) -> list[str]:
             errors.append(f"{label}: {field} must be an integer >= {minimum}")
     for field, min_value in REQUIRED_FLOATS.items():
         value = data.get(field)
+        # Validate the same numeric text that the trainer will parse from argv.
         if (
             not isinstance(value, int | float)
             or isinstance(value, bool)
-            or value <= min_value
+            or not min_value < float(str(value)) < math.inf
         ):
-            errors.append(f"{label}: {field} must be numeric and > {min_value}")
-    alpha = data.get("alpha")
-    if isinstance(alpha, int | float) and not isinstance(alpha, bool) and alpha > 1.0:
-        errors.append(f"{label}: alpha must be in (0, 1]")
+            errors.append(f"{label}: {field} must be finite and > {min_value}")
+        elif field == "alpha" and value > 1.0:
+            errors.append(f"{label}: alpha must be in (0, 1]")
     if "evaluation_threshold" in data:
         threshold = data["evaluation_threshold"]
         if (

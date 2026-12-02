@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 import tempfile
@@ -84,12 +85,12 @@ def validate_config(config: LiteScorerV2VertexConfig) -> list[str]:
         errors.append("batch_size must be positive")
     if config.max_length <= 0:
         errors.append("max_length must be positive")
-    if config.temperature <= 0.0:
-        errors.append("temperature must be positive")
-    if config.alpha <= 0.0 or config.alpha > 1.0:
+    if not 0.0 < config.temperature < math.inf:
+        errors.append("temperature must be finite and positive")
+    if not 0.0 < config.alpha <= 1.0:
         errors.append("alpha must be in (0, 1]")
-    if config.learning_rate <= 0.0:
-        errors.append("lr must be positive")
+    if not 0.0 < config.learning_rate < math.inf:
+        errors.append("lr must be finite and positive")
     if config.seed < 0:
         errors.append("seed must be non-negative")
     if config.eval_limit <= 0:

@@ -217,6 +217,63 @@ def test_lite_scorer_v2_run_planner_cli_rejects_invalid_manifest(
 
 
 @pytest.mark.parametrize(
+    "value", ["nan", "inf", "-inf", pytest.param("9" * 400, id="overflowing-integer")]
+)
+def test_run_planner_cli_rejects_non_finite_hyperparameters(
+    tmp_path: Path, value: str
+) -> None:
+    """Reject the actual TOML manifest before emitting training commands."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    source = manifest.read_text(encoding="utf-8")
+    for field, previous in (
+        ("temperature", "3.0"),
+        ("alpha", "0.5"),
+        ("learning_rate", "0.00005"),
+    ):
+        source = source.replace(f"{field} = {previous}", f"{field} = {value}")
+    manifest.write_text(source, encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, str(PLANNER), str(tmp_path), "--manifest", str(manifest)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=8,
+    )
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    prefix = "benchmarks/lite_scorer_v2_run_manifest.toml: "
+    assert result.stderr.splitlines() == [
+        f"{prefix}{field} must be finite and > 0.0"
+        for field in ("temperature", "alpha", "learning_rate")
+    ]
+
+
+def test_run_planner_cli_restricts_mixing_weight(tmp_path: Path) -> None:
+    """Reject a finite mixing weight above one."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    source = manifest.read_text(encoding="utf-8")
+    manifest.write_text(source.replace("alpha = 0.5", "alpha = 1.01"), encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, str(PLANNER), str(tmp_path), "--manifest", str(manifest)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=8,
+    )
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.strip() == (
+        "benchmarks/lite_scorer_v2_run_manifest.toml: alpha must be in (0, 1]"
+    )
+
+
+@pytest.mark.parametrize(
     ("raw_value", "expected"),
     [
         ("0.5700000000000001", 0.5700000000000001),
