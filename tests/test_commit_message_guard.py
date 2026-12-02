@@ -3,6 +3,8 @@
 # Copyright 2020-2026 Miroslav Sotek
 # Director-Class AI -- commit message attribution guard tests
 
+"""Exercise mandatory commit attribution through the actual Git hook."""
+
 from __future__ import annotations
 
 import shutil
@@ -43,6 +45,7 @@ def _hook(repo: Path, message_path: Path) -> subprocess.CompletedProcess[str]:
 def test_commit_message_requires_arcane_sapience_authorship_line(
     tmp_path: Path,
 ) -> None:
+    """Require the authorship trailer on commits."""
     repo = _repo(tmp_path)
     message_path = _message(repo, "Add feature\n")
 
@@ -53,6 +56,7 @@ def test_commit_message_requires_arcane_sapience_authorship_line(
 
 
 def test_commit_message_rejects_missing_message_file(tmp_path: Path) -> None:
+    """Reject a missing commit-message file."""
     repo = _repo(tmp_path)
 
     result = _hook(repo, repo / "missing-message")

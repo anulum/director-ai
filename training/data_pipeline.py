@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Training Data Pipeline
 """
-Build unified NLI training dataset from seven sources:
+Build a unified NLI training dataset from seven sources.
 
 - HaluEval (QA + Dialogue + Summarization) → ~60K
 - FEVER (claims + evidence) → ~203K
