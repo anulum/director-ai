@@ -5,8 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-AI — the Guardrails AI contract lane's requirements source
-# The core requirements come from pyproject.toml; this file adds the pinned
-# Guardrails AI range the adapter states and the test runner of the lane.
+# Dependabot resolves this input from requirements/ on its own. Include the
+# core dependencies that the Guardrails adapter imports during collection.
 
+numpy>=1.24
+requests>=2.32
 guardrails-ai>=0.11,<0.12
 pytest==9.1.1
