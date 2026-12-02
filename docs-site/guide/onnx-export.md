@@ -87,6 +87,13 @@ Linux filesystem support for atomic directory exchange. The JSON receipt
 reports the prior bundle's location as `previous_onnx_dir` when there was one
 and lists the requested plan in `command`.
 
+The guarded export and evaluator receipts include `tokenizer_sha256` in the
+ONNX binding. It covers the names and contents of the local vocabulary,
+tokenizer settings, versioned tokenizer files named by those settings, and
+model configuration available to the inference tokenizer. The evaluator loads the same bytes it hashes. Recorded release
+evidence requires this digest, so evaluate again before qualifying an export
+whose previous report carries only the graph digest.
+
 ```python
 from director_ai.core.scoring.nli import NLIScorer
 

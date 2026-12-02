@@ -264,6 +264,9 @@ def _render_packet(root: Path, record: EvidenceRecord) -> str:
             ("onnx_evaluated_model_file", _toml_string(binding["model_file"]))
         )
         fields.append(("onnx_precision", _toml_string(binding["precision"])))
+        fields.append(
+            ("onnx_tokenizer_sha256", _toml_string(binding["tokenizer_sha256"]))
+        )
         reduce_range = binding["int8_reduce_range"]
         if reduce_range is not None:
             fields.append(("onnx_int8_reduce_range", str(reduce_range).lower()))

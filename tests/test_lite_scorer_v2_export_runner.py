@@ -150,11 +150,16 @@ def test_export_runner_uses_plan_command_and_verifies_onnx_artifact(
     """The runner should execute the planned command and record the ONNX artefact."""
     calls: list[dict[str, object]] = []
     artifact = tmp_path / "MODELS" / "lite-scorer-v2" / "onnx" / "model_quantized.onnx"
+    tokeniser_identity = json.dumps(
+        {"tokenizer.json": hashlib.sha256(b"{}").hexdigest()},
+        separators=(",", ":"),
+    ).encode("utf-8")
     binding = {
         "model_file": artifact.name,
         "sha256": hashlib.sha256(b"onnx-bytes").hexdigest(),
         "precision": "int8",
         "int8_reduce_range": True,
+        "tokenizer_sha256": hashlib.sha256(tokeniser_identity).hexdigest(),
     }
 
     _patch_export_ready_status(monkeypatch)
@@ -170,6 +175,7 @@ def test_export_runner_uses_plan_command_and_verifies_onnx_artifact(
         staged = Path(argv[argv.index("--output") + 1])
         staged.mkdir(parents=True)
         (staged / artifact.name).write_bytes(b"onnx-bytes")
+        (staged / "tokenizer.json").write_bytes(b"{}")
         (staged / "director_onnx_manifest.json").write_text(
             json.dumps({"schema": "director-ai.onnx-export.v1", **binding}),
             encoding="utf-8",

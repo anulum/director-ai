@@ -167,7 +167,7 @@ def _validate_numeric_result(relative_path: str, payload: dict[str, Any]) -> Non
 
 
 def _planned_binding(root: Path, plan: dict[str, Any], artifact: str) -> dict[str, Any]:
-    """Read the current graph's binding through the plan checks."""
+    """Identify the current graph and tokeniser through the plan checks."""
     try:
         binding: dict[str, Any] = _PLANNER.inspect_planned_onnx_artifact(
             root, plan, Path(artifact)

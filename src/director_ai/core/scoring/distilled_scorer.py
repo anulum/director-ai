@@ -31,9 +31,13 @@ Usage::
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any, TypedDict
 
 import numpy as np
@@ -65,6 +69,8 @@ DEFAULT_DISTILLED_MODEL = "anulum/director-ai-nli-lite"
 DEFAULT_DISTILLED_REVISION = "f88222676f64b698c1fcb394f4eeb8da40405027"
 _DISTILLED_TOKENISER_MODEL_FILES = ("tokenizer.json", "vocab.txt", "spiece.model")
 _DISTILLED_TOKENISER_SUPPORT_FILES = (
+    "added_tokens.json",
+    "config.json",
     "tokenizer_config.json",
     "special_tokens_map.json",
     "merges.txt",
@@ -91,7 +97,7 @@ class DistilledOnnxArtifact:
 
 
 class OnnxArtifactEvidence(TypedDict):
-    """Identity of a verified, manifest-selected ONNX graph.
+    """Identity of a verified ONNX graph and its inference tokeniser.
 
     Attributes
     ----------
@@ -103,12 +109,15 @@ class OnnxArtifactEvidence(TypedDict):
         Export precision, such as ``"int8"`` or ``"fp32"``.
     int8_reduce_range:
         INT8 range policy. Non-INT8 exports use ``None``.
+    tokenizer_sha256:
+        Digest of the tokeniser asset names and their content digests.
     """
 
     model_file: str
     sha256: str
     precision: str
     int8_reduce_range: bool | None
+    tokenizer_sha256: str
 
 
 def _require_onnx_binding(
@@ -134,20 +143,28 @@ def _require_onnx_binding(
     return binding
 
 
-def _onnx_artifact_evidence(binding: _ManifestBinding) -> OnnxArtifactEvidence:
-    """Describe the file and precision named by a verified export manifest."""
+def _onnx_artifact_evidence(
+    binding: _ManifestBinding, tokeniser_assets: dict[str, bytes]
+) -> OnnxArtifactEvidence:
+    """Bind the manifest identity and the exact files available to the tokeniser."""
+    digests = {
+        name: hashlib.sha256(content).hexdigest()
+        for name, content in tokeniser_assets.items()
+    }
+    encoded = json.dumps(digests, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return {
         "model_file": binding.model_file.name,
         "sha256": binding.sha256,
         "precision": binding.precision,
         "int8_reduce_range": binding.int8_reduce_range,
+        "tokenizer_sha256": hashlib.sha256(encoded).hexdigest(),
     }
 
 
 def inspect_bound_onnx_artifact(
     model_file: Path, *, publication_directory: Path | None = None
 ) -> OnnxArtifactEvidence:
-    """Verify a local ONNX export against its manifest.
+    """Verify a local ONNX export and identify its inference tokeniser assets.
 
     Parameters
     ----------
@@ -160,14 +177,14 @@ def inspect_bound_onnx_artifact(
     Returns
     -------
     OnnxArtifactEvidence
-        The manifest identity, verified against the graph on disk.
+        The verified graph identity and digest of the tokeniser assets on disk.
 
     Raises
     ------
     OSError
         If the artifact cannot be read or the binding cannot be verified.
     ValueError
-        If the graph file is empty.
+        If the graph is empty or the tokeniser asset configuration is invalid.
     """
     from ._nli_export import _sha256_file
 
@@ -180,7 +197,9 @@ def inspect_bound_onnx_artifact(
         raise PermissionError(
             f"ONNX model digest does not match its manifest: {model_file}"
         )
-    return _onnx_artifact_evidence(binding)
+    return _onnx_artifact_evidence(
+        binding, _read_tokeniser_assets(model_file.parent.resolve())
+    )
 
 
 def _path_is_relative_to(path: Path, root: Path) -> bool:
@@ -197,8 +216,20 @@ def _local_model_path_exists(model_path: str) -> bool:
     return Path(model_path).expanduser().exists()
 
 
-def _resolve_tokeniser_files(model_dir: Path) -> tuple[Path, ...]:
-    """Resolve tokeniser assets and reject symlink escapes."""
+def _resolve_tokeniser_file(candidate: Path, model_dir: Path) -> Path:
+    """Require a regular tokeniser asset inside the local model directory."""
+    resolved = candidate.resolve()
+    if not _path_is_relative_to(resolved, model_dir):
+        raise PermissionError(
+            f"Distilled tokeniser file escapes model directory: {candidate}"
+        )
+    if not resolved.is_file():
+        raise ValueError(f"Distilled tokeniser asset is not a file: {candidate}")
+    return resolved
+
+
+def _resolve_tokeniser_files(model_dir: Path) -> dict[str, Path]:
+    """Resolve tokeniser assets by their loader names and reject symlink escapes."""
     tokeniser_model_files = [
         model_dir / filename
         for filename in _DISTILLED_TOKENISER_MODEL_FILES
@@ -215,15 +246,42 @@ def _resolve_tokeniser_files(model_dir: Path) -> tuple[Path, ...]:
         for filename in _DISTILLED_TOKENISER_SUPPORT_FILES
         if (model_dir / filename).exists()
     ]
-    resolved_files: list[Path] = []
-    for candidate in candidates:
-        resolved = candidate.resolve()
-        if not _path_is_relative_to(resolved, model_dir):
-            raise PermissionError(
-                f"Distilled tokeniser file escapes model directory: {candidate}"
+    return {
+        candidate.name: _resolve_tokeniser_file(candidate, model_dir)
+        for candidate in candidates
+    }
+
+
+def _read_tokeniser_assets(model_dir: Path) -> dict[str, bytes]:
+    """Read the fixed assets and any versioned files named by the captured settings."""
+    assets = {
+        name: path.read_bytes()
+        for name, path in _resolve_tokeniser_files(model_dir).items()
+    }
+    config = json.loads(assets.get("tokenizer_config.json", b"{}"))
+    if not isinstance(config, dict):
+        raise ValueError("Distilled tokeniser configuration must be a JSON object")
+    versioned_files = config.get("fast_tokenizer_files", [])
+    if not isinstance(versioned_files, list):
+        raise ValueError("Distilled fast_tokenizer_files must be a list")
+    for name in versioned_files:
+        if (
+            not isinstance(name, str)
+            or not name
+            or Path(name).name != name
+            or name == ".."
+        ):
+            raise ValueError(
+                "Distilled fast_tokenizer_files must contain local filenames"
             )
-        resolved_files.append(resolved)
-    return tuple(resolved_files)
+        candidate = model_dir / name
+        if (
+            name not in assets
+            and re.search(r"tokenizer\..*\.json", name)
+            and candidate.exists()
+        ):
+            assets[name] = _resolve_tokeniser_file(candidate, model_dir).read_bytes()
+    return assets
 
 
 def validate_local_distilled_onnx_artifact(
@@ -264,7 +322,7 @@ def validate_local_distilled_onnx_artifact(
     return DistilledOnnxArtifact(
         model_dir=resolved_model_dir,
         model_file=resolved_model_file,
-        tokeniser_files=_resolve_tokeniser_files(resolved_model_dir),
+        tokeniser_files=tuple(_resolve_tokeniser_files(resolved_model_dir).values()),
     )
 
 
@@ -346,20 +404,20 @@ class DistilledNLIBackend:
         model_dir = Path(self._model_path)
         artifact: DistilledOnnxArtifact | None = None
         binding: _ManifestBinding | None = None
+        tokeniser_assets: dict[str, bytes] = {}
+        tokenizer_model_path = self._model_path
         if self._expected_onnx_file is not None:
             from ._nli_export import _verified_model_bytes
 
             binding = _require_onnx_binding(model_dir, self._expected_onnx_file)
             model_dir = model_dir.resolve()
-            _resolve_tokeniser_files(model_dir)
-            tokenizer_model_path = str(model_dir)
+            tokeniser_assets = _read_tokeniser_assets(model_dir)
             model_source: str | bytes = _verified_model_bytes(binding)
         elif model_dir.is_dir():
             artifact = validate_local_distilled_onnx_artifact(self._model_path)
             model_source = str(artifact.model_file)
             tokenizer_model_path = str(artifact.model_dir)
         else:
-            tokenizer_model_path = self._model_path
             # Try downloading from HF Hub
             from huggingface_hub import hf_hub_download
 
@@ -372,7 +430,15 @@ class DistilledNLIBackend:
         import onnxruntime as ort
         from transformers import AutoTokenizer
 
-        if artifact is not None or binding is not None:
+        if binding is not None:
+            with TemporaryDirectory(prefix="director-onnx-tokeniser-") as snapshot:
+                for name, content in tokeniser_assets.items():
+                    (Path(snapshot) / name).write_bytes(content)
+                self._tokeniser = AutoTokenizer.from_pretrained(
+                    snapshot,
+                    local_files_only=True,
+                )
+        elif artifact is not None:
             self._tokeniser = AutoTokenizer.from_pretrained(
                 tokenizer_model_path,
                 revision=DEFAULT_DISTILLED_REVISION,
@@ -388,7 +454,7 @@ class DistilledNLIBackend:
             providers=["CPUExecutionProvider"],
         )
         if binding is not None:
-            self._onnx_evidence = _onnx_artifact_evidence(binding)
+            self._onnx_evidence = _onnx_artifact_evidence(binding, tokeniser_assets)
         logger.info("Distilled NLI loaded (ONNX): %s", self._model_path)
 
     @property

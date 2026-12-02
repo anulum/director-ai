@@ -144,6 +144,8 @@ def _write_uv_export_shim(
         after_export += (
             '(output / "tokenizer.json").symlink_to(output / "model_quantized.onnx")\n'
         )
+    else:
+        after_export += '(output / "tokenizer.json").write_text("{}")\n'
     shim.write_text(
         """#!/usr/bin/env python3
 from __future__ import annotations
@@ -257,6 +259,12 @@ def test_lite_scorer_v2_export_runner_cli_records_export_receipt(
             "sha256": hashlib.sha256(b"onnx-bytes").hexdigest(),
             "precision": "int8",
             "int8_reduce_range": True,
+            "tokenizer_sha256": hashlib.sha256(
+                json.dumps(
+                    {"tokenizer.json": hashlib.sha256(b"{}").hexdigest()},
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest(),
         },
         "public_score_claim": False,
         "schema_version": "1.0.0",

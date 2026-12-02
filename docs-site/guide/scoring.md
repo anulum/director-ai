@@ -213,7 +213,9 @@ The guarded CLI `tools/run_lite_scorer_v2_eval.py` writes one JSON receipt
 to stdout on success and forwards evaluator output and diagnostics to stderr.
 It prepares the evaluator JSON in a private directory beside the report and
 replaces the report atomically after verifying the metrics, frozen inputs
-and ONNX binding. A failed evaluation leaves the previous report available.
+and the graph and tokenizer identities. A failed evaluation leaves the
+previous report available. A tokenizer change requires a new evaluation
+before the recorded evidence can qualify the export.
 
 The reproducible command plan is defined in
 `benchmarks/lite_scorer_v2_run_manifest.toml` and emitted by

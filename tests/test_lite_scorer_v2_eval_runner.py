@@ -79,6 +79,12 @@ _ONNX_BINDING = {
     "sha256": hashlib.sha256(b"onnx").hexdigest(),
     "precision": "int8",
     "int8_reduce_range": True,
+    "tokenizer_sha256": hashlib.sha256(
+        json.dumps(
+            {"tokenizer.json": hashlib.sha256(b"{}").hexdigest()},
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest(),
 }
 
 
@@ -92,6 +98,7 @@ def _write_onnx_artifact(root: Path, *, payload: bytes = b"onnx") -> Path:
     onnx = root / "MODELS" / "lite-scorer-v2" / "onnx" / "model_quantized.onnx"
     onnx.parent.mkdir(parents=True)
     onnx.write_bytes(payload)
+    (onnx.parent / "tokenizer.json").write_bytes(b"{}")
     (onnx.parent / "director_onnx_manifest.json").write_text(
         json.dumps({"schema": "director-ai.onnx-export.v1", **_ONNX_BINDING}),
         encoding="utf-8",

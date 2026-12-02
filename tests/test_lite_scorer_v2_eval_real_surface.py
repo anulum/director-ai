@@ -437,14 +437,30 @@ def test_lite_scorer_v2_eval_cli_reports_invalid_dataset_to_stderr(
     assert not output.exists()
 
 
-def test_lite_scorer_v2_eval_cli_binds_result_to_loaded_graph(tmp_path: Path) -> None:
-    """The evaluator reports the selected file and digest even beside another graph."""
+@pytest.mark.parametrize("versioned", [False, True])
+def test_lite_scorer_v2_eval_cli_binds_result_to_loaded_graph(
+    tmp_path: Path, versioned: bool
+) -> None:
+    """The evaluator identifies the selected graph and loaded tokeniser assets."""
     dataset = tmp_path / "heldout.jsonl"
     output = tmp_path / "result.json"
     _write_dataset(dataset)
     model_dir = _write_model_bundle(tmp_path)
     model = model_dir / "model.onnx"
     (model_dir / "model_quantized.onnx").write_bytes(b"other-model")
+
+    assets = [model_dir / "tokenizer.json"]
+    if versioned:
+        versioned_file = model_dir / "tokenizer.4.0.0.json"
+        versioned_file.write_text(
+            '{"version": "1.0", "added_tokens": []}', encoding="utf-8"
+        )
+        config = model_dir / "tokenizer_config.json"
+        config.write_text(
+            json.dumps({"fast_tokenizer_files": [versioned_file.name]}),
+            encoding="utf-8",
+        )
+        assets.extend([versioned_file, config])
 
     result = _run_eval_cli(
         tmp_path,
@@ -456,11 +472,20 @@ def test_lite_scorer_v2_eval_cli_binds_result_to_loaded_graph(tmp_path: Path) ->
 
     assert result.returncode == 0, result.stderr
     payload = json.loads(output.read_text(encoding="utf-8"))
+    tokenizer_files = json.dumps(
+        {
+            asset.name: hashlib.sha256(asset.read_bytes()).hexdigest()
+            for asset in assets
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
     assert payload["onnx_binding"] == {
         "model_file": model.name,
         "sha256": hashlib.sha256(model.read_bytes()).hexdigest(),
         "precision": "fp32",
         "int8_reduce_range": None,
+        "tokenizer_sha256": hashlib.sha256(tokenizer_files).hexdigest(),
     }
 
 

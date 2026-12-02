@@ -429,6 +429,7 @@ def _require_recorded_evidence_packet(
         "precision": packet["onnx_precision"],
         "sha256": packet.get("onnx_artifact_sha256"),
         "int8_reduce_range": packet["onnx_int8_reduce_range"],
+        "tokenizer_sha256": packet.get("onnx_tokenizer_sha256"),
     }:
         errors.append(f"{label}: recorded ONNX binding does not match the export")
     return errors

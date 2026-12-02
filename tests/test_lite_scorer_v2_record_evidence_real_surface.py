@@ -84,6 +84,7 @@ def _write_artifacts(root: Path) -> tuple[Path, Path, Path, Path, Path]:
     student.write_bytes(b"student artefact bytes\n")
     teacher.write_bytes(b"teacher artefact bytes\n")
     onnx.write_bytes(b"onnx artefact bytes\n")
+    (onnx.parent / "tokenizer.json").write_text("{}", encoding="utf-8")
     model_card.write_text("Lite Scorer v2 model card.\n", encoding="utf-8")
     claim_review.write_text(
         "Benchmark claim review: no public score claim.\n",
@@ -121,6 +122,14 @@ def _write_eval_result(
 def _sha256(path: Path) -> str:
     """Return the SHA-256 hex digest for ``path``."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _tokeniser_digest(onnx: Path) -> str:
+    """Compute the test bundle's one-asset tokeniser identity."""
+    names = {"tokenizer.json": _sha256(onnx.with_name("tokenizer.json"))}
+    return hashlib.sha256(
+        json.dumps(names, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
 
 
 def _assert_refused(argv: list[str], *diagnostics: str) -> None:
@@ -234,6 +243,7 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
         "sha256": _sha256(onnx),
         "precision": "int8",
         "int8_reduce_range": True,
+        "tokenizer_sha256": _tokeniser_digest(onnx),
     }
     export_manifest = onnx.parent / "director_onnx_manifest.json"
     export_manifest.write_text(
@@ -289,6 +299,7 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
     assert packet["onnx_evaluated_model_file"] == onnx.name
     assert packet["onnx_precision"] == "int8"
     assert packet["onnx_int8_reduce_range"] is True
+    assert packet["onnx_tokenizer_sha256"] == binding["tokenizer_sha256"]
     assert packet["model_card_sha256"] == _sha256(model_card)
     assert packet["benchmark_claim_review_sha256"] == _sha256(claim_review)
     assert packet["heldout_eval_rows"] == 1500
@@ -325,6 +336,12 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
         [*argv[:eval_pos], *argv[eval_pos + 2 :]],
         "--run-manifest requires --eval-result",
     )
+    tokenizer = onnx.with_name("tokenizer.json")
+    original_tokens = tokenizer.read_bytes()
+    tokenizer.write_text('{"changed": true}', encoding="utf-8")
+    _assert_refused(argv, "evaluated ONNX artifact does not match the export")
+    _assert_refused(release.args, "recorded ONNX binding does not match the export")
+    tokenizer.write_bytes(original_tokens)
     _write_eval_result(tmp_path, {**binding, "sha256": "0" * 64})
     _assert_refused(argv, "evaluated ONNX artifact does not match the export")
     assert output.read_bytes() == packet_bytes
@@ -507,6 +524,7 @@ def _assert_fp32_packet(
         "sha256": _sha256(fp32),
         "precision": "fp32",
         "int8_reduce_range": None,
+        "tokenizer_sha256": _tokeniser_digest(fp32),
     }
     (onnx.parent / "director_onnx_manifest.json").write_text(
         json.dumps({"schema": "director-ai.onnx-export.v1", **fp32_binding}),

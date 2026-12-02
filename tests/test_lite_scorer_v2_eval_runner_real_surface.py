@@ -28,6 +28,12 @@ ONNX_BINDING = {
     "sha256": hashlib.sha256(b"onnx-bytes").hexdigest(),
     "precision": "int8",
     "int8_reduce_range": True,
+    "tokenizer_sha256": hashlib.sha256(
+        json.dumps(
+            {"tokenizer.json": hashlib.sha256(b"{}").hexdigest()},
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest(),
 }
 
 
@@ -95,6 +101,7 @@ def _write_onnx_artifact(root: Path) -> Path:
     artifact = root / "MODELS" / "lite-scorer-v2" / "onnx" / "model_quantized.onnx"
     artifact.parent.mkdir(parents=True, exist_ok=True)
     artifact.write_bytes(b"onnx-bytes")
+    (artifact.parent / "tokenizer.json").write_bytes(b"{}")
     (artifact.parent / "director_onnx_manifest.json").write_text(
         json.dumps({"schema": "director-ai.onnx-export.v1", **ONNX_BINDING}),
         encoding="utf-8",
@@ -511,6 +518,7 @@ def test_lite_scorer_v2_eval_runner_cli_rejects_unbound_output(tmp_path: Path) -
     [
         ("wrong_binding", "does not match the export"),
         ("changed_graph", "does not match the export"),
+        ("changed_tokenizer", "does not match the export"),
         ("failed_child", "failed with exit code 9"),
         ("invalid_metrics", "latency_p95_ms must be finite"),
         ("linked_report", "staged evaluation result is a symbolic link"),
@@ -539,6 +547,9 @@ def test_lite_scorer_v2_eval_cli_preserves_valid_report_until_publication(
             "binding['sha256'] = sha256(artifact.read_bytes()).hexdigest()\n"
             "(artifact.parent / 'director_onnx_manifest.json').write_text("
             "json.dumps({'schema':'director-ai.onnx-export.v1', **binding}))"
+        ),
+        "changed_tokenizer": (
+            'artifact.with_name("tokenizer.json").write_text("{\\"added\\": true}")'
         ),
         "linked_report": "output.unlink()\noutput.symlink_to('missing.json')",
     }.get(scenario, "")
