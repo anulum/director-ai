@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import random
 import runpy
 import subprocess
@@ -168,7 +170,19 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
         ]
     )
     data = tmp_path / "pairs"
-    DatasetDict({"train": rows, "eval": rows}).save_to_disk(data)
+    disjoint = [
+        {"premise": "bob owns a car", **fields}
+        for fields in rows.remove_columns("premise").to_list()
+    ]
+    overlap = {
+        "premise": "ＡＬＩＣＥ  owns\tA CAR",
+        "hypothesis": "bob has a bicycle",
+        "label": 2,
+        "source": "vitaminc",
+    }
+    DatasetDict(
+        {"train": rows, "eval": Dataset.from_list([overlap, *disjoint])}
+    ).save_to_disk(data)
     monkeypatch.setenv("DIRECTOR_DATA_DIR", str(data))
     output = tmp_path / "trained"
     monkeypatch.setattr(
@@ -193,9 +207,11 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
             "--max-length",
             "16",
             "--summ-target",
-            "1",
+            "2",
             "--general-target",
             "2",
+            "--eval-limit",
+            "3" if teacher_segments else "4",
         ],
     )
 
@@ -213,6 +229,12 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
             assert checkpoint is not None
             role = Path(checkpoint).name
             forwards.add((role, model.training))
+            token_ids = inputs.get("input_ids")
+            assert isinstance(token_ids, torch.Tensor)
+            premise_start = (
+                "bob" if role == "student" and not model.training else "alice"
+            )
+            assert torch.all(token_ids[:, 1] == vocabulary.index(premise_start))
             if segment_inputs[role]:
                 segment_ids = inputs.get("token_type_ids")
                 assert isinstance(segment_ids, torch.Tensor)
@@ -233,3 +255,72 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
         torch.set_num_threads(thread_count)
     assert forwards == {("teacher", False), ("student", True), ("student", False)}
     assert (output / "final_metrics.json").is_file()
+    manifest = json.loads((output / "training_run_manifest.json").read_text())
+    assert manifest["train_rows"] == 4
+    assert manifest["eval_rows"] == 3
+    assert manifest["checkpoint_selection"] == {
+        "skipped_training_premise_rows": 1,
+        "ordered_indices_sha256": hashlib.sha256(b"[1,2,3]").hexdigest(),
+    }
+
+
+@pytest.mark.parametrize(
+    ("training_source", "eval_premise", "error"),
+    [
+        (
+            "halueval_summarization",
+            "ＣＯＬＯＵＲ\tmixing",
+            "no checkpoint rows have premises disjoint from training",
+        ),
+        (
+            "halueval_summarization",
+            None,
+            "training and checkpoint premises must be nonempty text",
+        ),
+        ("fever", "unique", "training split must contain a summarisation example"),
+    ],
+)
+def test_distillation_cli_refuses_unusable_checkpoint_data_before_loading_models(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    training_source: str,
+    eval_premise: str | None,
+    error: str,
+) -> None:
+    """Fail before model I/O and preserve output when no valid split can be built."""
+    from datasets import Dataset, DatasetDict
+
+    train_row = {
+        "premise": "colour mixing",
+        "hypothesis": "red and blue make purple",
+        "label": 0,
+        "source": training_source,
+    }
+    eval_row = {**train_row, "premise": eval_premise, "source": "fever"}
+    data = tmp_path / "data"
+    DatasetDict(
+        {
+            "train": Dataset.from_list([train_row]),
+            "eval": Dataset.from_list([eval_row]),
+        }
+    ).save_to_disk(data)
+    monkeypatch.setenv("DIRECTOR_DATA_DIR", str(data))
+    output = tmp_path / "unused-output"
+    result = _run_training_cli(
+        "--teacher",
+        str(tmp_path / "absent-teacher"),
+        "--student",
+        str(tmp_path / "absent-student"),
+        "--output-dir",
+        str(output),
+        "--device",
+        "cpu",
+        "--summ-target",
+        "1",
+        "--general-target",
+        "1",
+    )
+    assert result.returncode == 1
+    assert result.stderr.splitlines()[-1] == error
+    assert "Loading teacher" not in result.stderr
+    assert not output.exists()

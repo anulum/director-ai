@@ -236,6 +236,15 @@ training inputs used when they were created.
 The distillation script records the deterministic training seed,
 selected row counts, model parameter counts, device, and claim boundary in
 `training_run_manifest.json` inside the student output directory. Its
+`checkpoint_selection` entry records the number of skipped training-premise
+matches encountered and the SHA-256 of the ordered selected indices. The
+trainer compares Unicode-normalized, case-folded, whitespace-collapsed
+premises across source tags in the sampled training rows. It scans the saved
+evaluation split in order up to `--eval-limit` eligible examples and refuses
+an empty selection before loading either model. Independently labelled
+release evaluation still requires a separately frozen corpus.
+
+The trainer's
 `--device auto` mode probes CUDA before loading training data or models and
 falls back to CPU when the local PyTorch build cannot execute on the visible
 GPU. The run manifest points at the local

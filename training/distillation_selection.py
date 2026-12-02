@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: Apache-2.0
+# Commercial licence available
+# Concepts 1996-2026 Miroslav Sotek. All rights reserved.
+# Code 2020-2026 Miroslav Sotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Director-AI - Distillation data selection
+"""Select training examples and premise-disjoint checkpoint examples."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import unicodedata
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Protocol, Self
+
+SUMM_SOURCES = {
+    "halueval_summarization",
+    "aggrefact_AggreFact-CNN",
+    "aggrefact_AggreFact-XSum",
+    "aggrefact_TofuEval-MediaS",
+    "aggrefact_TofuEval-MeetB",
+}
+GENERAL_SOURCES = {
+    "halueval_qa",
+    "halueval_dialogue",
+    "fever",
+    "anli_r3",
+    "vitaminc",
+}
+
+
+class SelectableDataset(Protocol):
+    """The column and indexed-selection operations used by the trainer."""
+
+    def __getitem__(self, column: str) -> Iterable[object]:
+        """Return values in dataset order."""
+
+    def __len__(self) -> int:
+        """Return the number of rows in the dataset."""
+
+    def select(self, indices: list[int]) -> Self:
+        """Return the rows in the supplied order."""
+
+
+@dataclass(frozen=True)
+class CheckpointSelection:
+    """Record how the saved evaluation split supplied checkpoint examples."""
+
+    skipped_training_premise_rows: int
+    ordered_indices_sha256: str
+
+
+def build_subset(
+    dataset: SelectableDataset,
+    summ_target: int,
+    general_target: int,
+    seed: int = 42,
+) -> SelectableDataset:
+    """Build the seeded summarisation-heavy plus general training subset."""
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    sources = np.array(list(dataset["source"]))
+
+    summ_mask = np.isin(sources, list(SUMM_SOURCES))
+    summ_idx = np.where(summ_mask)[0]
+    if len(summ_idx) == 0:
+        raise ValueError("training split must contain a summarisation example")
+    if len(summ_idx) < summ_target:
+        repeats = summ_target // len(summ_idx) + 1
+        summ_idx = np.tile(summ_idx, repeats)[:summ_target]
+        rng.shuffle(summ_idx)
+    else:
+        summ_idx = rng.choice(summ_idx, size=summ_target, replace=False)
+
+    gen_mask = np.isin(sources, list(GENERAL_SOURCES))
+    gen_idx = np.where(gen_mask)[0]
+    if len(gen_idx) > general_target:
+        gen_idx = rng.choice(gen_idx, size=general_target, replace=False)
+
+    all_idx = np.concatenate([summ_idx, gen_idx])
+    rng.shuffle(all_idx)
+    return dataset.select(all_idx.tolist())
+
+
+def _premise_key(value: object) -> str:
+    """Return the NFKC, case-folded, whitespace-collapsed premise."""
+    key = (
+        " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+        if isinstance(value, str)
+        else ""
+    )
+    if not key:
+        raise ValueError("training and checkpoint premises must be nonempty text")
+    return key
+
+
+def select_checkpoint_rows(
+    train: SelectableDataset,
+    evaluation: SelectableDataset,
+    limit: int,
+) -> tuple[SelectableDataset, CheckpointSelection]:
+    """Select up to the requested number of non-overlapping evaluation rows.
+
+    Match premises across all sources against the actual sampled training
+    rows. Preserve saved evaluation order and continue past the original
+    prefix as needed. Refuse an empty eligible set before training.
+    """
+    training_premises = {_premise_key(value) for value in train["premise"]}
+    indices: list[int] = []
+    skipped = 0
+    for index, premise in enumerate(evaluation["premise"]):
+        if _premise_key(premise) in training_premises:
+            skipped += 1
+            continue
+        indices.append(index)
+        if len(indices) == limit:
+            break
+    if not indices:
+        raise ValueError("no checkpoint rows have premises disjoint from training")
+
+    digest = hashlib.sha256(json.dumps(indices, separators=(",", ":")).encode())
+    return evaluation.select(indices), CheckpointSelection(skipped, digest.hexdigest())

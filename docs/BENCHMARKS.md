@@ -134,6 +134,12 @@ dataset SHA-256, and a deterministic seed. Its real-surface coverage lives in
 production CLI against a temporary saved dataset and verifies both the emitted
 artefacts and the fail-closed insufficient-source path.
 
+Before Lite Scorer v2 training, `training/train_distillation.py` skips
+normalized premises shared with the sampled training rows when selecting
+checkpoint examples. It keeps the original order of eligible examples,
+records the skipped count and ordered index digest, and refuses an empty
+selection. Use a separate labelled dataset for release qualification.
+
 ## Scoring Tiers
 
 Director-AI uses a 5-tier scoring pyramid. Each tier trades latency for accuracy.

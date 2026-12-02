@@ -26,6 +26,15 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, cast
 
+if __name__ == "__main__" and __package__ is None:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from training.distillation_selection import (
+    CheckpointSelection,
+    select_checkpoint_rows,
+)
+from training.distillation_selection import build_subset as build_subset
+
 try:
     import numpy as np
     import torch
@@ -47,22 +56,6 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(os.environ.get("DIRECTOR_DATA_DIR", Path(__file__).parent / "data"))
-
-SUMM_SOURCES = {
-    "halueval_summarization",
-    "aggrefact_AggreFact-CNN",
-    "aggrefact_AggreFact-XSum",
-    "aggrefact_TofuEval-MediaS",
-    "aggrefact_TofuEval-MeetB",
-}
-
-GENERAL_SOURCES = {
-    "halueval_qa",
-    "halueval_dialogue",
-    "fever",
-    "anli_r3",
-    "vitaminc",
-}
 
 
 @dataclass(frozen=True)
@@ -216,32 +209,6 @@ def set_reproducible_seeds(seed: int) -> torch.Generator:
     generator = torch.Generator()
     generator.manual_seed(seed)
     return generator
-
-
-def build_subset(
-    dataset: Any, summ_target: int, general_target: int, seed: int = 42
-) -> Any:
-    """Build deterministic summarisation-heavy plus general training subset."""
-    rng = np.random.default_rng(seed)
-    sources = np.array(dataset["source"])
-
-    summ_mask = np.isin(sources, list(SUMM_SOURCES))
-    summ_idx = np.where(summ_mask)[0]
-    if len(summ_idx) < summ_target:
-        repeats = summ_target // len(summ_idx) + 1
-        summ_idx = np.tile(summ_idx, repeats)[:summ_target]
-        rng.shuffle(summ_idx)
-    else:
-        summ_idx = rng.choice(summ_idx, size=summ_target, replace=False)
-
-    gen_mask = np.isin(sources, list(GENERAL_SOURCES))
-    gen_idx = np.where(gen_mask)[0]
-    if len(gen_idx) > general_target:
-        gen_idx = rng.choice(gen_idx, size=general_target, replace=False)
-
-    all_idx = np.concatenate([summ_idx, gen_idx])
-    rng.shuffle(all_idx)
-    return dataset.select(all_idx.tolist())
 
 
 class DistillationDataset:
@@ -463,6 +430,7 @@ def write_training_run_manifest(
     device: str,
     teacher_params: int,
     student_params: int,
+    checkpoint_selection: CheckpointSelection | None = None,
 ) -> None:
     """Write the run's manifest beside its outputs."""
     payload = {
@@ -485,6 +453,8 @@ def write_training_run_manifest(
         "student_params": student_params,
         "compression_ratio": teacher_params / student_params,
     }
+    if checkpoint_selection is not None:
+        payload["checkpoint_selection"] = asdict(checkpoint_selection)
     config.output_dir.mkdir(parents=True, exist_ok=True)
     (config.output_dir / "training_run_manifest.json").write_text(
         json.dumps(payload, indent=2, sort_keys=True) + "\n",
@@ -502,7 +472,6 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     output_dir = config.output_dir
-    output_dir.mkdir(parents=True, exist_ok=True)
     generator = set_reproducible_seeds(config.seed)
 
     try:
@@ -515,15 +484,19 @@ def main(argv: list[str] | None = None) -> int:
     logger.info("Device: %s", device)
 
     full_dataset = load_from_disk(str(DATA_DIR))
-    train_sub = build_subset(
-        full_dataset["train"],
-        summ_target=config.summ_target,
-        general_target=config.general_target,
-        seed=config.seed,
-    )
-    eval_sub = full_dataset["eval"].select(
-        range(min(config.eval_limit, len(full_dataset["eval"])))
-    )
+    try:
+        train_sub = build_subset(
+            full_dataset["train"],
+            summ_target=config.summ_target,
+            general_target=config.general_target,
+            seed=config.seed,
+        )
+        eval_sub, selection = select_checkpoint_rows(
+            train_sub, full_dataset["eval"], config.eval_limit
+        )
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
     logger.info("Train: %d, Eval: %d", len(train_sub), len(eval_sub))
 
     logger.info("Loading teacher: %s", config.teacher)
@@ -557,6 +530,7 @@ def main(argv: list[str] | None = None) -> int:
         device=str(device),
         teacher_params=teacher_params,
         student_params=student_params,
+        checkpoint_selection=selection,
     )
 
     train_ds = DistillationDataset(
