@@ -79,9 +79,11 @@ It requires both the frozen `evaluation_threshold` and the approved cohort's
 the student weights, teacher weights, model card and benchmark claim review
 against the selected run manifest and its current files. Historical packets
 without a model binding remain readable in the default mode.
-`tests/test_lite_scorer_v2_plan_real_surface.py` covers this contract through
-the production validator CLI against the checked-in package and a temporary
-broken public-score-claim plan.
+Both validator modes report unreadable or invalid TOML with a file path and
+report invalid status and student candidate fields by name. The release gate
+also reports the path of an invalid run manifest.
+`tests/test_lite_scorer_v2_plan_real_surface.py` exercises these diagnostics
+and the public claim boundary through the production validator CLI.
 
 The reproducible Lite Scorer v2 run plan is emitted by
 `tools/plan_lite_scorer_v2_run.py` from

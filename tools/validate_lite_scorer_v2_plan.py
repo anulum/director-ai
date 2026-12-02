@@ -62,9 +62,10 @@ REQUIRED_EVIDENCE_FIELDS = {
     "claim_boundary",
 }
 REQUIRED_STUDENTS = {"minilm_l6", "mobilebert", "distilbert"}
-ALLOWED_STATUS = {"design_ready", "training_ready", "validated"}
-ALLOWED_EVIDENCE_STATUS = {"pending", "recorded", "validated"}
-RECORDED_STATUS = {"recorded", "validated"}
+# Parsed status values may be arrays or tables, which are unhashable.
+ALLOWED_STATUS = ("design_ready", "training_ready", "validated")
+ALLOWED_EVIDENCE_STATUS = ("pending", "recorded", "validated")
+RECORDED_STATUS = ("recorded", "validated")
 RELEASE_COMPANION_ARTEFACTS = (
     "student_artifact",
     "teacher_artifact",
@@ -88,16 +89,20 @@ UNVERIFIED_CLAIM = re.compile(
 
 
 def _load_plan(path: Path) -> tuple[dict[str, Any], list[str]]:
-    if not path.exists():
-        return {}, [f"{PLAN}: missing Lite Scorer v2 plan"]
+    """Read the readiness plan and report read or parse errors by path."""
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as exc:
+    except FileNotFoundError:
+        return {}, [f"{PLAN}: missing Lite Scorer v2 plan"]
+    except OSError as exc:
+        return {}, [f"{PLAN}: unreadable TOML: {exc}"]
+    except (ValueError, RecursionError) as exc:
         return {}, [f"{PLAN}: invalid TOML: {exc}"]
     return data, []
 
 
 def _validate_plan(data: dict[str, Any]) -> list[str]:
+    """Check readiness policy fields before evaluating an evidence packet."""
     missing = sorted(REQUIRED_FIELDS - set(data))
     if missing:
         return [f"{PLAN}: missing required fields {', '.join(missing)}"]
@@ -111,7 +116,11 @@ def _validate_plan(data: dict[str, Any]) -> list[str]:
         errors.append(f"{PLAN}: claim_boundary must state no public score claim")
 
     candidates = data["student_candidates"]
-    if not isinstance(candidates, list) or set(candidates) != REQUIRED_STUDENTS:
+    if (
+        not isinstance(candidates, list)
+        or any(not isinstance(candidate, str) for candidate in candidates)
+        or set(candidates) != REQUIRED_STUDENTS
+    ):
         errors.append(
             f"{PLAN}: student_candidates must be {sorted(REQUIRED_STUDENTS)!r}"
         )
@@ -205,6 +214,7 @@ def _validate_recorded_evidence(
     label: Path,
     minimum_real_eval_rows: int,
 ) -> list[str]:
+    """Validate fields belonging to each recorded evidence category."""
     errors: list[str] = []
 
     if packet["student_artifact_status"] in RECORDED_STATUS:
@@ -213,7 +223,8 @@ def _validate_recorded_evidence(
                 packet, label, "student_artifact_status", "student_candidate"
             )
         )
-        if packet.get("student_candidate") not in REQUIRED_STUDENTS:
+        candidate = packet.get("student_candidate")
+        if not isinstance(candidate, str) or candidate not in REQUIRED_STUDENTS:
             errors.append(
                 f"{label}: student_artifact_status {packet['student_artifact_status']} requires student_candidate from {sorted(REQUIRED_STUDENTS)!r}"
             )
@@ -335,21 +346,19 @@ def _validate_recorded_evidence(
                 f"{label}: latency_p95_ms must be greater than latency_p50_ms"
             )
 
-    recorded_core_statuses = {
+    core_statuses = (
         packet["student_artifact_status"],
         packet["teacher_artifact_status"],
         packet["heldout_eval_status"],
         packet["onnx_export_status"],
         packet["quantized_latency_status"],
-    } & RECORDED_STATUS
-    if recorded_core_statuses and packet["model_card_status"] not in RECORDED_STATUS:
+    )
+    recorded_core = any(status in RECORDED_STATUS for status in core_statuses)
+    if recorded_core and packet["model_card_status"] not in RECORDED_STATUS:
         errors.append(
             f"{label}: recorded Lite Scorer v2 evidence requires model_card_status recorded"
         )
-    if (
-        recorded_core_statuses
-        and packet["benchmark_claim_review_status"] not in RECORDED_STATUS
-    ):
+    if recorded_core and packet["benchmark_claim_review_status"] not in RECORDED_STATUS:
         errors.append(
             f"{label}: recorded Lite Scorer v2 evidence requires benchmark_claim_review_status recorded"
         )
@@ -392,7 +401,10 @@ def _load_run_plan(
     )
     selected = run_manifest if run_manifest is not None else planner["MANIFEST"]
     plan: dict[str, Any]
-    plan, errors = planner["build_lite_scorer_v2_run_plan"](root, selected)
+    try:
+        plan, errors = planner["build_lite_scorer_v2_run_plan"](root, selected)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(f"{selected}: invalid run manifest: {exc}") from exc
     if errors:
         raise ValueError("; ".join(errors))
     return planner, plan
@@ -504,17 +516,19 @@ def _validate_evidence_packet(
     packet_ref = data.get("evidence_packet")
     if not isinstance(packet_ref, str):
         return [f"{PLAN}: evidence_packet must be a string path"]
-    if candidate_packet is None:
-        label = Path(packet_ref)
-        absolute = root / label
-        if not absolute.exists():
-            return [f"{label}: missing Lite Scorer v2 evidence packet"]
-        content = absolute.read_text(encoding="utf-8")
-    else:
-        label, content = candidate_packet
+    label = Path(packet_ref) if candidate_packet is None else candidate_packet[0]
     try:
+        content = (
+            (root / label).read_text(encoding="utf-8")
+            if candidate_packet is None
+            else candidate_packet[1]
+        )
         packet = tomllib.loads(content)
-    except tomllib.TOMLDecodeError as exc:
+    except FileNotFoundError:
+        return [f"{label}: missing Lite Scorer v2 evidence packet"]
+    except OSError as exc:
+        return [f"{label}: unreadable TOML: {exc}"]
+    except (ValueError, RecursionError) as exc:
         return [f"{label}: invalid TOML: {exc}"]
 
     missing = sorted(REQUIRED_EVIDENCE_FIELDS - set(packet))
