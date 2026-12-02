@@ -272,7 +272,7 @@ def _load_anli_r3() -> list[TrainingExample]:
 def _load_ragtruth() -> list[TrainingExample]:
     """Load RAGTruth (RAG hallucination detection) from HuggingFace.
 
-    Uses wandb/RAGTruth-processed with per-response hallucination labels.
+    Reads the upstream training split and reserves its test split for scoring.
     Maps: no hallucination → entailment, hallucination → contradiction.
     """
     from datasets import load_dataset
@@ -280,7 +280,7 @@ def _load_ragtruth() -> list[TrainingExample]:
     logger.info("Loading RAGTruth (wandb/RAGTruth-processed) ...")
     ds = load_dataset(
         "wandb/RAGTruth-processed",
-        split="test",
+        split="train",
         revision=REMOTE_DATASET_REVISIONS["wandb/RAGTruth-processed"],
     )
 
@@ -532,7 +532,7 @@ def build_dataset(
     Parameters
     ----------
     include_ragtruth:
-        Include the optional RAGTruth remote source.
+        Include the upstream RAGTruth training split.
     include_summac:
         Include the optional SummaC remote source.
     include_aggrefact:
@@ -627,7 +627,9 @@ def _parser() -> argparse.ArgumentParser:
     """Build the command-line parser for the data pipeline."""
     parser = argparse.ArgumentParser(description="Build unified NLI training dataset")
     parser.add_argument(
-        "--include-ragtruth", action="store_true", help="Include RAGTruth dataset"
+        "--include-ragtruth",
+        action="store_true",
+        help="Include RAGTruth training split",
     )
     parser.add_argument(
         "--include-summac", action="store_true", help="Include SummaC dataset"

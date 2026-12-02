@@ -513,10 +513,10 @@ def test_data_pipeline_build_dataset_tolerates_unavailable_summac(
     assert stats["total"] == 24
 
 
-def test_data_pipeline_remote_loaders_pin_huggingface_revisions(
+def test_data_pipeline_remote_loaders_pin_revisions_and_ragtruth_training_split(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Remote loaders pass immutable revisions to Hugging Face datasets."""
+    """Pin upstream revisions and reserve the direct RAGTruth test split."""
     calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
     common_row = {
         "knowledge": "K",
@@ -564,6 +564,12 @@ def test_data_pipeline_remote_loaders_pin_huggingface_revisions(
         assert revisions[dataset_id] == revision
         assert len(revision) == 40
     assert revisions["mteb/summac"] == data_pipeline.SUMMAC_DATASET_REVISION
+    ragtruth_splits = [
+        kwargs.get("split")
+        for args, kwargs in calls
+        if args[0] == "wandb/RAGTruth-processed"
+    ]
+    assert ragtruth_splits == ["train"]
 
 
 def test_data_pipeline_fever_skips_non_scalar_label(
