@@ -19,19 +19,22 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from urllib.parse import urlparse
 
 
 @dataclass
 class LiteScorerV2VertexConfig:
+    """Describe staged inputs, workspace selection and training parameters."""
+
     data_uri: str
     teacher_uri: str
     student_uri: str
     output_uri: str
-    work_dir: Path
+    work_dir: Path | None
     epochs: int
     batch_size: int
     max_length: int
@@ -66,6 +69,7 @@ def _gcs_prefix_overlaps(left_uri: str, right_uri: str) -> bool:
 
 
 def validate_config(config: LiteScorerV2VertexConfig) -> list[str]:
+    """Return all invalid job settings before staging any inputs."""
     errors: list[str] = []
     for field in ("data_uri", "teacher_uri", "student_uri", "output_uri"):
         if not _is_gcs_uri(str(getattr(config, field))):
@@ -122,6 +126,7 @@ def _relative_blob_path(prefix: str, blob_name: str) -> Path | None:
 
 
 def download_prefix(uri: str, destination: Path) -> None:
+    """Download the materialized objects under a GCS input prefix."""
     from google.cloud import storage
 
     bucket_name, prefix = _split_gcs_uri(uri)
@@ -145,6 +150,7 @@ def download_prefix(uri: str, destination: Path) -> None:
 
 
 def upload_prefix(source: Path, uri: str) -> None:
+    """Upload all regular output files to the configured GCS prefix."""
     from google.cloud import storage
 
     if not source.exists() or not source.is_dir():
@@ -209,18 +215,22 @@ def run_vertex_training(
     upload_prefix: Callable[[Path, str], None] = upload_prefix,
     train_main: Callable[[list[str]], int] | None = None,
 ) -> dict[str, object]:
-    """Stage the configured inputs, run distillation and publish its outputs."""
+    """Stage inputs in a private default workspace or a directory supplied by the caller."""
     errors = validate_config(config)
     if errors:
         raise ValueError("; ".join(errors))
     if os.environ.get("DIRECTOR_REQUIRE_CUDA") == "1":
         _require_cuda_runtime()
 
-    data_dir = config.work_dir / "data"
-    teacher_dir = config.work_dir / "teacher"
-    student_dir = config.work_dir / "student-base"
-    output_dir = config.work_dir / "student-output"
-    config.work_dir.mkdir(parents=True, exist_ok=True)
+    work_dir = config.work_dir
+    if work_dir is None:
+        work_dir = Path(tempfile.mkdtemp(prefix="director-lite-scorer-v2-"))
+    else:
+        work_dir.mkdir(parents=True, exist_ok=True)
+    data_dir = work_dir / "data"
+    teacher_dir = work_dir / "teacher"
+    student_dir = work_dir / "student-base"
+    output_dir = work_dir / "student-output"
 
     download_prefix(config.data_uri, data_dir)
     download_prefix(config.teacher_uri, teacher_dir)
@@ -263,7 +273,7 @@ def run_vertex_training(
         "local_output_dir": output_dir.as_posix(),
         "config": {
             key: value.as_posix() if isinstance(value, Path) else value
-            for key, value in asdict(config).items()
+            for key, value in asdict(replace(config, work_dir=work_dir)).items()
         },
     }
     (output_dir / "vertex_run_result.json").write_text(
@@ -275,12 +285,17 @@ def run_vertex_training(
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse Vertex job parameters and an optional workspace override."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-uri", required=True)
     parser.add_argument("--teacher-uri", required=True)
     parser.add_argument("--student-uri", required=True)
     parser.add_argument("--output-uri", required=True)
-    parser.add_argument("--work-dir", type=Path, default=Path("/tmp/lite-scorer-v2"))
+    parser.add_argument(
+        "--work-dir",
+        type=Path,
+        help="Working directory (a new private temporary directory by default)",
+    )
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--max-length", type=int, default=256)
@@ -309,6 +324,7 @@ def _require_cuda_runtime() -> None:
 
 
 def config_from_args(args: argparse.Namespace) -> LiteScorerV2VertexConfig:
+    """Bind the parsed Vertex arguments to the runner configuration."""
     return LiteScorerV2VertexConfig(
         data_uri=args.data_uri,
         teacher_uri=args.teacher_uri,
@@ -331,6 +347,7 @@ def config_from_args(args: argparse.Namespace) -> LiteScorerV2VertexConfig:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the Vertex entry point and write a JSON receipt on success."""
     config = config_from_args(parse_args(argv))
     try:
         result = run_vertex_training(config)

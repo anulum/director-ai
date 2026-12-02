@@ -249,6 +249,11 @@ over `DIRECTOR_DATA_DIR`. The default is `training/data`. Vertex passes its
 downloaded dataset directory for each job. The run manifest records it as
 `data_dir`.
 
+Vertex creates a private temporary workspace for each job by default and
+records its path in `vertex_run_result.json`. An explicit `--work-dir` uses
+the directory you supply. Use a separate operator-controlled directory for
+each job when overriding the default.
+
 `final_metrics.json` reports the checkpoint saved for export and includes
 its one-based `selected_epoch`. Selection uses the highest checkpoint
 balanced accuracy and keeps the earliest epoch on a tie, including zero.

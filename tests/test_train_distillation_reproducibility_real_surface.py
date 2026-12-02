@@ -15,8 +15,10 @@ import os
 import random
 import runpy
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -335,7 +337,7 @@ def test_vertex_distillation_uses_each_runs_dataset(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Invoke the real trainer twice and observe independent dataset refusals."""
+    """Invoke the real trainer twice with separate private default workspaces."""
     import numpy as np
     import torch
     from datasets import Dataset, DatasetDict
@@ -357,14 +359,14 @@ def test_vertex_distillation_uses_each_runs_dataset(
                 "gs://bucket/student",
                 "--output-uri",
                 "gs://bucket/a/output",
-                "--work-dir",
-                str(tmp_path / "a-work"),
                 "--device",
                 "cpu",
             ]
         )
     )
+    assert config.work_dir is None
     inputs: dict[str, Path] = {}
+    workspaces: dict[str, Path] = {}
     row = {
         "premise": "colour mixing",
         "hypothesis": "red and blue make purple",
@@ -384,12 +386,12 @@ def test_vertex_distillation_uses_each_runs_dataset(
         config,
         data_uri="gs://bucket/b/data",
         output_uri="gs://bucket/b/output",
-        work_dir=tmp_path / "b-work",
     )
 
     def stage_input(uri: str, dest: Path) -> None:
         """Copy the saved dataset while leaving model inputs empty."""
         if uri in inputs:
+            workspaces[uri] = dest.parent
             shutil.copytree(inputs[uri], dest)
         else:
             dest.mkdir()
@@ -401,6 +403,7 @@ def test_vertex_distillation_uses_each_runs_dataset(
     inherited_path = str(tmp_path / "unused-environment-path")
     monkeypatch.setenv("DIRECTOR_DATA_DIR", inherited_path)
     monkeypatch.delenv("DIRECTOR_REQUIRE_CUDA", raising=False)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     python_state = random.getstate()
     numpy_state = np.random.get_state()
     try:
@@ -416,11 +419,15 @@ def test_vertex_distillation_uses_each_runs_dataset(
                         job, download_prefix=stage_input, upload_prefix=reject_upload
                     )
                 assert capsys.readouterr().err.splitlines()[-1] == expected
-                assert not (job.work_dir / "student-output").exists()
+                work_dir = workspaces[job.data_uri]
+                assert not (work_dir / "student-output").exists()
+                assert work_dir.parent == tmp_path
+                assert stat.S_IMODE(work_dir.stat().st_mode) == 0o700
     finally:
         random.setstate(python_state)
         np.random.set_state(numpy_state)
     assert os.environ["DIRECTOR_DATA_DIR"] == inherited_path
+    assert workspaces[config.data_uri] != workspaces[second.data_uri]
 
 
 @pytest.mark.parametrize(

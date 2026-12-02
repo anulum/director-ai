@@ -5,13 +5,17 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI - Lite Scorer v2 Vertex runner tests
+"""Check Vertex distillation arguments, staged paths and result receipts."""
 
 from __future__ import annotations
 
 import importlib
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, ROOT.as_posix())
@@ -48,6 +52,7 @@ def _config(tmp_path: Path) -> Any:
 
 
 def test_vertex_runner_keeps_download_paths_inside_requested_prefix() -> None:
+    """Select object names under the requested input prefix."""
     relative_blob_path = MODULE._relative_blob_path
 
     assert relative_blob_path("lite/data", "lite/data/train.jsonl") == Path(
@@ -61,6 +66,7 @@ def test_vertex_runner_keeps_download_paths_inside_requested_prefix() -> None:
 
 
 def test_vertex_runner_validates_gcs_inputs(tmp_path: Path) -> None:
+    """Require valid GCS input and output URIs."""
     config = _config(tmp_path)
 
     assert validate_config(config) == []
@@ -75,6 +81,7 @@ def test_vertex_runner_validates_gcs_inputs(tmp_path: Path) -> None:
 
 
 def test_vertex_runner_rejects_overlapping_output_prefixes(tmp_path: Path) -> None:
+    """Refuse output prefixes that overlap an input prefix."""
     config = _config(tmp_path)
 
     nested_under_data = LiteScorerV2VertexConfig(
@@ -116,10 +123,15 @@ def test_vertex_runner_builds_train_argv_from_materialised_paths(
     assert argv[argv.index("--general-target") + 1] == "15000"
 
 
+@pytest.mark.parametrize("custom_workspace", (False, True))
 def test_vertex_runner_downloads_trains_and_uploads(
-    tmp_path: Path, monkeypatch: Any
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, custom_workspace: bool
 ) -> None:
+    """Record and use the actual workspace for staging and upload."""
     config = _config(tmp_path)
+    if not custom_workspace:
+        config.work_dir = None
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     downloads: list[tuple[str, Path]] = []
     uploads: list[tuple[Path, str]] = []
     train_calls: list[list[str]] = []
@@ -145,14 +157,19 @@ def test_vertex_runner_downloads_trains_and_uploads(
         train_main=fake_train,
     )
 
+    work_dir = Path(result["config"]["work_dir"])
+    if custom_workspace:
+        assert work_dir == config.work_dir
+    else:
+        assert work_dir.parent == tmp_path
     assert downloads == [
-        ("gs://bucket/lite/data", tmp_path / "work" / "data"),
-        ("gs://bucket/lite/teacher", tmp_path / "work" / "teacher"),
-        ("gs://bucket/lite/student-base", tmp_path / "work" / "student-base"),
+        ("gs://bucket/lite/data", work_dir / "data"),
+        ("gs://bucket/lite/teacher", work_dir / "teacher"),
+        ("gs://bucket/lite/student-base", work_dir / "student-base"),
     ]
-    assert uploads == [
-        (tmp_path / "work" / "student-output", "gs://bucket/lite/output")
-    ]
+    output = work_dir / "student-output"
+    assert uploads == [(output, "gs://bucket/lite/output")]
+    assert result["local_output_dir"] == output.as_posix()
     assert train_calls
     assert result["status"] == "recorded"
     assert result["public_score_claim"] is False
@@ -165,8 +182,9 @@ def test_vertex_runner_downloads_trains_and_uploads(
     )
     assert result["output_uri"] == "gs://bucket/lite/output"
 
-    result_file = tmp_path / "work" / "student-output" / "vertex_run_result.json"
+    result_file = output / "vertex_run_result.json"
     recorded = MODULE.json.loads(result_file.read_text(encoding="utf-8"))
+    assert recorded["config"]["work_dir"] == work_dir.as_posix()
     assert recorded["official_score_claim"] is False
     assert recorded["benchmark_eligible"] is False
 
@@ -174,6 +192,7 @@ def test_vertex_runner_downloads_trains_and_uploads(
 def test_vertex_runner_requires_cuda_before_downloading_when_configured(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
+    """Report required CUDA failure before downloading any input."""
     config = _config(tmp_path)
     downloads: list[tuple[str, Path]] = []
 
@@ -197,6 +216,7 @@ def test_vertex_runner_requires_cuda_before_downloading_when_configured(
 
 
 def test_vertex_runner_parse_args_uses_t4_safe_defaults(tmp_path: Path) -> None:
+    """Keep the T4 defaults while accepting an explicit workspace override."""
     args = parse_args(
         [
             "--data-uri",
@@ -216,3 +236,4 @@ def test_vertex_runner_parse_args_uses_t4_safe_defaults(tmp_path: Path) -> None:
     assert args.device == "auto"
     assert args.lr == 2e-5
     assert args.num_workers == 2
+    assert args.work_dir == tmp_path

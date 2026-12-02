@@ -322,6 +322,15 @@ These are smoke-run metrics from 500 train / 500 eval samples. They are useful
 for verifying managed training and model-choice plumbing, but not sufficient for
 production model promotion.
 
+## Lite Scorer v2 distillation workspace
+
+The Lite Scorer v2 Vertex runner creates a private temporary workspace for
+each job. The `vertex_run_result.json` receipt records the effective work
+directory and the local student output directory. To retain files in a
+particular location when running the container, pass `--work-dir` with a
+separate operator-controlled directory for each job. The runner uploads
+the student outputs to the configured GCS output prefix.
+
 ## Result schema
 
 Every JSON under `gs://.../benchmarks/<run>/` follows
