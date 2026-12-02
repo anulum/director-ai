@@ -14,7 +14,7 @@ Gates (must match the distributed CI ownership inventory):
   3. mojibake           — src/ tools/ tests/
   4. capability-matrix  — generated matrix current + gap ratchet (WCC-1)
   5. version-sync       — root, tier, citation, archive and Helm chart versions agree
-  6. mypy               — src/director_ai/
+  6. mypy               — src/director_ai/ under the same configuration as CI
   7. bandit             — src/director_ai/
   8. spdx-guard         — all .py files in src/ tests/
   9. pytest             — tests/ with the CI coverage gate (97%)
@@ -120,8 +120,6 @@ GATES: list[Gate] = [
             "-m",
             "mypy",
             "src/director_ai/",
-            "--ignore-missing-imports",
-            "--check-untyped-defs",
         ],
     ),
     (
