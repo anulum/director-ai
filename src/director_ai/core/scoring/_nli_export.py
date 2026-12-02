@@ -314,6 +314,7 @@ def _resolve_served_model(
     onnx_path: str,
     *,
     strict_manifest: bool | None = None,
+    publication_directory: Path | None = None,
 ) -> tuple[Path, Path, _ManifestBinding | None]:
     """Return the export directory, the served file and its manifest binding.
 
@@ -321,16 +322,19 @@ def _resolve_served_model(
     with a warning (or a refusal in strict mode), but a directory holding
     an FP16 export next to another ONNX file is refused, because its
     intended precision cannot be told. The digest is not checked here.
+    A staged publication checks its final directory against the allowlist
+    and still confines model files to the physical bundle being inspected.
     """
     if strict_manifest is None:
         strict_manifest = _strict_manifest_mode()
     onnx_dir = Path(onnx_path).expanduser().resolve()
     allowed_dirs = _configured_onnx_allowed_dirs()
+    policy_dir = (publication_directory or onnx_dir).resolve()
     if allowed_dirs and not any(
-        _is_relative_to(onnx_dir, root) for root in allowed_dirs
+        _is_relative_to(policy_dir, root) for root in allowed_dirs
     ):
         raise PermissionError(
-            f"ONNX path is outside DIRECTOR_ONNX_ALLOWED_DIRS: {onnx_dir}",
+            f"ONNX path is outside DIRECTOR_ONNX_ALLOWED_DIRS: {policy_dir}",
         )
     if not onnx_dir.is_dir():
         raise FileNotFoundError(f"Not a directory: {onnx_path}")
@@ -357,11 +361,12 @@ def _resolve_served_model(
     resolved_model = model_file.resolve()
     if not _is_relative_to(resolved_model, onnx_dir):
         raise PermissionError(f"ONNX model file escapes model directory: {model_file}")
+    policy_file = policy_dir / resolved_model.relative_to(onnx_dir)
     if allowed_dirs and not any(
-        _is_relative_to(resolved_model, root) for root in allowed_dirs
+        _is_relative_to(policy_file, root) for root in allowed_dirs
     ):
         raise PermissionError(
-            f"ONNX model file is outside DIRECTOR_ONNX_ALLOWED_DIRS: {resolved_model}",
+            f"ONNX model file is outside DIRECTOR_ONNX_ALLOWED_DIRS: {policy_file}",
         )
     return onnx_dir, model_file, binding
 

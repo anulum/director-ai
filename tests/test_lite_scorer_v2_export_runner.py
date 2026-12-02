@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import importlib.util
 import json
@@ -18,6 +19,7 @@ from pathlib import Path
 import pytest
 
 import tools.run_lite_scorer_v2_export as runner
+from tools import lite_scorer_v2_export_publication as publication
 from tools.run_lite_scorer_v2_export import (
     ExportError,
     find_export_argv,
@@ -56,7 +58,15 @@ def _patch_export_plan(
                     {
                         "name": "export_onnx",
                         "argv": command
-                        or ["uv", "run", "--frozen", "director-ai", "export"],
+                        or [
+                            "uv",
+                            "run",
+                            "--frozen",
+                            "director-ai",
+                            "export",
+                            "--output",
+                            Path(artifact).parent.as_posix(),
+                        ],
                     }
                 ],
                 "generated_paths": {"onnx_artifact": artifact},
@@ -157,9 +167,10 @@ def test_export_runner_uses_plan_command_and_verifies_onnx_artifact(
         check: bool,
     ) -> subprocess.CompletedProcess[str]:
         calls.append({"argv": argv, "cwd": cwd, "check": check})
-        artifact.parent.mkdir(parents=True)
-        artifact.write_bytes(b"onnx-bytes")
-        (artifact.parent / "director_onnx_manifest.json").write_text(
+        staged = Path(argv[argv.index("--output") + 1])
+        staged.mkdir(parents=True)
+        (staged / artifact.name).write_bytes(b"onnx-bytes")
+        (staged / "director_onnx_manifest.json").write_text(
             json.dumps({"schema": "director-ai.onnx-export.v1", **binding}),
             encoding="utf-8",
         )
@@ -167,16 +178,33 @@ def test_export_runner_uses_plan_command_and_verifies_onnx_artifact(
 
     result = run_lite_scorer_v2_export(tmp_path, run_command=fake_run)
 
-    assert calls == [
-        {
-            "argv": ["uv", "run", "--frozen", "director-ai", "export"],
-            "cwd": tmp_path.resolve(),
-            "check": True,
-        }
+    assert len(calls) == 1
+    assert calls[0]["cwd"] == tmp_path.resolve()
+    assert calls[0]["check"] is True
+    invoked = calls[0]["argv"]
+    assert isinstance(invoked, list)
+    assert invoked[:-1] == [
+        "uv",
+        "run",
+        "--frozen",
+        "director-ai",
+        "export",
+        "--output",
     ]
+    staged = Path(invoked[-1])
+    assert staged.parent.parent == artifact.parent.parent
+    assert not staged.parent.exists()
     assert result == {
         "schema_version": "1.0.0",
-        "command": ["uv", "run", "--frozen", "director-ai", "export"],
+        "command": [
+            "uv",
+            "run",
+            "--frozen",
+            "director-ai",
+            "export",
+            "--output",
+            "MODELS/lite-scorer-v2/onnx",
+        ],
         "onnx_artifact": {
             "path": "MODELS/lite-scorer-v2/onnx/model_quantized.onnx",
             "exists": True,
@@ -274,7 +302,7 @@ def test_export_runner_reports_command_failure(
 ) -> None:
     """The runner should wrap failed export commands as export errors."""
     _patch_export_ready_status(monkeypatch)
-    _patch_export_plan(monkeypatch, command=["export"])
+    _patch_export_plan(monkeypatch, command=["export", "--output", "onnx"])
 
     def fail_run(
         argv: list[str],
@@ -289,6 +317,45 @@ def test_export_runner_reports_command_failure(
         match="ONNX export command failed with exit code 7",
     ):
         run_lite_scorer_v2_export(tmp_path, run_command=fail_run)
+
+
+def test_export_runner_refuses_when_the_output_argument_is_missing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Require a replaceable output argument before running the exporter."""
+    _patch_export_ready_status(monkeypatch)
+    _patch_export_plan(monkeypatch, command=["export", "--output"])
+    with pytest.raises(ExportError, match="command has no output directory"):
+        run_lite_scorer_v2_export(tmp_path)
+
+
+def test_exchange_refuses_without_a_native_primitive(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Preserve directories when the platform lacks atomic exchange."""
+    staged = tmp_path / "staged"
+    old = tmp_path / "old"
+    staged.mkdir()
+    old.mkdir()
+    monkeypatch.setattr(ctypes, "CDLL", lambda *args, **kwargs: object())
+    with pytest.raises(ValueError, match="must support atomic ONNX bundle exchange"):
+        publication.publish_export_bundle(staged, old)
+    assert staged.is_dir() and old.is_dir()
+
+
+def test_exchange_leaves_the_old_directory_when_the_source_is_missing(
+    tmp_path: Path,
+) -> None:
+    """Propagate a real native exchange error without changing the target."""
+    old = tmp_path / "old"
+    old.mkdir()
+    marker = old / "model.onnx"
+    marker.write_bytes(b"old model")
+    with pytest.raises(FileNotFoundError):
+        publication.publish_export_bundle(tmp_path / "missing", old)
+    assert marker.read_bytes() == b"old model"
 
 
 def test_export_runner_rejects_empty_onnx_artifact(
@@ -306,8 +373,9 @@ def test_export_runner_rejects_empty_onnx_artifact(
         cwd: Path,
         check: bool,
     ) -> subprocess.CompletedProcess[str]:
-        artifact.parent.mkdir(parents=True)
-        artifact.write_bytes(b"")
+        staged = Path(argv[argv.index("--output") + 1])
+        staged.mkdir(parents=True)
+        (staged / artifact.name).write_bytes(b"")
         return subprocess.CompletedProcess(argv, 0)
 
     with pytest.raises(
@@ -323,7 +391,11 @@ def test_export_runner_fails_when_command_does_not_create_artifact(
 ) -> None:
     """The runner should reject successful commands that leave no ONNX file."""
     _patch_export_ready_status(monkeypatch)
-    _patch_export_plan(monkeypatch, artifact="MODELS/missing.onnx", command=["export"])
+    _patch_export_plan(
+        monkeypatch,
+        artifact="MODELS/missing.onnx",
+        command=["export", "--output", "MODELS"],
+    )
 
     try:
         run_lite_scorer_v2_export(

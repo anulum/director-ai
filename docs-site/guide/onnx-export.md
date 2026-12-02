@@ -74,6 +74,14 @@ range check.
 
 ## Use the ONNX model
 
+The guarded Lite Scorer v2 export command prepares a separate bundle in the
+output directory's parent. It verifies the checkpoint and the export manifest
+before installing that bundle. An export that fails either check leaves the
+existing graph and tokenizer available. Replacing an existing bundle requires
+Linux filesystem support for atomic directory exchange. The JSON receipt
+reports the prior bundle's location as `previous_onnx_dir` when there was one
+and lists the requested plan in `command`.
+
 ```python
 from director_ai.core.scoring.nli import NLIScorer
 

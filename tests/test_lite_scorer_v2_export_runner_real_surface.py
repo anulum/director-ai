@@ -124,6 +124,8 @@ def _write_uv_export_shim(
     bad_digest: bool = False,
     force_reduced: bool = False,
     replace_checkpoint: bool = False,
+    reserve_destination: bool = False,
+    link_asset: bool = False,
 ) -> Path:
     """Write a protocol-preserving uv shim that materialises the ONNX artefact."""
     bin_dir = root / "bin"
@@ -136,6 +138,12 @@ def _write_uv_export_shim(
         if replace_checkpoint
         else ""
     )
+    if reserve_destination:
+        after_export += 'pathlib.Path("MODELS/lite-scorer-v2/onnx").write_bytes(b"new owner file")\n'
+    if link_asset:
+        after_export += (
+            '(output / "tokenizer.json").symlink_to(output / "model_quantized.onnx")\n'
+        )
     shim.write_text(
         """#!/usr/bin/env python3
 from __future__ import annotations
@@ -215,6 +223,7 @@ def test_lite_scorer_v2_export_runner_cli_records_export_receipt(
     shim_dir = _write_uv_export_shim(tmp_path)
     env = os.environ.copy()
     env["PATH"] = f"{shim_dir}{os.pathsep}{env['PATH']}"
+    env["DIRECTOR_ONNX_ALLOWED_DIRS"] = str(tmp_path / "MODELS/lite-scorer-v2/onnx")
 
     result = _run_export_cli(tmp_path, manifest=manifest, run_dir=run_dir, env=env)
 
@@ -368,19 +377,131 @@ def test_lite_scorer_v2_export_runner_cli_requires_the_completed_runs_checkpoint
     assert not (tmp_path / "MODELS/lite-scorer-v2/onnx").exists()
 
 
+@pytest.mark.parametrize("preexisting", [False, True])
 def test_lite_scorer_v2_export_runner_cli_rechecks_checkpoint_after_export(
     tmp_path: Path,
+    preexisting: bool,
 ) -> None:
-    """Refuse a success receipt when another job replaces the input during export."""
+    """Leave the target intact when a training input changes during export."""
     _write_training_inputs(tmp_path)
     manifest = _write_run_manifest(tmp_path)
     run_dir = _write_training_status(tmp_path)
     shim_dir = _write_uv_export_shim(tmp_path, replace_checkpoint=True)
     env = os.environ.copy()
     env["PATH"] = f"{shim_dir}{os.pathsep}{env['PATH']}"
+    destination = tmp_path / "MODELS/lite-scorer-v2/onnx"
+    if preexisting:
+        destination.mkdir()
+        (destination / "model_quantized.onnx").write_bytes(b"previous-complete-graph")
+        (destination / "tokenizer.json").write_text("previous tokenizer")
+
     result = _run_export_cli(tmp_path, manifest=manifest, run_dir=run_dir, env=env)
     assert result.returncode == 1
     assert result.stdout == ""
     assert "checkpoint changed during export" in result.stderr
     assert "Export command progress" in result.stderr
-    assert (tmp_path / "MODELS/lite-scorer-v2/onnx/model_quantized.onnx").is_file()
+    if preexisting:
+        assert (
+            destination / "model_quantized.onnx"
+        ).read_bytes() == b"previous-complete-graph"
+        assert (destination / "tokenizer.json").read_text() == "previous tokenizer"
+    else:
+        assert not destination.exists()
+    assert not list(destination.parent.glob(".onnx-export-*"))
+
+
+def test_lite_scorer_v2_export_runner_cli_retains_the_previous_bundle(
+    tmp_path: Path,
+) -> None:
+    """Publish a verified replacement while preserving the complete old directory."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    run_dir = _write_training_status(tmp_path)
+    destination = tmp_path / "MODELS/lite-scorer-v2/onnx"
+    destination.mkdir()
+    (destination / "model_quantized.onnx").write_bytes(b"old graph")
+    (destination / "tokenizer.json").write_text("old tokenizer")
+    original = destination.stat()
+    shim_dir = _write_uv_export_shim(tmp_path)
+    env = os.environ.copy()
+    env["PATH"] = f"{shim_dir}{os.pathsep}{env['PATH']}"
+
+    result = _run_export_cli(tmp_path, manifest=manifest, run_dir=run_dir, env=env)
+    assert result.returncode == 0, result.stderr
+    receipt = json.loads(result.stdout)
+    prior = tmp_path / receipt["previous_onnx_dir"]
+    assert prior.stat().st_ino == original.st_ino
+    assert (prior / "model_quantized.onnx").read_bytes() == b"old graph"
+    assert (prior / "tokenizer.json").read_text() == "old tokenizer"
+    assert (destination / "model_quantized.onnx").read_bytes() == b"onnx-bytes"
+    assert (destination / "director_onnx_manifest.json").is_file()
+
+
+def test_lite_scorer_v2_export_runner_cli_refuses_linked_staged_files(
+    tmp_path: Path,
+) -> None:
+    """Refuse assets whose absolute paths would break after publication."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    run_dir = _write_training_status(tmp_path)
+    shim_dir = _write_uv_export_shim(tmp_path, link_asset=True)
+    env = os.environ.copy()
+    env["PATH"] = f"{shim_dir}{os.pathsep}{env['PATH']}"
+    result = _run_export_cli(tmp_path, manifest=manifest, run_dir=run_dir, env=env)
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "staged ONNX bundle must not contain symbolic links" in result.stderr
+    output = tmp_path / "MODELS/lite-scorer-v2/onnx"
+    assert not output.exists()
+    assert not list(output.parent.glob(".onnx-export-*"))
+
+
+@pytest.mark.parametrize("occupied", ["unrelated", "symlink", "root", "racing-file"])
+def test_lite_scorer_v2_export_runner_cli_preserves_non_bundle_destinations(
+    tmp_path: Path,
+    occupied: str,
+) -> None:
+    """Reject unsafe destinations before installing a graph."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    run_dir = _write_training_status(tmp_path)
+    destination = tmp_path / "MODELS/lite-scorer-v2/onnx"
+    if occupied == "unrelated":
+        destination.mkdir()
+        (destination / "operator.txt").write_text("retain")
+    elif occupied == "symlink":
+        other = destination.with_name("other")
+        other.mkdir()
+        destination.symlink_to(other)
+    elif occupied == "root":
+        manifest.write_text(
+            manifest.read_text()
+            .replace(
+                'onnx_output_dir = "MODELS/lite-scorer-v2/onnx"',
+                'onnx_output_dir = "."',
+            )
+            .replace(
+                "MODELS/lite-scorer-v2/onnx/model_quantized.onnx",
+                "model_quantized.onnx",
+            ),
+            encoding="utf-8",
+        )
+    shim_dir = _write_uv_export_shim(
+        tmp_path, reserve_destination=occupied == "racing-file"
+    )
+    env = os.environ.copy()
+    env["PATH"] = f"{shim_dir}{os.pathsep}{env['PATH']}"
+    result = _run_export_cli(tmp_path, manifest=manifest, run_dir=run_dir, env=env)
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "ONNX output" in result.stderr
+    assert "Traceback" not in result.stderr
+    if occupied == "unrelated":
+        assert (destination / "operator.txt").read_text() == "retain"
+    elif occupied == "symlink":
+        assert destination.is_symlink()
+    elif occupied == "racing-file":
+        assert destination.read_bytes() == b"new owner file"
+    else:
+        assert not (tmp_path / "model_quantized.onnx").exists()
+    assert not list(destination.parent.glob(".onnx-export-*"))

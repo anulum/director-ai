@@ -13,14 +13,24 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import shutil
 
 # The runner executes only repo-validated argv without shell expansion.
 import subprocess  # nosec B404
 import sys
+import tempfile
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from typing import Any
+
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.lite_scorer_v2_export_publication import (
+    publish_export_bundle,
+    validate_export_destination,
+)
 
 TOOLS_DIR = Path(__file__).resolve().parent
 
@@ -118,6 +128,59 @@ def _assert_export_ready(status: dict[str, Any]) -> None:
     )
 
 
+def _prepare_export(
+    root: Path,
+    manifest: Path,
+    status: dict[str, Any],
+    plan: dict[str, Any],
+    command: list[str],
+    staged_artifact: Path,
+    run_command: Callable[..., subprocess.CompletedProcess[Any]],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Run and verify the exporter against an invocation-owned directory."""
+    staged_command = [*command]
+    try:
+        output_index = staged_command.index("--output") + 1
+        staged_command[output_index] = staged_artifact.parent.as_posix()
+    except (ValueError, IndexError) as exc:
+        raise ExportError("run plan export command has no output directory") from exc
+
+    try:
+        run_command(staged_command, cwd=root, check=True)
+    except subprocess.CalledProcessError as exc:
+        raise ExportError(
+            f"ONNX export command failed with exit code {exc.returncode}"
+        ) from exc
+    verified = inspect_lite_scorer_v2_training(
+        root, manifest=manifest, run_dir=Path(status["run_dir"])
+    )
+    if verified.get("export_ready") is not True or verified.get(
+        "training_checkpoint"
+    ) != status.get("training_checkpoint"):
+        raise ExportError("Lite Scorer v2 training checkpoint changed during export")
+
+    staged_directory = staged_artifact.parent
+    if staged_directory.is_symlink() or any(
+        path.is_symlink() for path in staged_directory.rglob("*")
+    ):
+        raise ExportError("staged ONNX bundle must not contain symbolic links")
+
+    artifact = _onnx_artifact_path(plan)
+    artifact_status = _artifact_status(root, staged_artifact.as_posix())
+    if not artifact_status["exists"]:
+        raise ExportError(f"ONNX export command completed but {artifact} is missing")
+    if artifact_status["size_bytes"] <= 0:
+        raise ExportError(f"ONNX export command completed but {artifact} is empty")
+    try:
+        binding = _PLANNER.inspect_planned_onnx_artifact(
+            root, plan, Path(artifact), staged_file=staged_artifact
+        )
+    except (OSError, ValueError) as exc:
+        raise ExportError(str(exc)) from exc
+    artifact_status["path"] = artifact
+    return artifact_status, binding
+
+
 def run_lite_scorer_v2_export(
     root: Path,
     *,
@@ -125,7 +188,7 @@ def run_lite_scorer_v2_export(
     run_dir: Path | None = None,
     run_command: Callable[..., subprocess.CompletedProcess[Any]] = subprocess.run,
 ) -> dict[str, Any]:
-    """Run the guarded ONNX export command and return a recorded receipt.
+    """Validate an isolated export and atomically publish the ONNX bundle.
 
     Parameters
     ----------
@@ -150,8 +213,7 @@ def run_lite_scorer_v2_export(
     ------
     ExportError
         If training is not export-ready, the checkpoint changes during
-        export, the plan is invalid, the command fails, or the ONNX artefact
-        is missing or empty.
+        export, or the ONNX bundle cannot be validated and published.
     """
     root = root.resolve()
     status = inspect_lite_scorer_v2_training(
@@ -166,31 +228,42 @@ def run_lite_scorer_v2_export(
     command = find_export_argv(plan)
     artifact = _onnx_artifact_path(plan)
 
+    destination = (root / artifact).parent
     try:
-        run_command(command, cwd=root, check=True)
-    except subprocess.CalledProcessError as exc:
-        raise ExportError(
-            f"ONNX export command failed with exit code {exc.returncode}"
-        ) from exc
-    verified = inspect_lite_scorer_v2_training(
-        root, manifest=manifest, run_dir=Path(status["run_dir"])
-    )
-    if verified.get("export_ready") is not True or verified.get(
-        "training_checkpoint"
-    ) != status.get("training_checkpoint"):
-        raise ExportError("Lite Scorer v2 training checkpoint changed during export")
-
-    artifact_status = _artifact_status(root, artifact)
-    if not artifact_status["exists"]:
-        raise ExportError(f"ONNX export command completed but {artifact} is missing")
-    if artifact_status["size_bytes"] <= 0:
-        raise ExportError(f"ONNX export command completed but {artifact} is empty")
-    try:
-        binding = _PLANNER.inspect_planned_onnx_artifact(root, plan, Path(artifact))
+        validate_export_destination(root, destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        workspace = Path(
+            tempfile.mkdtemp(
+                prefix=f".{destination.name}-export-",
+                dir=destination.parent,
+            )
+        )
     except (OSError, ValueError) as exc:
         raise ExportError(str(exc)) from exc
 
-    return {
+    staged = workspace / "bundle"
+    try:
+        artifact_status, binding = _prepare_export(
+            root,
+            manifest,
+            status,
+            plan,
+            command,
+            staged / Path(artifact).name,
+            run_command,
+        )
+    except BaseException:
+        shutil.rmtree(workspace)
+        raise
+
+    try:
+        validate_export_destination(root, destination)
+        previous = publish_export_bundle(staged, destination)
+    except (OSError, ValueError) as exc:
+        shutil.rmtree(workspace)
+        raise ExportError(f"cannot publish ONNX bundle: {exc}") from exc
+
+    receipt = {
         "schema_version": "1.0.0",
         "status": "recorded",
         "command": command,
@@ -198,6 +271,11 @@ def run_lite_scorer_v2_export(
         "onnx_binding": binding,
         "public_score_claim": False,
     }
+    if previous is None:
+        workspace.rmdir()
+    else:
+        receipt["previous_onnx_dir"] = previous.relative_to(root).as_posix()
+    return receipt
 
 
 def _build_parser() -> argparse.ArgumentParser:

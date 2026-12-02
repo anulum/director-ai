@@ -571,16 +571,25 @@ def require_planned_evaluation_dataset(
 
 
 def inspect_planned_onnx_artifact(
-    root: Path, plan: dict[str, Any], model_file: Path
+    root: Path,
+    plan: dict[str, Any],
+    model_file: Path,
+    *,
+    staged_file: Path | None = None,
 ) -> OnnxArtifactEvidence:
-    """Verify that the local bound export matches the validated run plan."""
+    """Verify the bound export, checking the final path even during staging."""
     from director_ai.core.scoring.distilled_scorer import inspect_bound_onnx_artifact
 
     planned_file = root / plan["generated_paths"]["onnx_artifact"]
     actual_file = root / model_file
     if planned_file.resolve() != actual_file.resolve():
         raise ValueError(f"ONNX artifact does not match run plan path: {planned_file}")
-    binding = inspect_bound_onnx_artifact(actual_file)
+    if staged_file is None:
+        binding = inspect_bound_onnx_artifact(actual_file)
+    else:
+        binding = inspect_bound_onnx_artifact(
+            staged_file, publication_directory=actual_file.parent
+        )
     policy = plan["onnx_policy"]
     if policy != {
         "precision": binding["precision"],

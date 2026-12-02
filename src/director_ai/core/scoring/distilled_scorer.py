@@ -112,12 +112,17 @@ class OnnxArtifactEvidence(TypedDict):
 
 
 def _require_onnx_binding(
-    model_dir: Path, expected_model_file: Path
+    model_dir: Path,
+    expected_model_file: Path,
+    *,
+    publication_directory: Path | None = None,
 ) -> _ManifestBinding:
     """Resolve a manifest that selects the expected graph."""
     from ._nli_export import _resolve_served_model
 
-    _, selected, binding = _resolve_served_model(str(model_dir))
+    _, selected, binding = _resolve_served_model(
+        str(model_dir), publication_directory=publication_directory
+    )
     if binding is None:
         raise PermissionError(
             f"ONNX evaluation requires an export manifest: {model_dir}"
@@ -139,13 +144,18 @@ def _onnx_artifact_evidence(binding: _ManifestBinding) -> OnnxArtifactEvidence:
     }
 
 
-def inspect_bound_onnx_artifact(model_file: Path) -> OnnxArtifactEvidence:
+def inspect_bound_onnx_artifact(
+    model_file: Path, *, publication_directory: Path | None = None
+) -> OnnxArtifactEvidence:
     """Verify a local ONNX export against its manifest.
 
     Parameters
     ----------
     model_file:
         Expected graph in a directory with an ONNX export manifest.
+    publication_directory:
+        Final serving directory to check against the ONNX allowlist when
+        verifying a staged bundle. The graph stays confined to its staging directory.
 
     Returns
     -------
@@ -161,7 +171,9 @@ def inspect_bound_onnx_artifact(model_file: Path) -> OnnxArtifactEvidence:
     """
     from ._nli_export import _sha256_file
 
-    binding = _require_onnx_binding(model_file.parent, model_file)
+    binding = _require_onnx_binding(
+        model_file.parent, model_file, publication_directory=publication_directory
+    )
     if not model_file.stat().st_size:
         raise ValueError(f"ONNX model file is empty: {model_file}")
     if _sha256_file(binding.model_file) != binding.sha256:
