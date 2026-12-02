@@ -109,6 +109,7 @@ def _write_uv_eval_shim(
     invalid_latency: bool = False,
     optional_metrics: str = "",
     exit_code: int = 0,
+    after_write: str = "",
 ) -> Path:
     """Write a protocol-preserving uv shim that materialises eval JSON."""
     bin_dir = root / "bin"
@@ -145,15 +146,16 @@ result = json.dumps({
 result = result[:-1] + __OPTIONAL_METRICS__ + "}"
 print(result, flush=True)
 print("evaluator diagnostic", file=sys.stderr)
+output.write_text(result + "\\n", encoding="utf-8")
+__AFTER_WRITE__
 if __EXIT_CODE__:
     raise SystemExit(__EXIT_CODE__)
-output.write_text(result + "\\n", encoding="utf-8")
 argv_receipt = pathlib.Path("benchmarks/results/lite_scorer_v2_eval_argv.json")
 argv_receipt.parent.mkdir(parents=True, exist_ok=True)
 argv_receipt.write_text(json.dumps(sys.argv[1:]) + "\\n", encoding="utf-8")
-""".replace("__OPTIONAL_METRICS__", repr(optional_metrics)).replace(
-            "__EXIT_CODE__", str(exit_code)
-        ),
+""".replace("__OPTIONAL_METRICS__", repr(optional_metrics))
+        .replace("__EXIT_CODE__", str(exit_code))
+        .replace("__AFTER_WRITE__", after_write),
         encoding="utf-8",
     )
     shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
@@ -268,7 +270,13 @@ def test_lite_scorer_v2_eval_runner_cli_records_evaluation_receipt(
         "status": "recorded",
     }
     argv_receipt = tmp_path / "benchmarks" / "results" / "lite_scorer_v2_eval_argv.json"
-    assert json.loads(argv_receipt.read_text(encoding="utf-8")) == expected_command[1:]
+    child_command = json.loads(argv_receipt.read_text(encoding="utf-8"))
+    output_index = child_command.index("--output") + 1
+    staged_output = Path(child_command[output_index])
+    assert staged_output.parent.parent == argv_receipt.parent
+    assert not staged_output.parent.exists()
+    child_command[output_index] = payload["eval_result"]["path"]
+    assert child_command == expected_command[1:]
     child_output, child_diagnostic = result.stderr.splitlines()
     child_result = tmp_path / payload["eval_result"]["path"]
     assert json.loads(child_output) == json.loads(
@@ -496,3 +504,79 @@ def test_lite_scorer_v2_eval_runner_cli_rejects_unbound_output(tmp_path: Path) -
     result = _run_eval_cli(tmp_path, manifest=manifest, env=env)
     assert result.returncode == 1
     assert "digest does not match its manifest" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("scenario", "error"),
+    [
+        ("wrong_binding", "does not match the export"),
+        ("changed_graph", "does not match the export"),
+        ("failed_child", "failed with exit code 9"),
+        ("invalid_metrics", "latency_p95_ms must be finite"),
+        ("linked_report", "staged evaluation result is a symbolic link"),
+        ("valid_replacement", None),
+    ],
+)
+def test_lite_scorer_v2_eval_cli_preserves_valid_report_until_publication(
+    tmp_path: Path, scenario: str, error: str | None
+) -> None:
+    """Replace an accepted report only with a newly validated report."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    _write_onnx_artifact(tmp_path)
+    shim_dir = _write_uv_eval_shim(tmp_path)
+    env = {**os.environ, "PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}"}
+    first = _run_eval_cli(tmp_path, manifest=manifest, env=env)
+    assert first.returncode == 0, first.stderr
+    report = tmp_path / json.loads(first.stdout)["eval_result"]["path"]
+    original = report.read_bytes()
+    inode = report.stat().st_ino
+
+    after_write = {
+        "changed_graph": (
+            "from hashlib import sha256\n"
+            "artifact.write_bytes(b'replacement graph')\n"
+            "binding['sha256'] = sha256(artifact.read_bytes()).hexdigest()\n"
+            "(artifact.parent / 'director_onnx_manifest.json').write_text("
+            "json.dumps({'schema':'director-ai.onnx-export.v1', **binding}))"
+        ),
+        "linked_report": "output.unlink()\noutput.symlink_to('missing.json')",
+    }.get(scenario, "")
+    _write_uv_eval_shim(
+        tmp_path,
+        wrong_binding=scenario == "wrong_binding",
+        invalid_latency=scenario == "invalid_metrics",
+        exit_code=9 if scenario == "failed_child" else 0,
+        optional_metrics=', "true_negative_rate": 0.61',
+        after_write=after_write,
+    )
+    replacement = _run_eval_cli(tmp_path, manifest=manifest, env=env)
+    assert not list(report.parent.glob(".lite-scorer-eval-*"))
+    if error is not None:
+        assert replacement.returncode == 1
+        assert replacement.stdout == ""
+        assert error in replacement.stderr
+        assert (report.stat().st_ino, report.read_bytes()) == (inode, original)
+        return
+    assert replacement.returncode == 0, replacement.stderr
+    assert report.stat().st_ino != inode
+    assert json.loads(report.read_bytes())["true_negative_rate"] == 0.61
+
+
+def test_lite_scorer_v2_eval_cli_rejects_output_parent_outside_repository(
+    tmp_path: Path,
+) -> None:
+    """Reject the destination before invoking the evaluator across a symlink."""
+    root = tmp_path / "repository"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    _write_training_inputs(root)
+    manifest = _write_run_manifest(root)
+    _write_onnx_artifact(root)
+    (root / "benchmarks/results").symlink_to(outside, target_is_directory=True)
+
+    refused = _run_eval_cli(root, manifest=manifest)
+    assert refused.returncode == 1
+    assert refused.stdout == ""
+    assert "evaluation output parent leaves the repository" in refused.stderr
+    assert not list(outside.iterdir())

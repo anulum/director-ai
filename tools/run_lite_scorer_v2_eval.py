@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 
 # The runner executes only repo-validated argv without shell expansion.
 import subprocess  # nosec B404
@@ -20,6 +21,7 @@ import sys
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 TOOLS_DIR = Path(__file__).resolve().parent
@@ -109,18 +111,10 @@ def _generated_path(plan: dict[str, Any], field: str) -> str:
     return value
 
 
-def _artifact_status(root: Path, relative_path: str) -> dict[str, Any]:
-    path = root / relative_path
-    exists = path.is_file()
-    return {
-        "path": relative_path,
-        "exists": exists,
-        "size_bytes": path.stat().st_size if exists else 0,
-    }
-
-
-def _read_eval_result(root: Path, relative_path: str) -> dict[str, Any]:
-    path = root / relative_path
+def _read_eval_result(path: Path, relative_path: str) -> dict[str, Any]:
+    """Read an invocation's own result and report errors using its planned name."""
+    if path.is_symlink():
+        raise EvalError(f"{relative_path}: staged evaluation result is a symbolic link")
     if not path.is_file():
         raise EvalError(f"evaluation command completed but {relative_path} is missing")
     try:
@@ -172,13 +166,74 @@ def _validate_numeric_result(relative_path: str, payload: dict[str, Any]) -> Non
         )
 
 
-def _result_signature(path: Path) -> tuple[int, int, int] | None:
-    """Identify the current result so a no-op cannot certify an old run."""
+def _planned_binding(root: Path, plan: dict[str, Any], artifact: str) -> dict[str, Any]:
+    """Read the current graph's binding through the plan checks."""
     try:
-        stat = path.stat()
-    except FileNotFoundError:
-        return None
-    return stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns
+        binding: dict[str, Any] = _PLANNER.inspect_planned_onnx_artifact(
+            root, plan, Path(artifact)
+        )
+    except (OSError, ValueError) as exc:
+        raise EvalError(str(exc)) from exc
+    return binding
+
+
+def _staged_command(command: list[str], result: str, staged: Path) -> list[str]:
+    """Replace the planner's single output path with an invocation-owned path."""
+    if command.count("--output") != 1:
+        raise EvalError("run plan must contain one evaluate --output argument")
+    index = command.index("--output") + 1
+    if command[index : index + 1] != [result]:
+        raise EvalError("run plan evaluate --output does not match generated_paths")
+    return [*command[:index], staged.as_posix(), *command[index + 1 :]]
+
+
+def _result_destination(root: Path, result: str) -> Path:
+    """Keep staging on the result filesystem and inside the repository."""
+    target = root / result
+    directory = target.parent.resolve()
+    if not directory.is_relative_to(root):
+        raise EvalError(f"{result}: evaluation output parent leaves the repository")
+    return directory / target.name
+
+
+def _publish_evaluation(
+    root: Path,
+    plan: dict[str, Any],
+    command: list[str],
+    artifact: str,
+    result: str,
+    binding: dict[str, Any],
+    run_command: Callable[..., subprocess.CompletedProcess[Any]],
+) -> int:
+    """Validate an isolated evaluator result and atomically install it."""
+    target = _result_destination(root, result)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(
+            prefix=".lite-scorer-eval-", dir=target.parent
+        ) as directory:
+            staged = Path(directory) / target.name
+            run_command(_staged_command(command, result, staged), cwd=root, check=True)
+            payload = _read_eval_result(staged, result)
+            _validate_numeric_result(result, payload)
+            if (
+                payload.get("onnx_binding") != binding
+                or _planned_binding(root, plan, artifact) != binding
+            ):
+                raise EvalError(
+                    f"{result}: evaluated ONNX artifact does not match the export"
+                )
+            _PLANNER.require_planned_evaluation_threshold(plan, payload)
+            _PLANNER.require_planned_evaluation_dataset(root, plan, payload)
+            size = staged.stat().st_size
+            os.replace(staged, target)
+    except subprocess.CalledProcessError as exc:
+        raise EvalError(
+            f"Lite Scorer v2 evaluation failed with exit code {exc.returncode}"
+        ) from exc
+    except (OSError, ValueError) as exc:
+        raise EvalError(f"{result}: {exc}") from exc
+    return size
 
 
 def run_lite_scorer_v2_eval(
@@ -221,43 +276,20 @@ def run_lite_scorer_v2_eval(
     eval_result = _generated_path(plan, "eval_result")
 
     _assert_onnx_artifact_ready(root, onnx_artifact)
-    try:
-        binding = _PLANNER.inspect_planned_onnx_artifact(
-            root, plan, Path(onnx_artifact)
-        )
-    except (OSError, ValueError) as exc:
-        raise EvalError(str(exc)) from exc
-    previous = _result_signature(root / eval_result)
-    try:
-        run_command(command, cwd=root, check=True)
-    except subprocess.CalledProcessError as exc:
-        raise EvalError(
-            f"Lite Scorer v2 evaluation failed with exit code {exc.returncode}"
-        ) from exc
-
-    payload = _read_eval_result(root, eval_result)
-    _validate_numeric_result(eval_result, payload)
-    if previous is not None and previous == _result_signature(root / eval_result):
-        raise EvalError(f"evaluation command left the previous {eval_result} untouched")
-    if payload.get("onnx_binding") != binding:
-        raise EvalError(
-            f"{eval_result}: evaluated ONNX artifact does not match the export"
-        )
-    try:
-        _PLANNER.require_planned_evaluation_threshold(plan, payload)
-        _PLANNER.require_planned_evaluation_dataset(root, plan, payload)
-    except (OSError, ValueError) as exc:
-        raise EvalError(f"{eval_result}: {exc}") from exc
+    binding = _planned_binding(root, plan, onnx_artifact)
+    size = _publish_evaluation(
+        root, plan, command, onnx_artifact, eval_result, binding, run_command
+    )
     receipt = {
         "schema_version": "1.0.0",
         "status": "recorded",
         "command": command,
-        "eval_result": _artifact_status(root, eval_result),
+        "eval_result": {"path": eval_result, "exists": True, "size_bytes": size},
         "onnx_binding": binding,
         "public_score_claim": False,
     }
     if "heldout_eval_dataset_sha256" in plan:
-        receipt["heldout_eval_dataset_sha256"] = payload["heldout_eval_dataset_sha256"]
+        receipt["heldout_eval_dataset_sha256"] = plan["heldout_eval_dataset_sha256"]
     return receipt
 
 

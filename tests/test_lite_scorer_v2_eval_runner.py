@@ -34,6 +34,7 @@ def _patch_eval_plan(
     result_path: str = "benchmarks/results/lite_scorer_v2_eval.json",
     onnx_path: str = "MODELS/lite-scorer-v2/onnx/model_quantized.onnx",
     command: list[str] | None = None,
+    include_output: bool = True,
 ) -> None:
     """Patch the run-plan dependency with an evaluate command and paths."""
     monkeypatch.setattr(
@@ -45,14 +46,21 @@ def _patch_eval_plan(
                 "commands": [
                     {
                         "name": "evaluate",
-                        "argv": command
-                        or [
-                            "uv",
-                            "run",
-                            "--frozen",
-                            "python",
-                            "tools/eval_lite_scorer_v2.py",
-                        ],
+                        "argv": (
+                            command
+                            or [
+                                "uv",
+                                "run",
+                                "--frozen",
+                                "python",
+                                "tools/eval_lite_scorer_v2.py",
+                            ]
+                        )
+                        + (
+                            ["--output", result_path or "report.json"]
+                            if include_output
+                            else []
+                        ),
                     }
                 ],
                 "generated_paths": {
@@ -72,6 +80,11 @@ _ONNX_BINDING = {
     "precision": "int8",
     "int8_reduce_range": True,
 }
+
+
+def _output_from_argv(argv: list[str], cwd: Path) -> Path:
+    """Return the output path received at the evaluator command boundary."""
+    return cwd / argv[argv.index("--output") + 1]
 
 
 def _write_onnx_artifact(root: Path, *, payload: bytes = b"onnx") -> Path:
@@ -102,7 +115,7 @@ def _write_eval_result(
     }
     if payload is not None:
         result.update(payload)
-    path.parent.mkdir(parents=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(result) + "\n", encoding="utf-8")
 
 
@@ -223,11 +236,17 @@ def test_eval_runner_uses_plan_command_and_validates_result(
         check: bool,
     ) -> subprocess.CompletedProcess[str]:
         calls.append({"argv": argv, "cwd": cwd, "check": check})
-        _write_eval_result(result_path)
+        _write_eval_result(_output_from_argv(argv, cwd))
         return subprocess.CompletedProcess(argv, 0)
 
     result = run_lite_scorer_v2_eval(tmp_path, run_command=fake_run)
 
+    argv = calls[0]["argv"]
+    assert isinstance(argv, list)
+    output = _output_from_argv(argv, tmp_path)
+    assert output.parent.parent == result_path.parent
+    assert output.name == result_path.name
+    assert not output.parent.exists()
     assert calls == [
         {
             "argv": [
@@ -236,6 +255,8 @@ def test_eval_runner_uses_plan_command_and_validates_result(
                 "--frozen",
                 "python",
                 "tools/eval_lite_scorer_v2.py",
+                "--output",
+                output.as_posix(),
             ],
             "cwd": tmp_path.resolve(),
             "check": True,
@@ -250,6 +271,8 @@ def test_eval_runner_uses_plan_command_and_validates_result(
             "--frozen",
             "python",
             "tools/eval_lite_scorer_v2.py",
+            "--output",
+            "benchmarks/results/lite_scorer_v2_eval.json",
         ],
         "eval_result": {
             "path": "benchmarks/results/lite_scorer_v2_eval.json",
@@ -351,6 +374,28 @@ def test_eval_runner_reports_command_failure(
         run_lite_scorer_v2_eval(tmp_path, run_command=fail_run)
 
 
+@pytest.mark.parametrize(
+    ("command", "error"),
+    [
+        (["evaluate"], "must contain one evaluate --output argument"),
+        (
+            ["evaluate", "--output", "first", "--output", "second"],
+            "must contain one evaluate --output argument",
+        ),
+        (["evaluate", "--output", "other"], "does not match generated_paths"),
+    ],
+)
+def test_eval_runner_refuses_unmatched_output_argv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: list[str], error: str
+) -> None:
+    """Refuse an evaluator command whose output cannot be safely redirected."""
+    _write_onnx_artifact(tmp_path)
+    _patch_eval_plan(monkeypatch, command=command, include_output=False)
+
+    with pytest.raises(EvalError, match=error):
+        run_lite_scorer_v2_eval(tmp_path)
+
+
 @pytest.mark.parametrize("old_result_exists", [False, True])
 def test_eval_runner_requires_a_fresh_result(
     tmp_path: Path,
@@ -364,13 +409,10 @@ def test_eval_runner_requires_a_fresh_result(
     if old_result_exists:
         _write_eval_result(tmp_path / relative_path)
 
+    output = tmp_path / relative_path
+    previous = output.read_bytes() if old_result_exists else None
     with pytest.raises(
-        EvalError,
-        match=(
-            "evaluation command left the previous .* untouched"
-            if old_result_exists
-            else f"evaluation command completed but {relative_path} is missing"
-        ),
+        EvalError, match=f"evaluation command completed but {relative_path} is missing"
     ):
         run_lite_scorer_v2_eval(
             tmp_path,
@@ -379,6 +421,7 @@ def test_eval_runner_requires_a_fresh_result(
                 0,
             ),
         )
+    assert (output.read_bytes() if output.exists() else None) == previous
 
 
 def test_eval_runner_rejects_invalid_json_result(
@@ -387,7 +430,6 @@ def test_eval_runner_rejects_invalid_json_result(
 ) -> None:
     """The runner should reject evaluator output that is not valid JSON."""
     _write_onnx_artifact(tmp_path)
-    result_path = tmp_path / "benchmarks" / "results" / "lite_scorer_v2_eval.json"
     _patch_eval_plan(monkeypatch, command=["evaluate"])
 
     def write_invalid_json(
@@ -396,8 +438,7 @@ def test_eval_runner_rejects_invalid_json_result(
         cwd: Path,
         check: bool,
     ) -> subprocess.CompletedProcess[str]:
-        result_path.parent.mkdir(parents=True)
-        result_path.write_text("{not-json}\n", encoding="utf-8")
+        _output_from_argv(argv, cwd).write_text("{not-json}\n", encoding="utf-8")
         return subprocess.CompletedProcess(argv, 0)
 
     with pytest.raises(EvalError, match="invalid JSON"):
@@ -410,7 +451,6 @@ def test_eval_runner_rejects_non_object_result(
 ) -> None:
     """The runner should require a JSON object result payload."""
     _write_onnx_artifact(tmp_path)
-    result_path = tmp_path / "benchmarks" / "results" / "lite_scorer_v2_eval.json"
     _patch_eval_plan(monkeypatch, command=["evaluate"])
 
     def write_list_result(
@@ -419,8 +459,7 @@ def test_eval_runner_rejects_non_object_result(
         cwd: Path,
         check: bool,
     ) -> subprocess.CompletedProcess[str]:
-        result_path.parent.mkdir(parents=True)
-        result_path.write_text("[]\n", encoding="utf-8")
+        _output_from_argv(argv, cwd).write_text("[]\n", encoding="utf-8")
         return subprocess.CompletedProcess(argv, 0)
 
     with pytest.raises(EvalError, match="result must be a JSON object"):
@@ -433,7 +472,6 @@ def test_eval_runner_rejects_result_missing_required_fields(
 ) -> None:
     """The runner should report all missing required evaluator fields."""
     _write_onnx_artifact(tmp_path)
-    result_path = tmp_path / "benchmarks" / "results" / "lite_scorer_v2_eval.json"
     _patch_eval_plan(monkeypatch, command=["evaluate"])
 
     def write_incomplete_result(
@@ -443,8 +481,9 @@ def test_eval_runner_rejects_result_missing_required_fields(
         check: bool,
     ) -> subprocess.CompletedProcess[str]:
         payload = {"heldout_eval_rows": 1000}
-        result_path.parent.mkdir(parents=True)
-        result_path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+        _output_from_argv(argv, cwd).write_text(
+            json.dumps(payload) + "\n", encoding="utf-8"
+        )
         return subprocess.CompletedProcess(argv, 0)
 
     with pytest.raises(
@@ -486,7 +525,6 @@ def test_eval_runner_rejects_invalid_numeric_result_values(
 ) -> None:
     """The runner should fail closed on invalid evaluator metric values."""
     _write_onnx_artifact(tmp_path)
-    result_path = tmp_path / "benchmarks" / "results" / "lite_scorer_v2_eval.json"
     _patch_eval_plan(monkeypatch, command=["evaluate"])
 
     def write_result(
@@ -495,7 +533,7 @@ def test_eval_runner_rejects_invalid_numeric_result_values(
         cwd: Path,
         check: bool,
     ) -> subprocess.CompletedProcess[str]:
-        _write_eval_result(result_path, payload)
+        _write_eval_result(_output_from_argv(argv, cwd), payload)
         return subprocess.CompletedProcess(argv, 0)
 
     with pytest.raises(EvalError, match=message):
