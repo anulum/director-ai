@@ -115,6 +115,7 @@ def _write_eval_result(
         "heldout_eval_balanced_accuracy": 0.71,
         "heldout_eval_rows": 1000,
         "heldout_eval_threshold": 0.53,
+        "heldout_eval_threshold_source": "provided",
         "latency_p50_ms": 2.4,
         "latency_p95_ms": 4.8,
         "latency_sample_count": 100,

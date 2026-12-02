@@ -19,7 +19,7 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 if TYPE_CHECKING:
     from director_ai.core.scoring.distilled_scorer import (
@@ -59,6 +59,7 @@ class LiteScorerV2EvalResult:
     latency_p50_ms: float
     latency_p95_ms: float
     heldout_eval_dataset_sha256: str | None = None
+    heldout_eval_threshold_source: Literal["provided", "selected"] | None = None
 
 
 def _row_error(path: Path, line_number: int, message: str) -> str:
@@ -275,10 +276,11 @@ def _measure_latency(
 
 
 def _result_payload(result: LiteScorerV2EvalResult) -> dict[str, Any]:
-    """Keep the optional digest absent in legacy diagnostic output."""
+    """Omit missing provenance fields from diagnostic and legacy results."""
     payload = asdict(result)
-    if result.heldout_eval_dataset_sha256 is None:
-        del payload["heldout_eval_dataset_sha256"]
+    for field in ("heldout_eval_dataset_sha256", "heldout_eval_threshold_source"):
+        if payload[field] is None:
+            del payload[field]
     return payload
 
 
@@ -396,6 +398,7 @@ def evaluate_lite_scorer_v2(
         latency_p50_ms=latency_p50_ms,
         latency_p95_ms=latency_p95_ms,
         heldout_eval_dataset_sha256=dataset_sha256,
+        heldout_eval_threshold_source="selected" if threshold is None else "provided",
     )
     if output is not None:
         _write_result(output, result)

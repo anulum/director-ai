@@ -108,6 +108,7 @@ def _write_eval_result(
                 "heldout_eval_rows": 1500,
                 "heldout_eval_balanced_accuracy": 0.8125,
                 "heldout_eval_threshold": 0.57,
+                "heldout_eval_threshold_source": "provided",
                 "latency_sample_count": 300,
                 "latency_p50_ms": 2.9,
                 "latency_p95_ms": 5.7,
@@ -368,6 +369,7 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
     assert packet["model_card_sha256"] == _sha256(model_card)
     assert packet["benchmark_claim_review_sha256"] == _sha256(claim_review)
     assert packet["heldout_eval_rows"] == 1500
+    assert packet["heldout_eval_threshold_source"] == "provided"
     assert packet["heldout_eval_balanced_accuracy"] == 0.8125
     assert packet["latency_sample_count"] == 300
     assert packet["latency_p95_ms"] == 5.7
@@ -474,6 +476,37 @@ def _assert_frozen_threshold_checked(
         )
     manifest.write_bytes(original)
     assert packet.read_bytes() == original_packet
+
+    for source in ("selected", None):
+        payload = json.loads(original_result)
+        line = b'heldout_eval_threshold_source = "provided"\n'
+        if source is None:
+            del payload["heldout_eval_threshold_source"]
+            changed_packet = original_packet.replace(line, b"")
+        else:
+            payload["heldout_eval_threshold_source"] = source
+            changed_packet = original_packet.replace(
+                line, line.replace(b"provided", b"selected")
+            )
+        result.write_text(json.dumps(payload), encoding="utf-8")
+        _assert_refused(record, "heldout_eval_threshold_source", "provided")
+        assert packet.read_bytes() == original_packet
+        packet.write_bytes(changed_packet)
+        _assert_refused(release, "heldout_eval_threshold_source", "provided")
+        packet.write_bytes(original_packet)
+
+    index = record.index("--run-manifest")
+    diagnostic = [*record[:index], *record[index + 2 :]]
+    for raw, message in (
+        (False, "must be a string"),
+        ("unknown", "must be provided or selected"),
+    ):
+        payload = json.loads(original_result)
+        payload["heldout_eval_threshold_source"] = raw
+        result.write_text(json.dumps(payload), encoding="utf-8")
+        _assert_refused(diagnostic, f"heldout_eval_threshold_source {message}")
+        assert packet.read_bytes() == original_packet
+    result.write_bytes(original_result)
 
 
 def _pin_release_evaluation(root: Path, manifest: Path, result: Path) -> None:

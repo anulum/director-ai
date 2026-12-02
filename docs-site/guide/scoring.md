@@ -205,9 +205,13 @@ exact decision threshold. For independent release evaluation, obtain the
 threshold on separate calibration data and pass the reported value to
 `--threshold` without rounding.
 Set `evaluation_threshold` in the run manifest to use that same value through
-the guarded workflow. The runner, recorder and recorded-evidence validator
-refuse a result with a different threshold. With the field omitted, the
-guarded evaluator selects a threshold on its input for diagnostics.
+the guarded workflow. The evaluator writes
+`heldout_eval_threshold_source = "provided"` for an explicit threshold and
+`"selected"` for a threshold fitted on the evaluation input. The recorder
+preserves this field. The runner, recorder and strict validator require both
+an exact threshold match and `"provided"` when the plan freezes a threshold.
+Rerun older evaluations with the frozen threshold to qualify their results.
+Without a frozen threshold, the guarded evaluator selects one for diagnostics.
 Pin the approved JSONL bytes with `heldout_eval_dataset_sha256` in the same
 manifest. This uses the supplied corpus directly. The evaluator checks the
 digest before it parses the rows, and the guarded runner and evidence tools

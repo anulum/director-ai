@@ -445,6 +445,7 @@ def test_lite_scorer_v2_eval_main_prints_success_json(
     assert payload == {
         "balanced_accuracy": 1.0,
         "dataset": dataset.as_posix(),
+        "heldout_eval_threshold_source": "provided",
         "latency_p50_ms": payload["latency_p50_ms"],
         "latency_p95_ms": payload["latency_p95_ms"],
         "latency_sample_count": 2,

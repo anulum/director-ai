@@ -115,6 +115,7 @@ def _write_uv_eval_shim(
     wrong_binding: bool = False,
     invalid_latency: bool = False,
     optional_metrics: str = "",
+    threshold_source: str | None = "provided",
     exit_code: int = 0,
     after_write: str = "",
 ) -> Path:
@@ -141,6 +142,8 @@ output.parent.mkdir(parents=True, exist_ok=True)
 artifact = pathlib.Path(sys.argv[sys.argv.index("--onnx-artifact") + 1])
 binding = json.loads((artifact.parent / "director_onnx_manifest.json").read_text())
 binding.pop("schema")
+source = __THRESHOLD_SOURCE__
+threshold_provenance = {"heldout_eval_threshold_source": source} if source is not None else {}
 result = json.dumps({
     "heldout_eval_balanced_accuracy": 0.71,
     "heldout_eval_rows": 1000,
@@ -149,6 +152,7 @@ result = json.dumps({
     "latency_p95_ms": 4.8,
     "latency_sample_count": 100,
     "onnx_binding": binding,
+    **threshold_provenance,
 })
 result = result[:-1] + __OPTIONAL_METRICS__ + "}"
 print(result, flush=True)
@@ -161,6 +165,7 @@ argv_receipt = pathlib.Path("benchmarks/results/lite_scorer_v2_eval_argv.json")
 argv_receipt.parent.mkdir(parents=True, exist_ok=True)
 argv_receipt.write_text(json.dumps(sys.argv[1:]) + "\\n", encoding="utf-8")
 """.replace("__OPTIONAL_METRICS__", repr(optional_metrics))
+        .replace("__THRESHOLD_SOURCE__", repr(threshold_source))
         .replace("__EXIT_CODE__", str(exit_code))
         .replace("__AFTER_WRITE__", after_write),
         encoding="utf-8",
@@ -375,35 +380,46 @@ def test_lite_scorer_v2_eval_runner_cli_rejects_missing_onnx(
 
 
 @pytest.mark.parametrize(
-    ("frozen", "metrics", "mismatch"),
+    ("frozen", "metrics", "source", "error"),
     [
-        (0.53, "", None),
-        (0.53, ', "threshold": 0.53', None),
-        (0.5300000000000001, "", "heldout_eval_threshold"),
-        (0.53, ', "threshold": 0.5300000000000001', "threshold"),
+        (0.53, "", "provided", None),
+        (0.53, ', "threshold": 0.53', "provided", None),
+        (
+            0.5300000000000001,
+            "",
+            "provided",
+            "heldout_eval_threshold does not match the run plan evaluation_threshold",
+        ),
+        (
+            0.53,
+            ', "threshold": 0.5300000000000001',
+            "provided",
+            "threshold does not match the run plan evaluation_threshold",
+        ),
+        (0.53, "", "selected", "heldout_eval_threshold_source must be provided"),
+        (0.53, "", None, "heldout_eval_threshold_source must be provided"),
     ],
 )
 def test_lite_scorer_v2_runner_binds_frozen_threshold(
-    tmp_path: Path, frozen: float, metrics: str, mismatch: str | None
+    tmp_path: Path, frozen: float, metrics: str, source: str | None, error: str | None
 ) -> None:
-    """Issue a receipt only for a child result at the requested threshold."""
+    """Issue a receipt only for an evaluation that received the planned threshold."""
     _write_training_inputs(tmp_path)
     manifest = _write_run_manifest(tmp_path)
     with manifest.open("a", encoding="utf-8") as stream:
         stream.write(f"\nevaluation_threshold = {frozen!r}\n")
     _write_onnx_artifact(tmp_path)
-    shim_dir = _write_uv_eval_shim(tmp_path, optional_metrics=metrics)
+    shim_dir = _write_uv_eval_shim(
+        tmp_path, optional_metrics=metrics, threshold_source=source
+    )
     env = {**os.environ, "PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}"}
 
     result = _run_eval_cli(tmp_path, manifest=manifest, env=env)
 
-    if mismatch is not None:
+    if error is not None:
         assert result.returncode == 1
         assert not result.stdout
-        assert (
-            f"{mismatch} does not match the run plan evaluation_threshold"
-            in result.stderr
-        )
+        assert error in result.stderr
         return
     assert result.returncode == 0, result.stderr
     command = json.loads(result.stdout)["command"]

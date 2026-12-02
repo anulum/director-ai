@@ -105,9 +105,11 @@ The evaluator requires finite supportedness scores, thresholds and timing
 samples. Its JSON preserves the decision threshold at full precision so an
 independent test can reuse the exact value from a separate calibration run.
 Set `evaluation_threshold` in the run manifest to pass that value to the
-guarded evaluator. The runner, recorder and recorded-evidence validator check
-the reported threshold against the manifest. The default plan selects a
-threshold on the supplied input for diagnostics.
+guarded evaluator. The JSON and recorded evidence identify the threshold
+source in `heldout_eval_threshold_source`. A frozen plan requires the exact
+threshold and the `"provided"` source at each gate. The default plan selects
+a threshold on the supplied input and marks it `"selected"` for diagnostics.
+Rerun an older evaluation with the frozen threshold before strict validation.
 Set `heldout_eval_dataset_sha256` to the frozen JSONL file's SHA-256 in the
 run manifest. The planner uses that file directly and omits the cohort build
 step. The evaluator verifies the bytes it parses, and the runner, recorder

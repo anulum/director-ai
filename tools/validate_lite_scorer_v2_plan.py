@@ -252,6 +252,12 @@ def _validate_recorded_evidence(
         )
 
     if packet["heldout_eval_status"] in RECORDED_STATUS:
+        if "heldout_eval_threshold_source" in packet and packet[
+            "heldout_eval_threshold_source"
+        ] not in ("provided", "selected"):
+            errors.append(
+                f"{label}: heldout_eval_threshold_source must be provided or selected"
+            )
         errors.extend(
             _require_string(
                 packet, label, "heldout_eval_status", "heldout_eval_dataset"

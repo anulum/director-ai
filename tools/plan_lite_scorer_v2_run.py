@@ -514,7 +514,7 @@ def build_lite_scorer_v2_run_plan(
 def require_planned_evaluation_threshold(
     plan: Mapping[str, object], evaluation: Mapping[str, object]
 ) -> None:
-    """Require every reported threshold to match the frozen plan value."""
+    """Verify the supplied threshold and its origin against the frozen plan value."""
     expected = plan.get("evaluation_threshold")
     if expected is None:
         return
@@ -527,6 +527,10 @@ def require_planned_evaluation_threshold(
             raise ValueError(
                 f"{field} does not match the run plan evaluation_threshold"
             )
+    if evaluation.get("heldout_eval_threshold_source") != "provided":
+        raise ValueError(
+            "heldout_eval_threshold_source must be provided for a frozen evaluation_threshold"
+        )
 
 
 def require_planned_evaluation_dataset(

@@ -170,7 +170,7 @@ def _run_eval_cli(
     dataset: Path,
     model_dir: Path,
     output: Path | None = None,
-    threshold: str = "0.5",
+    threshold: str | None = "0.5",
     expected_model: Path | None = None,
     no_onnx: bool = False,
     int8_range: str | None = None,
@@ -189,6 +189,7 @@ def _run_eval_cli(
     binding_flag = ["--onnx-artifact", str(expected_model)] if expected_model else []
     output_flag = ["--output", str(output)] if output is not None else []
     range_flag = ["--int8-range", int8_range] if int8_range is not None else []
+    threshold_flag = ["--threshold", threshold] if threshold is not None else []
     return subprocess.run(
         [
             sys.executable,
@@ -201,8 +202,7 @@ def _run_eval_cli(
             *range_flag,
             *cohort_args,
             *(["--no-onnx"] if no_onnx else []),
-            "--threshold",
-            threshold,
+            *threshold_flag,
             "--latency-sample-count",
             "4",
             *output_flag,
@@ -289,8 +289,13 @@ def test_lite_scorer_v2_eval_real_surface_declares_protocol_fake() -> None:
     assert "backfire-kernel" in category
 
 
+@pytest.mark.parametrize(
+    ("threshold", "source"), [("0.5", "provided"), (None, "selected")]
+)
 def test_lite_scorer_v2_eval_cli_scores_dataset_and_writes_result(
     tmp_path: Path,
+    threshold: str | None,
+    source: str,
 ) -> None:
     """The production evaluator CLI should score JSONL data end to end."""
     dataset = tmp_path / "heldout.jsonl"
@@ -303,6 +308,7 @@ def test_lite_scorer_v2_eval_cli_scores_dataset_and_writes_result(
         dataset=dataset,
         model_dir=model_dir,
         output=output,
+        threshold=threshold,
     )
 
     assert result.returncode == 0
@@ -311,6 +317,7 @@ def test_lite_scorer_v2_eval_cli_scores_dataset_and_writes_result(
     assert stdout_payload == {
         "balanced_accuracy": 1.0,
         "dataset": dataset.as_posix(),
+        "heldout_eval_threshold_source": source,
         "latency_p50_ms": stdout_payload["latency_p50_ms"],
         "latency_p95_ms": stdout_payload["latency_p95_ms"],
         "latency_sample_count": 4,
@@ -327,6 +334,7 @@ def test_lite_scorer_v2_eval_cli_scores_dataset_and_writes_result(
     assert output_payload["heldout_eval_rows"] == 4
     assert output_payload["heldout_eval_balanced_accuracy"] == 1.0
     assert output_payload["heldout_eval_threshold"] == 0.5
+    assert output_payload["heldout_eval_threshold_source"] == source
     assert output_payload["latency_sample_count"] == 4
     assert "public_score_claim" not in output_payload
 

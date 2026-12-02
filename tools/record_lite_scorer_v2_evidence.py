@@ -85,6 +85,7 @@ class EvidenceRecord:
     output: Path = DEFAULT_EVIDENCE_PACKET
     onnx_binding: OnnxArtifactEvidence | None = None
     heldout_eval_dataset_sha256: str | None = None
+    heldout_eval_threshold_source: str | None = None
 
 
 def _sha256(path: Path) -> str:
@@ -277,6 +278,13 @@ def _render_packet(root: Path, record: EvidenceRecord) -> str:
             (
                 "heldout_eval_dataset_sha256",
                 _toml_string(record.heldout_eval_dataset_sha256),
+            )
+        )
+    if record.heldout_eval_threshold_source is not None:
+        fields.append(
+            (
+                "heldout_eval_threshold_source",
+                _toml_string(record.heldout_eval_threshold_source),
             )
         )
     # REUSE-IgnoreStart
@@ -486,6 +494,11 @@ def record_lite_scorer_v2_evidence_from_eval_result(
     digest = payload.get("heldout_eval_dataset_sha256")
     if "heldout_eval_dataset_sha256" in payload and not isinstance(digest, str):
         errors.append(f"{eval_result}: heldout_eval_dataset_sha256 must be a string")
+    threshold_source = payload.get("heldout_eval_threshold_source")
+    if "heldout_eval_threshold_source" in payload and not isinstance(
+        threshold_source, str
+    ):
+        errors.append(f"{eval_result}: heldout_eval_threshold_source must be a string")
     if errors:
         return errors
 
@@ -508,6 +521,9 @@ def record_lite_scorer_v2_evidence_from_eval_result(
         output=output,
         onnx_binding=binding,
         heldout_eval_dataset_sha256=digest if isinstance(digest, str) else None,
+        heldout_eval_threshold_source=(
+            threshold_source if isinstance(threshold_source, str) else None
+        ),
     )
     return record_lite_scorer_v2_evidence(root, record)
 
