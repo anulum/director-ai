@@ -28,6 +28,11 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from urllib.parse import urlparse
 
+from training.distillation_run_receipt import (
+    VERTEX_RESULT,
+    write_vertex_checkpoint_result,
+)
+
 
 @dataclass
 class LiteScorerV2VertexConfig:
@@ -161,7 +166,11 @@ def upload_prefix(source: Path, uri: str) -> None:
     bucket_name, prefix = _split_gcs_uri(uri)
     client = storage.Client()
     bucket = client.bucket(bucket_name)
-    for path in sorted(item for item in source.rglob("*") if item.is_file()):
+    files = sorted(
+        (path for path in source.rglob("*") if path.is_file()),
+        key=lambda path: (path == source / VERTEX_RESULT, path),
+    )
+    for path in files:
         name = f"{prefix}/{path.relative_to(source).as_posix()}"
         bucket.blob(name).upload_from_filename(path)
 
@@ -297,9 +306,6 @@ def _run_staged_training(
     result_code = selected_train_main(argv)
     if result_code != 0:
         raise RuntimeError(f"training failed with exit code {result_code}")
-    if not (output_dir / "model.safetensors").exists():
-        raise FileNotFoundError(f"missing trained model artifact in {output_dir}")
-
     result: dict[str, object] = {
         "status": "recorded",
         "public_score_claim": False,
@@ -316,10 +322,7 @@ def _run_staged_training(
             for key, value in asdict(replace(config, work_dir=work_dir)).items()
         },
     }
-    (output_dir / "vertex_run_result.json").write_text(
-        json.dumps(result, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    result = write_vertex_checkpoint_result(output_dir, result)
     upload_prefix(output_dir, config.output_uri)
     return result
 

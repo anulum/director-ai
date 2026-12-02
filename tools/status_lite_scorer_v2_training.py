@@ -27,7 +27,9 @@ if __package__ in {None, ""}:
 from training.distillation_run_receipt import (
     CHECKPOINT_RECEIPT,
     STUDENT_WEIGHTS,
+    VERTEX_RESULT,
     verify_checkpoint_receipt,
+    verify_vertex_checkpoint_result,
 )
 
 RUN_ROOT = Path(".coordination/runs/DIRECTOR-AI")
@@ -188,7 +190,21 @@ def inspect_lite_scorer_v2_training(
     state = _state(running=running, exit_code=exit_code)
     checkpoint: dict[str, str] | None = None
     checkpoint_error: str | None = None
-    if state == "completed":
+    vertex_result = inspected_run_dir / VERTEX_RESULT
+    if (
+        run_dir is not None
+        and not (inspected_run_dir / "train.log").exists()
+        and vertex_result.is_file()
+    ):
+        try:
+            checkpoint = verify_vertex_checkpoint_result(
+                vertex_result, root / train_output_dir
+            )
+            state = "completed"
+        except (OSError, ValueError) as exc:
+            checkpoint_error = str(exc)
+            state = "failed"
+    elif state == "completed":
         try:
             checkpoint = verify_checkpoint_receipt(
                 inspected_run_dir / CHECKPOINT_RECEIPT, root / train_output_dir
@@ -228,7 +244,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--run-dir",
         type=Path,
-        help="Specific run directory; defaults to latest Lite Scorer v2 training run",
+        help="Local run directory or explicit directory holding a Vertex result",
     )
     return parser
 

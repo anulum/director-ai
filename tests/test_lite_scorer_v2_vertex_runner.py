@@ -264,7 +264,14 @@ def test_vertex_runner_downloads_trains_and_uploads(
         train_calls.append(argv)
         output = Path(argv[argv.index("--output-dir") + 1])
         output.mkdir(parents=True)
-        (output / "model.safetensors").write_bytes(b"student")
+        for name in (
+            "config.json",
+            "final_metrics.json",
+            "model.safetensors",
+            "tokenizer_config.json",
+            "training_run_manifest.json",
+        ):
+            (output / name).write_text(name, encoding="utf-8")
         return 0
 
     result = run_vertex_training(
@@ -305,6 +312,9 @@ def test_vertex_runner_downloads_trains_and_uploads(
     assert recorded["config"]["work_dir"] == work_dir.as_posix()
     assert recorded["official_score_claim"] is False
     assert recorded["benchmark_eligible"] is False
+    assert set(recorded["checkpoint_sha256"]) == {
+        path.name for path in output.iterdir() if path != result_file
+    }
 
 
 def test_vertex_runner_requires_cuda_before_downloading_when_configured(

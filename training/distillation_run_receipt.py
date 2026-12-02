@@ -25,6 +25,8 @@ from pathlib import Path
 _AT_FDCWD = -100
 _RENAME_EXCHANGE = 2
 CHECKPOINT_RECEIPT = "checkpoint_receipt.json"
+VERTEX_RESULT = "vertex_run_result.json"
+_VERTEX_CHECKPOINT_SCHEMA = "director-ai.vertex-checkpoint.v1"
 STUDENT_WEIGHTS = "model.safetensors"
 _REQUIRED_CHECKPOINT_FILES = {
     STUDENT_WEIGHTS,
@@ -183,5 +185,41 @@ def verify_checkpoint_receipt(receipt: Path, output_dir: Path) -> dict[str, str]
     if recorded != _receipt_payload(receipt, digests):
         raise ValueError(
             "checkpoint receipt does not match this run and its output files"
+        )
+    return digests
+
+
+def write_vertex_checkpoint_result(
+    output_dir: Path, metadata: dict[str, object]
+) -> dict[str, object]:
+    """Write the transport record after binding all finished checkpoint files."""
+    result = {
+        **metadata,
+        "checkpoint_schema": _VERTEX_CHECKPOINT_SCHEMA,
+        "checkpoint_sha256": _checkpoint_digests(output_dir),
+    }
+    with (output_dir / VERTEX_RESULT).open("x", encoding="utf-8") as stream:
+        stream.write(json.dumps(result, indent=2, sort_keys=True) + "\n")
+    return result
+
+
+def verify_vertex_checkpoint_result(
+    result_path: Path, output_dir: Path
+) -> dict[str, str]:
+    """Verify a transported checkpoint against its separate Vertex record."""
+    try:
+        result: object = json.loads(result_path.read_text(encoding="utf-8"))
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(f"{result_path}: invalid Vertex checkpoint JSON") from exc
+    if (
+        not isinstance(result, dict)
+        or result.get("status") != "recorded"
+        or result.get("checkpoint_schema") != _VERTEX_CHECKPOINT_SCHEMA
+    ):
+        raise ValueError(f"{result_path}: missing or invalid Vertex checkpoint record")
+    digests = _checkpoint_digests(output_dir)
+    if result.get("checkpoint_sha256") != digests:
+        raise ValueError(
+            f"{result_path}: Vertex record does not match its checkpoint files"
         )
     return digests

@@ -329,7 +329,22 @@ each job. The `vertex_run_result.json` receipt records the effective work
 directory and the local student output directory. To retain files in a
 particular location when running the container, pass `--work-dir` with a
 separate operator-controlled directory for each job. The runner uploads
-the student outputs to the configured GCS output prefix.
+the complete student checkpoint to a fresh GCS output prefix, followed by
+`vertex_run_result.json`. The result records SHA-256 for each checkpoint
+file and is required for guarded ONNX export.
+
+Copy the checkpoint into the run manifest's `train_output_dir` and move
+`vertex_run_result.json` into a separate, dedicated run directory. Supply
+that directory through `--run-dir` to check readiness and export the model.
+
+```bash
+uv run --frozen python tools/status_lite_scorer_v2_training.py . --run-dir "$VERTEX_RUN_DIR"
+uv run --frozen python tools/run_lite_scorer_v2_export.py . --run-dir "$VERTEX_RUN_DIR"
+```
+
+The status tool checks the full transferred checkpoint against the result.
+Earlier Vertex results without checkpoint digests require a fresh run for
+this workflow.
 
 ## Result schema
 

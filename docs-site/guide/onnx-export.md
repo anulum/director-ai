@@ -94,6 +94,10 @@ values are refused before planning the run or loading training inputs.
 Vertex holds an exclusive lock on its local workspace until upload finishes.
 An explicit `--work-dir` can contain operator files, but its `data`,
 `teacher`, `student-base`, and `student-output` paths must be unused.
+For guarded export of a Vertex run, place its checkpoint in the manifest's
+`train_output_dir` and move the uploaded `vertex_run_result.json` into a
+separate directory. Pass that directory through `--run-dir` to the status
+and export commands. The result binds each checkpoint file by SHA-256.
 Use a fresh workspace for a retry so the previous run's files remain available.
 
 Distillation aligns named teacher outputs to the dataset's entailment,

@@ -627,6 +627,147 @@ def test_vertex_distillation_uses_each_runs_dataset(
     assert workspaces[config.data_uri] != workspaces[second.data_uri]
 
 
+def test_vertex_distillation_transfers_a_verified_checkpoint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Use real Vertex distillation outputs for explicit checkpoint readiness."""
+    import numpy as np
+    import torch
+    from datasets import Dataset, DatasetDict
+    from transformers import BertConfig, BertForSequenceClassification, BertTokenizer
+
+    from training.lite_scorer_v2_vertex_runner import (
+        LiteScorerV2VertexConfig,
+        run_vertex_training,
+    )
+
+    model = tmp_path / "base"
+    vocab = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", "train", "test", "claim"]
+    tokenizer = BertTokenizer(vocab={word: index for index, word in enumerate(vocab)})
+    params = BertConfig(
+        vocab_size=len(vocab),
+        hidden_size=4,
+        num_hidden_layers=1,
+        num_attention_heads=1,
+        intermediate_size=4,
+    )
+    params.num_labels = 3
+    BertForSequenceClassification.from_pretrained(
+        None, config=params, state_dict={}
+    ).save_pretrained(model)
+    tokenizer.save_pretrained(model)
+    data = tmp_path / "data"
+    row = {"hypothesis": "claim", "label": 0, "source": "halueval_summarization"}
+    DatasetDict(
+        {
+            "train": Dataset.from_list([{**row, "premise": "train"}]),
+            "eval": Dataset.from_list([{**row, "premise": "test"}]),
+        }
+    ).save_to_disk(data)
+
+    evaluation_root = tmp_path / "evaluator"
+    student = evaluation_root / "student"
+    run_dir = evaluation_root / "vertex-run"
+    run_dir.mkdir(parents=True)
+    manifest = evaluation_root / "manifest.toml"
+    manifest.write_text(
+        'train_output_dir = "student"\nstudent_artifact = "student/model.safetensors"\n',
+        encoding="utf-8",
+    )
+
+    def download(uri: str, destination: Path) -> None:
+        """Copy actual Arrow or model files across the storage boundary."""
+        shutil.copytree(data if uri.endswith("/data") else model, destination)
+
+    def upload(source: Path, _uri: str) -> None:
+        """Transfer output to the isolated export consumer and retain its record."""
+        shutil.copytree(source, student)
+        (student / "vertex_run_result.json").rename(run_dir / "vertex_run_result.json")
+
+    config = LiteScorerV2VertexConfig(
+        data_uri="gs://bucket/vertex/data",
+        teacher_uri="gs://bucket/vertex/teacher",
+        student_uri="gs://bucket/vertex/base",
+        output_uri="gs://bucket/vertex/output",
+        work_dir=tmp_path / "worker",
+        epochs=1,
+        batch_size=1,
+        max_length=16,
+        temperature=3.0,
+        alpha=0.5,
+        learning_rate=2e-5,
+        seed=20260518,
+        eval_limit=1,
+        num_workers=0,
+        device="cpu",
+        summ_target=1,
+        general_target=1,
+    )
+    monkeypatch.delenv("DIRECTOR_REQUIRE_CUDA", raising=False)
+    python_state = random.getstate()
+    numpy_state = np.random.get_state()
+    try:
+        with torch.random.fork_rng(devices=range(torch.cuda.device_count())):
+            vertex = run_vertex_training(
+                config, download_prefix=download, upload_prefix=upload
+            )
+    finally:
+        random.setstate(python_state)
+        np.random.set_state(numpy_state)
+
+    def status() -> dict[str, object]:
+        """Read the maintained CLI's readiness decision for the transferred run."""
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "tools/status_lite_scorer_v2_training.py"),
+                str(evaluation_root),
+                "--manifest",
+                str(manifest),
+                "--run-dir",
+                str(run_dir),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        return cast(dict[str, object], json.loads(result.stdout))
+
+    readiness = status()
+    assert readiness["state"] == "completed"
+    assert readiness["export_ready"] is True
+    assert readiness["training_checkpoint"] == vertex["checkpoint_sha256"]
+    assert readiness["exit_code"] is None
+    assert readiness["public_score_claim"] is False
+
+    metrics = student / "final_metrics.json"
+    original_metrics = metrics.read_bytes()
+    metrics.write_bytes(original_metrics + b"\n")
+    refused = status()
+    assert refused["export_ready"] is False
+    assert "does not match its checkpoint files" in str(refused["checkpoint_error"])
+    metrics.write_bytes(original_metrics)
+
+    record = run_dir / "vertex_run_result.json"
+    legacy = {
+        name: value for name, value in vertex.items() if name != "checkpoint_schema"
+    }
+    invalid_records: tuple[object, ...] = (legacy, {**vertex, "status": "failed"}, [])
+    for invalid in invalid_records:
+        record.write_text(json.dumps(invalid), encoding="utf-8")
+        refused = status()
+        assert refused["export_ready"] is False
+        assert "missing or invalid Vertex checkpoint record" in str(
+            refused["checkpoint_error"]
+        )
+    record.write_text("{", encoding="utf-8")
+    refused = status()
+    assert refused["state"] == "failed"
+    assert refused["export_ready"] is False
+    assert "invalid Vertex checkpoint JSON" in str(refused["checkpoint_error"])
+
+
 def test_distillation_cli_aligns_teacher_label_order(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
