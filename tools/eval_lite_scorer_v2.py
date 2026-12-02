@@ -82,9 +82,17 @@ def _parse_label(value: Any) -> bool | None:
 
 
 def load_lite_scorer_v2_dataset(
-    path: Path, *, expected_sha256: str | None = None
+    path: Path,
+    *,
+    expected_sha256: str | None = None,
+    minimum_rows: int = 1,
+    minimum_sources: int | None = None,
 ) -> tuple[list[EvalRow], list[str]]:
-    """Validate and parse the same bytes that were checked against the digest."""
+    """Parse verified JSONL and enforce any selected corpus minima.
+
+    Source tags are required only when a source minimum is supplied. They
+    describe the author's declared source, with surrounding whitespace removed.
+    """
     if not path.exists():
         return [], [f"{path}: dataset does not exist"]
     content = path.read_bytes()
@@ -95,6 +103,7 @@ def load_lite_scorer_v2_dataset(
         return [], [f"{path}: dataset SHA-256 does not match --dataset-sha256"]
     rows: list[EvalRow] = []
     errors: list[str] = []
+    sources: set[str] = set()
     for line_number, line in enumerate(content.decode("utf-8").splitlines(), 1):
         if not line.strip():
             errors.append(_row_error(path, line_number, "blank lines are not allowed"))
@@ -110,6 +119,12 @@ def load_lite_scorer_v2_dataset(
         premise = raw.get("premise")
         hypothesis = raw.get("hypothesis")
         label = _parse_label(raw.get("label"))
+        if minimum_sources is not None:
+            source = raw.get("source")
+            if isinstance(source, str) and source.strip():
+                sources.add(source.strip())
+            else:
+                errors.append(_row_error(path, line_number, "source is required"))
         if not isinstance(premise, str) or not premise.strip():
             errors.append(
                 _row_error(path, line_number, "premise must be a non-empty string")
@@ -140,6 +155,12 @@ def load_lite_scorer_v2_dataset(
             )
     if not errors and not rows:
         errors.append(f"{path}: dataset must contain at least one row")
+    if not errors and len(rows) < minimum_rows:
+        errors.append(f"{path}: dataset must contain at least {minimum_rows} rows")
+    if not errors and minimum_sources is not None and len(sources) < minimum_sources:
+        errors.append(
+            f"{path}: dataset must contain at least {minimum_sources} distinct sources"
+        )
     return rows, errors
 
 
@@ -290,6 +311,8 @@ def evaluate_lite_scorer_v2(
     clock: Callable[[], float] = time.perf_counter,
     output: Path | None = None,
     dataset_sha256: str | None = None,
+    minimum_rows: int = 1,
+    minimum_sources: int | None = None,
 ) -> LiteScorerV2EvalResult:
     """Measure a scorer's balanced accuracy and inference latency.
 
@@ -310,6 +333,10 @@ def evaluate_lite_scorer_v2(
         Destination for the resulting JSON, when requested.
     dataset_sha256 : str or None
         Expected SHA-256 of the raw evaluation JSONL, when pinned.
+    minimum_rows : int
+        Minimum number of evaluation examples.
+    minimum_sources : int or None
+        Minimum number of distinct source tags, or None for untagged input.
 
     Returns
     -------
@@ -323,7 +350,12 @@ def evaluate_lite_scorer_v2(
     """
     if threshold is not None and not 0.0 <= threshold <= 1.0:
         raise ValueError("threshold must be in [0, 1]")
-    rows, errors = load_lite_scorer_v2_dataset(dataset, expected_sha256=dataset_sha256)
+    rows, errors = load_lite_scorer_v2_dataset(
+        dataset,
+        expected_sha256=dataset_sha256,
+        minimum_rows=minimum_rows,
+        minimum_sources=minimum_sources,
+    )
     if errors:
         raise ValueError("; ".join(errors))
     labels = [row.label for row in rows]
@@ -370,6 +402,14 @@ def evaluate_lite_scorer_v2(
     return result
 
 
+def _positive_int(raw: str) -> int:
+    """Convert an argument to a strictly positive integer."""
+    value = int(raw)
+    if value < 1:
+        raise argparse.ArgumentTypeError("expected a positive integer")
+    return value
+
+
 def _build_parser() -> argparse.ArgumentParser:
     """Build the evaluator command-line parser."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -377,6 +417,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--dataset-sha256", help="Require this SHA-256 of the evaluation JSONL bytes"
     )
+    parser.add_argument("--minimum-rows", type=_positive_int, default=1)
+    parser.add_argument("--minimum-sources", type=_positive_int)
     parser.add_argument("--model-path", required=True)
     parser.add_argument(
         "--onnx-artifact",
@@ -423,6 +465,8 @@ def main(argv: list[str] | None = None) -> int:
             threshold=args.threshold,
             latency_sample_count=args.latency_sample_count,
             dataset_sha256=args.dataset_sha256,
+            minimum_rows=args.minimum_rows,
+            minimum_sources=args.minimum_sources,
         )
         evidence = scorer.onnx_evidence if args.onnx_artifact is not None else None
         if (

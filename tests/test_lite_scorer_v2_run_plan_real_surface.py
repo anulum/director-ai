@@ -297,6 +297,8 @@ def test_run_planner_cli_validates_cohort_digest(
     options = _command_argv(commands[2])
     assert options[options.index("--dataset-sha256") + 1] == expected
     assert plan["heldout_eval_dataset_sha256"] == expected
+    assert options[options.index("--minimum-rows") + 1] == "1000"
+    assert options[options.index("--minimum-sources") + 1] == "5"
     assert validate_lite_scorer_v2_run_manifest(
         tmp_path, manifest, require_local_inputs=True
     ) == [

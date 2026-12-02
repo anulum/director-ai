@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import json
 import re
+import runpy
 import sys
 import tomllib
 from collections.abc import Mapping
@@ -411,7 +412,14 @@ def _build_commands(
         evaluate.extend(["--threshold", _float_arg(data, "evaluation_threshold")])
     if "heldout_eval_dataset_sha256" in data:
         evaluate.extend(
-            ["--dataset-sha256", _path(data, "heldout_eval_dataset_sha256")]
+            [
+                "--dataset-sha256",
+                _path(data, "heldout_eval_dataset_sha256"),
+                "--minimum-rows",
+                _int_arg(data, "heldout_target_rows"),
+                "--minimum-sources",
+                _int_arg(data, "heldout_min_sources"),
+            ]
         )
     if data["quantise_onnx"] is True:
         evaluate.extend(
@@ -496,6 +504,9 @@ def build_lite_scorer_v2_run_plan(
     for field in ("evaluation_threshold", "heldout_eval_dataset_sha256"):
         if field in data:
             plan[field] = data[field]
+    if "heldout_eval_dataset_sha256" in data:
+        plan["heldout_target_rows"] = data["heldout_target_rows"]
+        plan["heldout_min_sources"] = data["heldout_min_sources"]
     return plan, []
 
 
@@ -536,9 +547,27 @@ def require_planned_evaluation_dataset(
         supplied = evaluation.get(field)
         if not isinstance(supplied, str) or (root / supplied).resolve() != target:
             raise ValueError(f"{field} does not match the run plan cohort path")
-    with dataset.open("rb") as stream:
-        if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
-            raise ValueError("cohort file SHA-256 does not match the run plan")
+    if expected is None:
+        with dataset.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                raise ValueError("cohort file SHA-256 does not match the run plan")
+        return
+    evaluator = runpy.run_path(str(Path(__file__).with_name("eval_lite_scorer_v2.py")))
+    rows, errors = evaluator["load_lite_scorer_v2_dataset"](
+        dataset,
+        expected_sha256=digest,
+        minimum_rows=plan["heldout_target_rows"],
+        minimum_sources=plan["heldout_min_sources"],
+    )
+    if errors:
+        raise ValueError("; ".join(errors))
+    counts: tuple[str, ...] = ("heldout_eval_rows",)
+    if "rows" in evaluation:
+        counts += ("rows",)
+    for field in counts:
+        value = evaluation.get(field)
+        if type(value) is not int or value != len(rows):
+            raise ValueError(f"{field} does not match the verified cohort size")
 
 
 def inspect_planned_onnx_artifact(

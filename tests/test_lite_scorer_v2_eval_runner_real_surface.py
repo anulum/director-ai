@@ -404,7 +404,10 @@ def test_lite_scorer_v2_runner_binds_frozen_threshold(
         ("changed_digest", "heldout_eval_dataset_sha256 does not match"),
         ("wrong_path", "heldout_eval_dataset does not match"),
         ("wrong_alias", "dataset does not match"),
-        ("changed_file", "cohort file SHA-256 does not match"),
+        ("changed_file", "dataset SHA-256 does not match"),
+        ("too_few_rows", "at least 1000 rows"),
+        ("too_few_sources", "at least 5 distinct sources"),
+        ("wrong_count_alias", "rows does not match the verified cohort size"),
     ],
 )
 def test_lite_scorer_v2_runner_binds_cohort(
@@ -416,13 +419,26 @@ def test_lite_scorer_v2_runner_binds_cohort(
     rel = "benchmarks/heldout/lite_scorer_v2.jsonl"
     dataset = tmp_path / rel
     dataset.parent.mkdir(parents=True, exist_ok=True)
-    content = b'{"premise":"source","hypothesis":"claim","label":true}\n'
+    count = 999 if scenario == "too_few_rows" else 1000
+    sources = 4 if scenario == "too_few_sources" else 5
+    content = "".join(
+        json.dumps(
+            {
+                "premise": f"source excerpt {index}",
+                "hypothesis": f"claim {index}",
+                "label": index % 2 == 0,
+                "source": f"collection-{index % sources}",
+            }
+        )
+        + "\n"
+        for index in range(count)
+    ).encode()
     dataset.write_bytes(content)
     digest = hashlib.sha256(content).hexdigest()
     with manifest.open("a", encoding="utf-8") as stream:
         stream.write(f'\nheldout_eval_dataset_sha256 = "{digest}"\n')
     _write_onnx_artifact(tmp_path)
-    metrics = {
+    metrics: dict[str, str | int] = {
         "heldout_eval_dataset": "replacement.jsonl"
         if scenario == "wrong_path"
         else rel,
@@ -433,8 +449,10 @@ def test_lite_scorer_v2_runner_binds_cohort(
         )
     if scenario != "no_alias":
         metrics["dataset"] = "replacement.jsonl" if scenario == "wrong_alias" else rel
+    if scenario == "wrong_count_alias":
+        metrics["rows"] = 999
     if scenario == "changed_file":
-        dataset.write_bytes(content.replace(b"source", b"edited"))
+        dataset.write_bytes(content.replace(b"source excerpt", b"edited excerpt"))
     shim_dir = _write_uv_eval_shim(
         tmp_path, optional_metrics=", " + json.dumps(metrics)[1:-1]
     )

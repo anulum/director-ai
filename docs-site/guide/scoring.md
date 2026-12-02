@@ -201,7 +201,10 @@ guarded evaluator selects a threshold on its input for diagnostics.
 Pin the approved JSONL bytes with `heldout_eval_dataset_sha256` in the same
 manifest. This uses the supplied corpus directly. The evaluator checks the
 digest before it parses the rows, and the guarded runner and evidence tools
-check the report and local cohort against the plan.
+check the report and local cohort against the plan. The pinned corpus must
+meet the configured row and distinct-source minima, with a nonempty
+`source` tag on each row. The evidence tools also match the reported row
+count to the verified file. Source tags require independent provenance review.
 The evaluator requires finite scores, thresholds and timing samples. The run
 receipt, evidence recorder and plan validator also reject non-finite metric
 values before accepting measurements. The JSON readers validate optional

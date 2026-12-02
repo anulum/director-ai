@@ -174,6 +174,7 @@ def _run_eval_cli(
     expected_model: Path | None = None,
     no_onnx: bool = False,
     int8_range: str | None = None,
+    cohort_args: tuple[str, ...] = (),
 ) -> subprocess.CompletedProcess[str]:
     """Run the production evaluator CLI with local optional-dep protocols."""
     protocol_dir = _write_external_protocol_modules(tmp_path)
@@ -198,6 +199,7 @@ def _run_eval_cli(
             str(model_dir),
             *binding_flag,
             *range_flag,
+            *cohort_args,
             *(["--no-onnx"] if no_onnx else []),
             "--threshold",
             threshold,
@@ -221,6 +223,58 @@ def test_lite_scorer_v2_eval_unit_guard_has_real_surface_companion() -> None:
 
     assert classification == "unit-guard-with-companion"
     assert "tests/test_lite_scorer_v2_eval_real_surface.py" in category
+
+
+@pytest.mark.parametrize(
+    ("minimum_rows", "minimum_sources", "missing_source", "error"),
+    [
+        ("4", "2", False, None),
+        ("5", "2", False, "at least 5 rows"),
+        ("4", "3", False, "at least 3 distinct sources"),
+        ("4", "2", True, "source is required"),
+        ("0", "2", False, "expected a positive integer"),
+    ],
+)
+def test_lite_scorer_v2_eval_cli_enforces_cohort_minima(
+    tmp_path: Path,
+    minimum_rows: str,
+    minimum_sources: str,
+    missing_source: bool,
+    error: str | None,
+) -> None:
+    """Refuse pinned cohorts below the declared minima before writing a result."""
+    dataset = tmp_path / "heldout.jsonl"
+    output = tmp_path / "result.json"
+    _write_dataset(dataset)
+    rows = [json.loads(line) for line in dataset.read_text().splitlines()]
+    for index, row in enumerate(rows):
+        row["source"] = ("release", "deployment", " release ", " deployment ")[index]
+    if missing_source:
+        rows[-1]["source"] = " "
+    content = "".join(json.dumps(row) + "\n" for row in rows).encode()
+    dataset.write_bytes(content)
+    model_dir = _write_model_bundle(tmp_path)
+    result = _run_eval_cli(
+        tmp_path,
+        dataset=dataset,
+        model_dir=model_dir,
+        output=output,
+        cohort_args=(
+            "--dataset-sha256",
+            hashlib.sha256(content).hexdigest(),
+            "--minimum-rows",
+            minimum_rows,
+            "--minimum-sources",
+            minimum_sources,
+        ),
+    )
+    if error is not None:
+        assert result.returncode != 0
+        assert error in result.stderr
+        assert not output.exists()
+    else:
+        assert result.returncode == 0, result.stderr
+        assert json.loads(output.read_text())["heldout_eval_rows"] == 4
 
 
 def test_lite_scorer_v2_eval_real_surface_declares_protocol_fake() -> None:

@@ -394,12 +394,24 @@ def _assert_cohort_digest_checked(
     payload = json.loads(original_result)
     dataset = root / payload["heldout_eval_dataset"]
     dataset.parent.mkdir(parents=True, exist_ok=True)
-    content = b'{"premise":"p","hypothesis":"h","label":true}\n'
+    content = "".join(
+        json.dumps(
+            {
+                "premise": f"source excerpt {index}",
+                "hypothesis": f"claim {index}",
+                "label": index % 2 == 0,
+                "source": f"collection-{index % 5}",
+            }
+        )
+        + "\n"
+        for index in range(payload["heldout_eval_rows"])
+    ).encode()
     dataset.write_bytes(content)
     digest = _sha256(dataset)
-    manifest.write_bytes(
+    pinned_manifest = (
         original_manifest + f'\nheldout_eval_dataset_sha256 = "{digest}"\n'.encode()
     )
+    manifest.write_bytes(pinned_manifest)
     payload["heldout_eval_dataset_sha256"] = digest
     result.write_text(json.dumps(payload), encoding="utf-8")
     for argv in (record, release):
@@ -409,12 +421,31 @@ def _assert_cohort_digest_checked(
         assert completed.returncode == 0, completed.stderr
     recorded = packet.read_bytes()
     assert tomllib.loads(recorded.decode())["heldout_eval_dataset_sha256"] == digest
+    manifest.write_bytes(original_manifest)
+    unpinned_manifest = subprocess.run(
+        release, check=False, capture_output=True, text=True, timeout=8
+    )
+    assert unpinned_manifest.returncode == 0, unpinned_manifest.stderr
+    manifest.write_bytes(pinned_manifest)
 
-    dataset.write_bytes(content.replace(b'"p"', b'"q"'))
     run_manifest_flag = record.index("--run-manifest")
     unplanned = [*record[:run_manifest_flag], *record[run_manifest_flag + 2 :]]
+    payload["heldout_eval_rows"] -= 1
+    result.write_text(json.dumps(payload), encoding="utf-8")
+    _assert_refused(record, "heldout_eval_rows does not match the verified cohort size")
+    payload["heldout_eval_rows"] += 1
+    result.write_text(json.dumps(payload), encoding="utf-8")
+    packet.write_bytes(
+        recorded.replace(b"heldout_eval_rows = 1500", b"heldout_eval_rows = 1499")
+    )
+    _assert_refused(
+        release, "heldout_eval_rows does not match the verified cohort size"
+    )
+    packet.write_bytes(recorded)
+
+    dataset.write_bytes(content.replace(b"source excerpt", b"edited excerpt"))
     for argv in (record, release):
-        _assert_refused(argv, "cohort file SHA-256 does not match the run plan")
+        _assert_refused(argv, "dataset SHA-256 does not match")
     manifest.write_bytes(original_manifest)
     _assert_refused(release, "cohort file SHA-256 does not match the run plan")
     _assert_refused(unplanned, "SHA-256 does not match the evaluation result")
