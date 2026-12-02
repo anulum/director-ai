@@ -284,3 +284,104 @@ def test_heldout_builder_cli_validates_arrow_nli_labels(
         2: False,
     }
     assert manifest.is_file()
+
+
+@pytest.mark.parametrize(
+    ("supported", "unsupported", "minimum_sources", "error"),
+    [
+        (
+            ("common", "common", "support-only"),
+            ("common", "common", "negative-only", "common"),
+            3,
+            None,
+        ),
+        (
+            ("common", "common", "shared-a", "shared-b", "shared-c"),
+            ("common", "common", "shared-a", "shared-b", "shared-c"),
+            4,
+            None,
+        ),
+        (
+            ("exclusive-a", "exclusive-b", "exclusive-c"),
+            ("constant", "constant"),
+            4,
+            "selected rows must contain at least 4 distinct sources",
+        ),
+        (
+            (" common", "common "),
+            ("common", " common "),
+            2,
+            "source rows must contain at least 2 distinct sources",
+        ),
+    ],
+    ids=["exclusive-and-shared", "shared", "label-quota-impossible", "source-aliases"],
+)
+def test_heldout_builder_cli_meets_feasible_source_floor(
+    tmp_path: Path,
+    supported: tuple[str, ...],
+    unsupported: tuple[str, ...],
+    minimum_sources: int,
+    error: str | None,
+) -> None:
+    """Meet the source floor deterministically within the two label quotas."""
+    from datasets import ClassLabel, Dataset
+
+    source = tmp_path / "cohort-source"
+    output = tmp_path / "cohort.jsonl"
+    manifest = output.with_suffix(".toml")
+    rows = [
+        {
+            "premise": f"Premise {label}-{index}",
+            "hypothesis": f"Hypothesis {label}-{index}",
+            "label": label,
+            "source": source_name,
+        }
+        for label, sources in ((0, supported), (2, unsupported))
+        for index, source_name in enumerate(sources)
+    ]
+    Dataset.from_list(rows).cast_column(
+        "label", ClassLabel(names=["entailment", "neutral", "contradiction"])
+    ).save_to_disk(source)
+    output.write_bytes(b"previous cohort")
+    manifest.write_bytes(b"previous manifest")
+    argv = [
+        sys.executable,
+        str(BUILDER),
+        "--source",
+        str(source),
+        "--output",
+        str(output),
+        "--manifest",
+        str(manifest),
+        "--target-rows",
+        "4",
+        "--min-sources",
+        str(minimum_sources),
+        "--seed",
+        "0",
+    ]
+
+    result = _run_command(argv)
+    if error is not None:
+        assert result.returncode == 1
+        assert result.stdout == ""
+        assert result.stderr == f"{error}\n"
+        assert output.read_bytes() == b"previous cohort"
+        assert manifest.read_bytes() == b"previous manifest"
+        return
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    cohort = output.read_bytes()
+    receipt = manifest.read_bytes()
+    records = [json.loads(line) for line in cohort.splitlines()]
+    assert Counter(record["label"] for record in records) == {True: 2, False: 2}
+    sources = Counter(record["source"] for record in records)
+    assert len(sources) >= minimum_sources
+    assert len({record["premise"] for record in records}) == len(records)
+    packet = tomllib.loads(receipt.decode())
+    assert packet["source_counts"] == sources
+    assert packet["sha256"] == hashlib.sha256(cohort).hexdigest()
+    assert _run_command(argv).returncode == 0
+    assert output.read_bytes() == cohort
+    assert manifest.read_bytes() == receipt

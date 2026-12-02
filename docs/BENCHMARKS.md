@@ -151,10 +151,13 @@ and the fail-closed missing-artefact path.
 `tools/build_lite_scorer_v2_heldout.py` builds the held-out JSONL and TOML
 provenance manifest from a local Hugging Face dataset saved on disk. The CLI
 enforces balanced supported/unsupported labels, minimum source diversity, the
-dataset SHA-256, and a deterministic seed. Its real-surface coverage lives in
-`tests/test_lite_scorer_v2_heldout_builder_real_surface.py`, which runs the
-production CLI against a temporary saved dataset and verifies both the emitted
-artefacts and the fail-closed insufficient-source path.
+dataset SHA-256, and a deterministic seed. It trims surrounding whitespace
+from source tags before counting them. If the first draw falls short, it
+reserves distinct source representatives within the two label quotas and
+fills the remaining slots without replacement. It reports a diversity error
+when the source rows and quotas cannot meet the floor. The real-surface
+coverage in `tests/test_lite_scorer_v2_heldout_builder_real_surface.py` verifies
+these cases and the emitted artefacts against a saved dataset.
 
 Before Lite Scorer v2 training, `training/train_distillation.py` skips
 normalized premises shared with the sampled training rows when selecting

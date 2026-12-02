@@ -256,10 +256,12 @@ verify the graph against the selected range. `tools/build_lite_scorer_v2_heldout
 builds the held-out JSONL from
 the local evaluation split with deterministic sampling, balanced supported and
 unsupported labels, source counts, and a SHA-256 provenance manifest.
-That builder expects a Hugging Face dataset saved on disk and fails closed when
-the selected rows cannot satisfy the configured source-diversity floor. Its
-real-surface guard runs the production subprocess against a temporary saved
-dataset and validates the emitted JSONL and TOML manifest.
+The builder expects a Hugging Face dataset saved on disk. It counts distinct
+source tags after trimming surrounding whitespace. If the first draw falls
+short, it reserves source representatives within the two label quotas before
+filling the remaining slots without replacement. A diversity error means no
+balanced cohort can meet the configured floor. Its real-surface tests verify
+the emitted JSONL and TOML manifest from a saved Arrow dataset.
 `training/train_distillation.py` forwards each tokenizer's segment IDs to its
 own model whenever the tokenizer supplies them. Student checkpoint evaluation
 uses the same model inputs as student training. This matches how the PyTorch

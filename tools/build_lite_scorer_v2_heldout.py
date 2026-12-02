@@ -64,7 +64,7 @@ def _normalise_row(
             "premise": premise,
             "hypothesis": hypothesis,
             "label": label == 0,
-            "source": source,
+            "source": cast("str", source).strip(),
             "source_label": label,
         },
         [],
@@ -86,6 +86,54 @@ def _validate_selection_request(
     if not rows:
         errors.append("source rows must not be empty")
     return errors
+
+
+def _index_rows_by_source(rows: list[dict[str, Any]]) -> dict[str, list[int]]:
+    """Group row positions by source within a single label."""
+    indices_by_source: dict[str, list[int]] = {}
+    for index, row in enumerate(rows):
+        indices_by_source.setdefault(row["source"], []).append(index)
+    return indices_by_source
+
+
+def _sample_with_source_floor(
+    supported: list[dict[str, Any]],
+    unsupported: list[dict[str, Any]],
+    per_label: int,
+    min_sources: int,
+    rng: random.Random,
+) -> list[dict[str, Any]]:
+    """Sample a balanced cohort after reserving slots for distinct sources."""
+    label_rows = (supported, unsupported)
+    groups = (_index_rows_by_source(supported), _index_rows_by_source(unsupported))
+    reserved_sources: list[list[str]] = []
+    needed = min_sources
+    # Reserve exclusive sources first because shared sources can fill either label.
+    for matching, opposite in (groups, groups[::-1]):
+        exclusive = sorted(matching.keys() - opposite.keys())
+        reserved = rng.sample(exclusive, min(needed, per_label, len(exclusive)))
+        reserved_sources.append(reserved)
+        needed -= len(reserved)
+
+    shared = sorted(groups[0].keys() & groups[1].keys())
+    supported_slots = per_label - len(reserved_sources[0])
+    open_slots = range(2 * per_label - sum(map(len, reserved_sources)))
+    if needed > min(len(shared), len(open_slots)):
+        return []
+    for source, slot in zip(
+        rng.sample(shared, needed), rng.sample(open_slots, needed), strict=True
+    ):
+        label_index = 0 if slot < supported_slots else 1
+        reserved_sources[label_index].append(source)
+
+    selected: list[dict[str, Any]] = []
+    for rows, group, reserved in zip(label_rows, groups, reserved_sources, strict=True):
+        indices = [rng.choice(group[source]) for source in reserved]
+        taken = set(indices)
+        available = [index for index in range(len(rows)) if index not in taken]
+        indices.extend(rng.sample(available, per_label - len(indices)))
+        selected.extend(rows[index] for index in indices)
+    return selected
 
 
 def select_lite_scorer_v2_heldout_rows(
@@ -132,12 +180,15 @@ def select_lite_scorer_v2_heldout_rows(
 
     rng = random.Random(seed)
     selected = rng.sample(supported, per_label) + rng.sample(unsupported, per_label)
+    if len({row["source"] for row in selected}) < min_sources:
+        selected = _sample_with_source_floor(
+            supported, unsupported, per_label, min_sources, rng
+        )
+        if not selected:
+            return [], [
+                f"selected rows must contain at least {min_sources} distinct sources"
+            ]
     rng.shuffle(selected)
-    selected_sources = {row["source"] for row in selected}
-    if len(selected_sources) < min_sources:
-        return [], [
-            f"selected rows must contain at least {min_sources} distinct sources"
-        ]
     return selected, []
 
 
