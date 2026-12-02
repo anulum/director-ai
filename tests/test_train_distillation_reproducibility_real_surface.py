@@ -533,6 +533,112 @@ def test_vertex_distillation_uses_each_runs_dataset(
     assert workspaces[config.data_uri] != workspaces[second.data_uri]
 
 
+def test_distillation_cli_aligns_teacher_label_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Equivalent teachers must produce the same student in any named class order."""
+    import torch
+    from datasets import Dataset, DatasetDict
+    from transformers import BertConfig, BertForSequenceClassification, BertTokenizer
+
+    vocabulary = [
+        "[PAD]",
+        "[UNK]",
+        "[CLS]",
+        "[SEP]",
+        "[MASK]",
+        "train",
+        "test",
+        "claim",
+    ]
+    tokenizer = BertTokenizer(vocab={word: i for i, word in enumerate(vocabulary)})
+    config = BertConfig(
+        vocab_size=len(vocabulary),
+        hidden_size=4,
+        num_hidden_layers=1,
+        num_attention_heads=1,
+        intermediate_size=4,
+        hidden_dropout_prob=0.0,
+        attention_probs_dropout_prob=0.0,
+    )
+    config.num_labels = 3
+    model = BertForSequenceClassification.from_pretrained(
+        None, config=config, state_dict={}
+    )
+    with torch.no_grad():
+        for parameter in model.parameters():
+            parameter.zero_()
+    student = tmp_path / "student"
+    model.save_pretrained(student)
+    tokenizer.save_pretrained(student)
+
+    common = {"hypothesis": "claim", "source": "halueval_summarization", "label": 0}
+    data = tmp_path / "data"
+    DatasetDict(
+        {
+            "train": Dataset.from_list([{**common, "premise": "train"}]),
+            "eval": Dataset.from_list([{**common, "premise": "test"}]),
+        }
+    ).save_to_disk(data)
+    monkeypatch.setenv("OMP_NUM_THREADS", "1")
+    monkeypatch.setenv("OPENBLAS_NUM_THREADS", "1")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+
+    def train(
+        case: str, labels: tuple[str, ...], biases: tuple[float, ...]
+    ) -> subprocess.CompletedProcess[str]:
+        """Save an actual teacher and distil it into the same initial student."""
+        teacher = tmp_path / f"teacher-{case}"
+        model.config.id2label = dict(enumerate(labels))
+        model.config.label2id = {label: index for index, label in enumerate(labels)}
+        with torch.no_grad():
+            model.classifier.bias.copy_(torch.tensor(biases))
+        model.save_pretrained(teacher)
+        tokenizer.save_pretrained(teacher)
+        return _run_training_cli(
+            "--teacher",
+            str(teacher),
+            "--student",
+            str(student),
+            "--data-dir",
+            str(data),
+            "--output-dir",
+            str(tmp_path / case),
+            "--device=cpu",
+            "--epochs=1",
+            "--batch-size=1",
+            "--num-workers=0",
+            "--summ-target=1",
+            "--general-target=1",
+            "--alpha=1",
+            "--lr=0.1",
+        )
+
+    canonical = train(
+        "canonical", ("entailment", "neutral", "contradiction"), (6.0, 1.0, -4.0)
+    )
+    permuted = train(
+        "permuted", ("NEUTRAL", "CONTRADICTION", "ENTAILMENT"), (1.0, -4.0, 6.0)
+    )
+    assert canonical.returncode == 0, canonical.stderr
+    assert permuted.returncode == 0, permuted.stderr
+    assert (tmp_path / "canonical" / "model.safetensors").read_bytes() == (
+        tmp_path / "permuted" / "model.safetensors"
+    ).read_bytes()
+    assert "BA=0.3333" in canonical.stderr
+    assert "BA=0.3333" in permuted.stderr
+
+    invalid = train(
+        "unknown", ("entailment", "other", "contradiction"), (6.0, 1.0, -4.0)
+    )
+    assert invalid.returncode == 1
+    assert (
+        "teacher class labels must identify entailment, neutral and contradiction"
+        in (invalid.stderr)
+    )
+    assert not (tmp_path / "unknown").exists()
+
+
 @pytest.mark.parametrize(
     ("initial_bias", "train_label", "epoch_scores", "selected_epoch"),
     [

@@ -22,7 +22,7 @@ import math
 import os
 import random
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -59,6 +59,7 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
 
 DEFAULT_DATA_DIR = Path(__file__).parent / "data"
+NLI_LABEL_ORDER = ("entailment", "neutral", "contradiction")
 
 
 @dataclass(frozen=True)
@@ -323,8 +324,36 @@ def distillation_loss(
     labels: torch.Tensor,
     temperature: float = 3.0,
     alpha: float = 0.5,
+    *,
+    teacher_logit_order: torch.Tensor | None = None,
 ) -> torch.Tensor:
-    """Combine the KL-divergence soft loss with the hard-label cross-entropy."""
+    """Combine the KL soft loss and hard-label cross-entropy.
+
+    Parameters
+    ----------
+    student_logits, teacher_logits : torch.Tensor
+        Matching batch and classifier dimensions.
+    labels : torch.Tensor
+        Hard labels in entailment, neutral, contradiction order.
+    temperature : float
+        Positive softmax temperature for distillation.
+    alpha : float
+        Weight of the soft loss in (0, 1].
+    teacher_logit_order : torch.Tensor or None
+        Optional teacher column indices in dataset order on the logits device.
+
+    Returns
+    -------
+    torch.Tensor
+        The scalar mixed loss.
+
+    Raises
+    ------
+    ValueError
+        If the logit shapes differ or a label index is out of range.
+    FloatingPointError
+        If the logits or mixed loss contain non-finite values.
+    """
     if student_logits.shape != teacher_logits.shape:
         raise ValueError(
             "student and teacher logits must have identical shapes, got "
@@ -337,6 +366,8 @@ def distillation_loss(
         raise ValueError("labels must be within the classifier label range")
     _assert_finite_tensor("student logits", student_logits)
     _assert_finite_tensor("teacher logits", teacher_logits)
+    if teacher_logit_order is not None:
+        teacher_logits = teacher_logits.index_select(-1, teacher_logit_order)
     soft_teacher = functional.log_softmax(teacher_logits / temperature, dim=-1)
     soft_student = functional.log_softmax(student_logits / temperature, dim=-1)
     kl_loss = functional.kl_div(
@@ -351,6 +382,18 @@ def distillation_loss(
 def _assert_finite_tensor(name: str, value: torch.Tensor) -> None:
     if not torch.isfinite(value).all():
         raise FloatingPointError(f"{name} contains non-finite values")
+
+
+def _teacher_label_indices(id2label: Mapping[int, str]) -> tuple[int, ...]:
+    """Resolve the checkpoint's teacher columns in dataset class order."""
+    labels = tuple(str(id2label.get(index, "")).casefold() for index in range(3))
+    if labels == ("label_0", "label_1", "label_2"):
+        return (0, 1, 2)
+    if set(labels) != set(NLI_LABEL_ORDER):
+        raise ValueError(
+            "teacher class labels must identify entailment, neutral and contradiction"
+        )
+    return tuple(labels.index(label) for label in NLI_LABEL_ORDER)
 
 
 def load_teacher_model(model_path: str) -> Any:
@@ -534,6 +577,16 @@ def main(argv: list[str] | None = None) -> int:
     logger.info("Loading teacher: %s", config.teacher)
     teacher_tok = AutoTokenizer.from_pretrained(config.teacher, use_fast=False)
     teacher = load_teacher_model(config.teacher)
+    try:
+        teacher_indices = _teacher_label_indices(teacher.config.id2label)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    teacher_logit_order = (
+        None
+        if teacher_indices == (0, 1, 2)
+        else torch.tensor(teacher_indices, device=device)
+    )
     teacher.to(device)
     teacher.eval()
     for param in teacher.parameters():
@@ -614,6 +667,7 @@ def main(argv: list[str] | None = None) -> int:
                 labels,
                 config.temperature,
                 config.alpha,
+                teacher_logit_order=teacher_logit_order,
             )
 
             optimiser.zero_grad()
