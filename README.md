@@ -9,7 +9,7 @@ Director-AI — Repository overview
 -->
 
 <p align="center">
-  <img src="docs/assets/header.png" width="1280" alt="Director-AI — Real-time LLM Hallucination Guardrail">
+  <img src="docs/assets/director_ai_header.png" width="1280" alt="Director-AI — response-level LLM hallucination guardrail">
 </p>
 
 <h1 align="center">Director-AI</h1>
