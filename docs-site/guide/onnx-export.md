@@ -74,6 +74,11 @@ range check.
 
 ## Use the ONNX model
 
+The Lite Scorer v2 launcher allows one training run at a time per run-state
+directory. Checkouts under the same collection share that directory. The
+background run holds a filesystem lock until it exits, so a second launch
+refuses even while the first launch is still preparing its run metadata.
+
 The guarded Lite Scorer v2 export command prepares a separate bundle in the
 output directory's parent. It verifies the checkpoint and the export manifest
 before installing that bundle. An export that fails either check leaves the

@@ -216,7 +216,9 @@ def test_launcher_writes_metadata_and_starts_new_process_session(
         stdout: Any,
         stderr: int,
         start_new_session: bool,
+        pass_fds: tuple[int, ...],
     ) -> FakeProcess:
+        assert len(pass_fds) == 1 and MODULE.os.fstat(pass_fds[0]).st_ino
         calls.append(
             {
                 "args": args,
@@ -307,12 +309,14 @@ def test_launcher_uses_generated_timestamp_and_records_missing_session(
         stdout: Any,
         stderr: int,
         start_new_session: bool,
+        pass_fds: tuple[int, ...],
     ) -> FakeProcess:
         assert cwd == tmp_path.resolve()
         assert stdin == MODULE.subprocess.DEVNULL
         assert stdout is not None
         assert stderr == MODULE.subprocess.STDOUT
         assert start_new_session is True
+        assert len(pass_fds) == 1
         return FakeProcess()
 
     def missing_session(_pid: int) -> int:

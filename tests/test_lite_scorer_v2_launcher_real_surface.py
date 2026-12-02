@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import subprocess
@@ -16,7 +17,7 @@ import sys
 import time
 from collections.abc import Mapping
 from pathlib import Path
-from typing import cast
+from typing import BinaryIO, cast
 
 import pytest
 
@@ -180,6 +181,105 @@ def _wait_for_text(path: Path, needle: str) -> str:
     raise AssertionError(f"{needle!r} did not appear in {path}")
 
 
+def _open_gate(path: Path) -> BinaryIO:
+    """Open a FIFO only once another process is waiting to read from it."""
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        try:
+            descriptor = os.open(path, os.O_WRONLY | os.O_NONBLOCK)
+        except OSError as exc:
+            if exc.errno != errno.ENXIO:
+                raise
+            time.sleep(0.02)
+        else:
+            return os.fdopen(descriptor, "wb")
+    raise AssertionError(f"no reader at {path}")
+
+
+def test_lite_scorer_v2_launcher_cli_excludes_overlapping_runs(tmp_path: Path) -> None:
+    """Refuse overlap before a PID exists and after the launcher returns."""
+    collection = tmp_path / "collection"
+    (collection / ".coordination").mkdir(parents=True)
+    root = collection / "03_CODE" / "DIRECTOR-AI"
+    other = collection / "03_CODE" / "nested" / "DIRECTOR-AI"
+    root.mkdir(parents=True)
+    other.mkdir(parents=True)
+    _write_training_script(root)
+    _write_training_script(other)
+    manifest = _write_run_manifest(root)
+    other_manifest = _write_run_manifest(other)
+    bin_dir = _write_uv_shim(root)
+    gate = root / "trainer-gate"
+    delayed_manifest = root / "manifest-gate"
+    os.mkfifo(gate)
+    os.mkfifo(delayed_manifest)
+    uv = bin_dir / "uv"
+    uv.rename(bin_dir / "uv-original")
+    uv.write_text(
+        '#!/bin/bash\nread -r gate < trainer-gate\nexec "$(dirname "$0")/uv-original" "$@"\n',
+        encoding="utf-8",
+    )
+    uv.chmod(0o755)
+    env = os.environ.copy()
+    env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
+    command = [sys.executable, str(LAUNCHER)]
+    competing_command = [
+        *command,
+        str(other),
+        "--manifest",
+        str(other_manifest),
+        "--timestamp",
+        "competing",
+    ]
+    with subprocess.Popen(
+        [
+            *command,
+            str(root),
+            "--manifest",
+            str(delayed_manifest),
+            "--timestamp",
+            "first",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+    ) as launcher:
+        try:
+            with _open_gate(delayed_manifest) as writer:
+                before_pid = subprocess.run(
+                    competing_command,
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    timeout=5,
+                )
+                writer.write(manifest.read_bytes())
+            stdout, stderr = launcher.communicate(timeout=5)
+            assert launcher.returncode == 0, stderr
+            run_dir = Path(json.loads(stdout)["run_dir"])
+            with _open_gate(gate) as trainer:
+                while_training = subprocess.run(
+                    competing_command,
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    timeout=5,
+                )
+                trainer.write(b"continue\n")
+        finally:
+            if launcher.poll() is None:
+                launcher.kill()
+    _wait_for_text(run_dir / "train.log", "EXIT 0")
+    for refused in (before_pid, while_training):
+        assert refused.returncode == 1
+        assert refused.stdout == ""
+        assert "already launching or running" in refused.stderr
+    assert list(run_dir.parent.glob("lite_scorer_v2_train_*")) == [run_dir]
+
+
 @pytest.mark.parametrize("nested", [False, True], ids=["standalone", "nested-checkout"])
 def test_lite_scorer_v2_launcher_cli_starts_durable_training_run(
     tmp_path: Path,
@@ -304,4 +404,4 @@ def test_lite_scorer_v2_launcher_cli_respects_an_active_legacy_run(
     assert (
         f"active Lite Scorer v2 training run already exists: {legacy}" in result.stderr
     )
-    assert not (coordination / "runs").exists()
+    assert not list((coordination / "runs").rglob("lite_scorer_v2_train_*"))

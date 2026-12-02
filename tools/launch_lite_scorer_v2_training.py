@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import importlib.util
 import json
 import os
@@ -160,6 +161,32 @@ def launch_lite_scorer_v2_training(
 ) -> dict[str, Any]:
     """Launch a training run whose successful checkpoint gets a durable receipt."""
     root = root.resolve()
+    run_root = resolve_lite_scorer_v2_run_root(root)
+    run_root.mkdir(parents=True, exist_ok=True)
+    with (run_root / ".lite-scorer-v2-training.lock").open("ab") as lease:
+        lease_fd = lease.fileno()
+        try:
+            fcntl.flock(lease_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise LaunchError(
+                "Lite Scorer v2 training is already launching or running"
+            ) from exc
+        # Closing our copy leaves the inherited lease held by the background run.
+        return _launch_with_lease(
+            root, run_root, lease_fd, manifest, timestamp, popen, process_running
+        )
+
+
+def _launch_with_lease(
+    root: Path,
+    run_root: Path,
+    lease_fd: int,
+    manifest: Path,
+    timestamp: str | None,
+    popen: Callable[..., subprocess.Popen[str]],
+    process_running: Callable[[int], bool],
+) -> dict[str, Any]:
+    """Validate legacy state and pass the acquired lease to the training wrapper."""
     active = _active_training_runs(root, process_running)
     if active:
         run_dir, pid = active[0]
@@ -175,7 +202,7 @@ def launch_lite_scorer_v2_training(
     command = find_train_argv(plan)
 
     stamp = timestamp or _timestamp()
-    run_dir = resolve_lite_scorer_v2_run_root(root) / f"{RUN_PREFIX}_{stamp}"
+    run_dir = run_root / f"{RUN_PREFIX}_{stamp}"
     if run_dir.exists():
         raise LaunchError(f"run directory already exists: {run_dir.as_posix()}")
     run_dir.mkdir(parents=True)
@@ -190,6 +217,7 @@ def launch_lite_scorer_v2_training(
             stdout=log_file,
             stderr=subprocess.STDOUT,
             start_new_session=True,
+            pass_fds=(lease_fd,),
         )
 
     try:
