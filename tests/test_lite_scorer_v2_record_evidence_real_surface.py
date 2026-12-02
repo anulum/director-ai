@@ -73,14 +73,15 @@ def _write_public_claim_surfaces(root: Path) -> None:
 
 def _write_artifacts(root: Path) -> tuple[Path, Path, Path, Path, Path]:
     """Write local artefacts whose hashes must appear in the evidence packet."""
-    model_dir = root / "MODELS" / "lite-scorer-v2"
-    model_dir.mkdir(parents=True, exist_ok=True)
-    student = model_dir / "student.safetensors"
-    teacher = model_dir / "teacher.safetensors"
-    onnx = model_dir / "onnx" / "model_quantized.onnx"
-    onnx.parent.mkdir()
-    model_card = model_dir / "model_card.md"
-    claim_review = root / "benchmarks" / "lite_scorer_v2_claim_review.md"
+    manifest = ROOT / "benchmarks/lite_scorer_v2_run_manifest.toml"
+    plan = tomllib.loads(manifest.read_text(encoding="utf-8"))
+    student = root / plan["student_artifact"]
+    teacher = root / plan["teacher_artifact"]
+    onnx = root / plan["onnx_artifact"]
+    model_card = root / plan["model_card"]
+    claim_review = root / plan["benchmark_claim_review"]
+    for artifact in (student, teacher, onnx, model_card, claim_review):
+        artifact.parent.mkdir(parents=True, exist_ok=True)
     student.write_bytes(b"student artefact bytes\n")
     teacher.write_bytes(b"teacher artefact bytes\n")
     onnx.write_bytes(b"onnx artefact bytes\n")
@@ -140,6 +141,38 @@ def _assert_refused(argv: list[str], *diagnostics: str) -> None:
     assert result.returncode == 1
     for diagnostic in diagnostics:
         assert diagnostic in result.stderr
+
+
+def _assert_companion_artefacts_checked(
+    release: list[str], packet: Path, planned_files: Mapping[str, Path]
+) -> None:
+    """Exercise exact path and current-byte verification at the release entry point."""
+    original = packet.read_text(encoding="utf-8")
+    metadata = tomllib.loads(original)
+    for name, path in planned_files.items():
+        contents = path.read_bytes()
+        path.write_bytes(contents + b"\nchanged after recording")
+        _assert_refused(release, f"recorded {name} SHA-256 does not match")
+        path.write_bytes(contents)
+
+    teacher = planned_files["teacher_artifact"]
+    alternate = teacher.with_name("alternate.safetensors")
+    teacher.rename(alternate)
+    _assert_refused(release, "planned teacher_artifact is missing or not a file")
+    teacher.write_bytes(alternate.read_bytes())
+    packet.write_text(
+        original.replace(metadata["teacher_artifact_path"], alternate.as_posix()),
+        encoding="utf-8",
+    )
+    _assert_refused(release, "recorded teacher_artifact path does not match")
+    packet.write_text(
+        original.replace(
+            'student_candidate = "minilm_l6"', 'student_candidate = "distilbert"'
+        ),
+        encoding="utf-8",
+    )
+    _assert_refused(release, "recorded student candidate does not match")
+    packet.write_text(original, encoding="utf-8")
 
 
 def _assert_non_finite_evidence_refused(
@@ -316,6 +349,16 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
         timeout=8,
     )
     assert release.returncode == 0, release.stderr
+    _assert_companion_artefacts_checked(
+        release.args,
+        output,
+        {
+            "student_artifact": student,
+            "teacher_artifact": teacher,
+            "model_card": model_card,
+            "benchmark_claim_review": claim_review,
+        },
+    )
 
     _assert_frozen_threshold_checked(
         run_manifest, result.args, release.args, eval_result, output

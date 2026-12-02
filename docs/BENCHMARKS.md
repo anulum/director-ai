@@ -73,8 +73,11 @@ python tools/validate_lite_scorer_v2_plan.py --require-recorded-evidence
 The default validator checks plan integrity and prevents premature public score
 claims. The recorded-evidence mode additionally requires every release-relevant
 status to be `recorded` or `validated` and checks the evaluated model name,
-precision, range and digest against the local export. Historical packets without
-that binding remain readable in the default mode.
+precision, range, graph digest and tokenizer digest against the local export.
+It checks the recorded student candidate, file paths and SHA-256 digests of
+the student weights, teacher weights, model card and benchmark claim review
+against the selected run manifest and its current files. Historical packets
+without a model binding remain readable in the default mode.
 `tests/test_lite_scorer_v2_plan_real_surface.py` covers this contract through
 the production validator CLI against the checked-in package and a temporary
 broken public-score-claim plan.

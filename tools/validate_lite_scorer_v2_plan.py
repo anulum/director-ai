@@ -17,6 +17,7 @@ import runpy
 import sys
 import tomllib
 from collections.abc import Mapping
+from hashlib import file_digest
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -64,6 +65,12 @@ REQUIRED_STUDENTS = {"minilm_l6", "mobilebert", "distilbert"}
 ALLOWED_STATUS = {"design_ready", "training_ready", "validated"}
 ALLOWED_EVIDENCE_STATUS = {"pending", "recorded", "validated"}
 RECORDED_STATUS = {"recorded", "validated"}
+RELEASE_COMPANION_ARTEFACTS = (
+    "student_artifact",
+    "teacher_artifact",
+    "model_card",
+    "benchmark_claim_review",
+)
 EVIDENCE_STATUS_KEYS = (
     "student_artifact_status",
     "teacher_artifact_status",
@@ -376,20 +383,29 @@ def _validate_recorded_evidence(
     return errors
 
 
-def inspect_lite_scorer_v2_run_export(
-    root: Path,
-    model_file: Path,
-    run_manifest: Path | None = None,
-    evaluation: Mapping[str, object] | None = None,
-) -> OnnxArtifactEvidence:
-    """Verify the export and any supplied evaluation against one run plan."""
+def _load_run_plan(
+    root: Path, run_manifest: Path | None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Read one validated run-plan snapshot and its accompanying checks."""
     planner = runpy.run_path(
         str(Path(__file__).with_name("plan_lite_scorer_v2_run.py"))
     )
     selected = run_manifest if run_manifest is not None else planner["MANIFEST"]
+    plan: dict[str, Any]
     plan, errors = planner["build_lite_scorer_v2_run_plan"](root, selected)
     if errors:
         raise ValueError("; ".join(errors))
+    return planner, plan
+
+
+def _inspect_plan_bound_export(
+    root: Path,
+    model_file: Path,
+    planner: dict[str, Any],
+    plan: dict[str, Any],
+    evaluation: Mapping[str, object] | None,
+) -> OnnxArtifactEvidence:
+    """Verify the export and evaluation against the loaded run plan."""
     if evaluation is not None:
         planner["require_planned_evaluation_threshold"](plan, evaluation)
         planner["require_planned_evaluation_dataset"](root, plan, evaluation)
@@ -399,10 +415,40 @@ def inspect_lite_scorer_v2_run_export(
     )
 
 
+def inspect_lite_scorer_v2_run_export(
+    root: Path,
+    model_file: Path,
+    run_manifest: Path | None = None,
+    evaluation: Mapping[str, object] | None = None,
+) -> OnnxArtifactEvidence:
+    """Verify the export and any supplied evaluation against one run plan."""
+    planner, plan = _load_run_plan(root, run_manifest)
+    return _inspect_plan_bound_export(root, model_file, planner, plan, evaluation)
+
+
+def _require_release_companions(
+    root: Path, plan: dict[str, Any], packet: Mapping[str, object]
+) -> None:
+    """Verify the selected student and the current bytes of each planned file."""
+    if packet.get("student_candidate") != plan["student_candidate"]:
+        raise ValueError("recorded student candidate does not match the run plan")
+    for name in RELEASE_COMPANION_ARTEFACTS:
+        path = (root / plan["generated_paths"][name]).resolve()
+        recorded = packet.get(f"{name}_path")
+        if not isinstance(recorded, str) or (root / recorded).resolve() != path:
+            raise ValueError(f"recorded {name} path does not match the run plan")
+        if not path.is_file():
+            raise ValueError(f"planned {name} is missing or not a file: {path}")
+        with path.open("rb") as stream:
+            actual = file_digest(stream, "sha256").hexdigest()
+        if packet.get(f"{name}_sha256") != actual:
+            raise ValueError(f"recorded {name} SHA-256 does not match the planned file")
+
+
 def _require_recorded_evidence_packet(
     root: Path, packet: dict[str, Any], label: Path, run_manifest: Path | None
 ) -> list[str]:
-    """Require recorded statuses and a verified INT8 evaluation binding."""
+    """Require recorded statuses, source files and a verified INT8 binding."""
     errors: list[str] = []
     for key in EVIDENCE_STATUS_KEYS:
         if packet[key] not in RECORDED_STATUS:
@@ -419,9 +465,11 @@ def _require_recorded_evidence_packet(
         return errors
 
     try:
-        binding = inspect_lite_scorer_v2_run_export(
-            root, Path(artifact), run_manifest, packet
+        planner, plan = _load_run_plan(root, run_manifest)
+        binding = _inspect_plan_bound_export(
+            root, Path(artifact), planner, plan, packet
         )
+        _require_release_companions(root, plan, packet)
     except (OSError, ValueError) as exc:
         return [*errors, f"{label}: {exc}"]
     if binding != {
