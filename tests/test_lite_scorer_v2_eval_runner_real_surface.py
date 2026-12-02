@@ -359,6 +359,42 @@ def test_lite_scorer_v2_eval_runner_cli_rejects_missing_onnx(
     ) in result.stderr
 
 
+@pytest.mark.parametrize(
+    ("frozen", "metrics", "mismatch"),
+    [
+        (0.53, "", None),
+        (0.53, ', "threshold": 0.53', None),
+        (0.5300000000000001, "", "heldout_eval_threshold"),
+        (0.53, ', "threshold": 0.5300000000000001', "threshold"),
+    ],
+)
+def test_lite_scorer_v2_runner_binds_frozen_threshold(
+    tmp_path: Path, frozen: float, metrics: str, mismatch: str | None
+) -> None:
+    """Issue a receipt only for a child result at the requested threshold."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    with manifest.open("a", encoding="utf-8") as stream:
+        stream.write(f"\nevaluation_threshold = {frozen!r}\n")
+    _write_onnx_artifact(tmp_path)
+    shim_dir = _write_uv_eval_shim(tmp_path, optional_metrics=metrics)
+    env = {**os.environ, "PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}"}
+
+    result = _run_eval_cli(tmp_path, manifest=manifest, env=env)
+
+    if mismatch is not None:
+        assert result.returncode == 1
+        assert not result.stdout
+        assert (
+            f"{mismatch} does not match the run plan evaluation_threshold"
+            in result.stderr
+        )
+        return
+    assert result.returncode == 0, result.stderr
+    command = json.loads(result.stdout)["command"]
+    assert command[command.index("--threshold") + 1] == str(frozen)
+
+
 def test_lite_scorer_v2_eval_runner_cli_rejects_unbound_output(tmp_path: Path) -> None:
     """A fresh evaluation must identify the locally verified export."""
     _write_training_inputs(tmp_path)

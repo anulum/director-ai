@@ -16,7 +16,7 @@ import hashlib
 import importlib.util
 import json
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -40,7 +40,7 @@ validate_lite_scorer_v2_plan = cast(
     VALIDATOR_MODULE.validate_lite_scorer_v2_plan,
 )
 inspect_lite_scorer_v2_run_export = cast(
-    "Callable[[Path, Path, Path], OnnxArtifactEvidence]",
+    "Callable[[Path, Path, Path, Mapping[str, object]], OnnxArtifactEvidence]",
     VALIDATOR_MODULE.inspect_lite_scorer_v2_run_export,
 )
 EVAL_RESULT_FIELDS = {
@@ -384,7 +384,7 @@ def record_lite_scorer_v2_evidence_from_eval_result(
     output : Path
         Destination for the validated evidence packet.
     run_manifest : Path or None
-        Run manifest that the ONNX binding must match, when supplied.
+        Run manifest that the ONNX binding and any frozen threshold must match.
 
     Returns
     -------
@@ -403,7 +403,9 @@ def record_lite_scorer_v2_evidence_from_eval_result(
 
         try:
             binding = (
-                inspect_lite_scorer_v2_run_export(root, onnx_artifact, run_manifest)
+                inspect_lite_scorer_v2_run_export(
+                    root, onnx_artifact, run_manifest, payload
+                )
                 if run_manifest is not None
                 else inspect_bound_onnx_artifact(root / onnx_artifact)
             )

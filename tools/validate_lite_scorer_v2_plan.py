@@ -16,6 +16,7 @@ import re
 import runpy
 import sys
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -370,9 +371,12 @@ def _validate_recorded_evidence(
 
 
 def inspect_lite_scorer_v2_run_export(
-    root: Path, model_file: Path, run_manifest: Path | None = None
+    root: Path,
+    model_file: Path,
+    run_manifest: Path | None = None,
+    evaluation: Mapping[str, object] | None = None,
 ) -> OnnxArtifactEvidence:
-    """Verify an export using the selected or maintained run manifest."""
+    """Verify the bound export and any supplied metrics against one run plan."""
     planner = runpy.run_path(
         str(Path(__file__).with_name("plan_lite_scorer_v2_run.py"))
     )
@@ -380,6 +384,8 @@ def inspect_lite_scorer_v2_run_export(
     plan, errors = planner["build_lite_scorer_v2_run_plan"](root, selected)
     if errors:
         raise ValueError("; ".join(errors))
+    if evaluation is not None:
+        planner["require_planned_evaluation_threshold"](plan, evaluation)
     return cast(
         "OnnxArtifactEvidence",
         planner["inspect_planned_onnx_artifact"](root, plan, model_file),
@@ -406,7 +412,9 @@ def _require_recorded_evidence_packet(
         return errors
 
     try:
-        binding = inspect_lite_scorer_v2_run_export(root, Path(artifact), run_manifest)
+        binding = inspect_lite_scorer_v2_run_export(
+            root, Path(artifact), run_manifest, packet
+        )
     except (OSError, ValueError) as exc:
         return [*errors, f"{label}: {exc}"]
     if binding != {

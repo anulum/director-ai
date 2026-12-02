@@ -306,6 +306,9 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
     )
     assert release.returncode == 0, release.stderr
 
+    _assert_frozen_threshold_checked(
+        run_manifest, result.args, release.args, eval_result, output
+    )
     _assert_non_finite_evidence_refused(result.args, release.args, eval_result, output)
     packet_bytes = output.read_bytes()
     argv = result.args
@@ -338,6 +341,39 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
 
     _assert_range_policy_checks(tmp_path, run_manifest, argv, release.args, onnx)
     _assert_fp32_packet(tmp_path, run_manifest, argv, release.args, onnx, output)
+
+
+def _assert_frozen_threshold_checked(
+    manifest: Path, record: list[str], release: list[str], result: Path, packet: Path
+) -> None:
+    """Compare planned thresholds at both evidence acceptance entry points."""
+    original = manifest.read_bytes()
+    original_result = result.read_bytes()
+    original_packet = packet.read_bytes()
+    planned = original + b"\nevaluation_threshold = 0.57\n"
+    manifest.write_bytes(planned)
+    for command in (record, release):
+        completed = subprocess.run(
+            command, check=False, capture_output=True, text=True, timeout=8
+        )
+        assert completed.returncode == 0, completed.stderr
+
+    payload = json.loads(original_result)
+    payload["threshold"] = 0.5700000000000001
+    result.write_text(json.dumps(payload), encoding="utf-8")
+    _assert_refused(
+        record, "threshold does not match the run plan evaluation_threshold"
+    )
+    result.write_bytes(original_result)
+
+    manifest.write_bytes(original + b"\nevaluation_threshold = 0.5700000000000001\n")
+    for command in (record, release):
+        _assert_refused(
+            command,
+            "heldout_eval_threshold does not match the run plan evaluation_threshold",
+        )
+    manifest.write_bytes(original)
+    assert packet.read_bytes() == original_packet
 
 
 def _assert_range_policy_checks(

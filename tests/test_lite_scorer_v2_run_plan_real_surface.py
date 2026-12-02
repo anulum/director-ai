@@ -16,6 +16,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 PLANNER = ROOT / "tools" / "plan_lite_scorer_v2_run.py"
 
@@ -210,3 +212,46 @@ def test_lite_scorer_v2_run_planner_cli_rejects_invalid_manifest(
         "benchmarks/lite_scorer_v2_run_manifest.toml: unsupported "
         "student_candidate 'unsupported'"
     ) in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("raw_value", "expected"),
+    [
+        ("0.5700000000000001", 0.5700000000000001),
+        ("0", 0),
+        ("1", 1),
+        ("true", None),
+        ("nan", None),
+        ("inf", None),
+        ("-0.0001", None),
+        ("1.0001", None),
+        ('"0.53"', None),
+    ],
+)
+def test_run_planner_cli_accepts_only_numeric_probability_thresholds(
+    tmp_path: Path, raw_value: str, expected: float | None
+) -> None:
+    """Keep a valid TOML threshold at full precision in the evaluation argv."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    with manifest.open("a", encoding="utf-8") as stream:
+        stream.write(f"\nevaluation_threshold = {raw_value}\n")
+
+    result = subprocess.run(
+        [sys.executable, str(PLANNER), str(tmp_path), "--manifest", str(manifest)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=8,
+    )
+
+    if expected is None:
+        assert result.returncode == 1
+        assert not result.stdout
+        assert "evaluation_threshold must be a number in [0, 1]" in result.stderr
+        return
+    assert result.returncode == 0, result.stderr
+    plan = _load_plan(result.stdout)
+    assert plan["evaluation_threshold"] == expected
+    evaluate = _command_argv(_commands(plan)[3])
+    assert evaluate[evaluate.index("--threshold") + 1] == raw_value

@@ -98,6 +98,10 @@ the selected run manifest.
 The evaluator requires finite supportedness scores, thresholds and timing
 samples. Its JSON preserves the decision threshold at full precision so an
 independent test can reuse the exact value from a separate calibration run.
+Set `evaluation_threshold` in the run manifest to pass that value to the
+guarded evaluator. The runner, recorder and recorded-evidence validator check
+the reported threshold against the manifest. The default plan selects a
+threshold on the supplied input for diagnostics.
 The evaluation receipt, recorder and plan validator reject
 non-finite measurements. The recorder preserves the previous evidence packet
 when the new input is invalid. The JSON readers validate optional class

@@ -194,6 +194,10 @@ dataset for a threshold when `--threshold` is omitted. Its JSON preserves the
 exact decision threshold. For independent release evaluation, obtain the
 threshold on separate calibration data and pass the reported value to
 `--threshold` without rounding.
+Set `evaluation_threshold` in the run manifest to use that same value through
+the guarded workflow. The runner, recorder and recorded-evidence validator
+refuse a result with a different threshold. With the field omitted, the
+guarded evaluator selects a threshold on its input for diagnostics.
 The evaluator requires finite scores, thresholds and timing samples. The run
 receipt, evidence recorder and plan validator also reject non-finite metric
 values before accepting measurements. The JSON readers validate optional

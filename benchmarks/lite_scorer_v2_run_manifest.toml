@@ -42,5 +42,8 @@ device = "auto"
 summ_target = 15000
 general_target = 15000
 latency_sample_count = 100
+# For evaluation on separate test data, set evaluation_threshold to the exact
+# value reported by the calibration run. Omission selects a threshold on the
+# evaluation input for diagnostics.
 quantise_onnx = true
 int8_reduce_range = true

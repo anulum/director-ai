@@ -15,6 +15,7 @@ import argparse
 import json
 import sys
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -152,6 +153,14 @@ def _validate_numbers(data: dict[str, Any], label: str) -> list[str]:
     alpha = data.get("alpha")
     if isinstance(alpha, int | float) and not isinstance(alpha, bool) and alpha > 1.0:
         errors.append(f"{label}: alpha must be in (0, 1]")
+    if "evaluation_threshold" in data:
+        threshold = data["evaluation_threshold"]
+        if (
+            not isinstance(threshold, int | float)
+            or isinstance(threshold, bool)
+            or not 0.0 <= threshold <= 1.0
+        ):
+            errors.append(f"{label}: evaluation_threshold must be a number in [0, 1]")
     return errors
 
 
@@ -385,6 +394,8 @@ def _build_commands(
         "--output",
         _path(data, "eval_result"),
     ]
+    if "evaluation_threshold" in data:
+        evaluate.extend(["--threshold", _float_arg(data, "evaluation_threshold")])
     if data["quantise_onnx"] is True:
         evaluate.extend(
             [
@@ -463,7 +474,27 @@ def build_lite_scorer_v2_run_plan(
         },
         "commands": _build_commands(data, label),
     }
+    if "evaluation_threshold" in data:
+        plan["evaluation_threshold"] = data["evaluation_threshold"]
     return plan, []
+
+
+def require_planned_evaluation_threshold(
+    plan: Mapping[str, object], evaluation: Mapping[str, object]
+) -> None:
+    """Require every reported threshold to match the frozen plan value."""
+    expected = plan.get("evaluation_threshold")
+    if expected is None:
+        return
+    fields: tuple[str, ...] = ("heldout_eval_threshold",)
+    if "threshold" in evaluation:
+        fields += ("threshold",)
+    for field in fields:
+        value = evaluation.get(field)
+        if isinstance(value, bool) or value != expected:
+            raise ValueError(
+                f"{field} does not match the run plan evaluation_threshold"
+            )
 
 
 def inspect_planned_onnx_artifact(

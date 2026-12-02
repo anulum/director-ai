@@ -243,6 +243,10 @@ def run_lite_scorer_v2_eval(
         raise EvalError(
             f"{eval_result}: evaluated ONNX artifact does not match the export"
         )
+    try:
+        _PLANNER.require_planned_evaluation_threshold(plan, payload)
+    except ValueError as exc:
+        raise EvalError(f"{eval_result}: {exc}") from exc
     return {
         "schema_version": "1.0.0",
         "status": "recorded",
