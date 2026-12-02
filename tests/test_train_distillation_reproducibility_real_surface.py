@@ -19,7 +19,7 @@ import stat
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from multiprocessing import active_children
 from pathlib import Path
@@ -44,6 +44,19 @@ def _run_training_cli(*argv: str) -> subprocess.CompletedProcess[str]:
         text=True,
         timeout=90,
     )
+
+
+def _expected_row_digest(rows: Iterable[Mapping[str, object]]) -> str:
+    """Encode fixture rows according to the documented manifest order."""
+    payload = "".join(
+        json.dumps(
+            [row["premise"], row["hypothesis"], row["label"], row["source"]],
+            separators=(",", ":"),
+        )
+        + "\n"
+        for row in rows
+    )
+    return hashlib.sha256(payload.encode("ascii")).hexdigest()
 
 
 def test_train_distillation_reproducibility_unit_guard_has_real_cli_companion() -> None:
@@ -286,9 +299,13 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
     assert manifest["data_dir"] == data.as_posix()
     assert manifest["train_rows"] == 4
     assert manifest["eval_rows"] == 3
+    assert manifest["training_rows_sha256"] == _expected_row_digest(
+        rows[index] for index in (2, 0, 1, 0)
+    )
     assert manifest["checkpoint_selection"] == {
         "skipped_training_premise_rows": 1,
         "ordered_indices_sha256": hashlib.sha256(b"[1,2,3]").hexdigest(),
+        "ordered_rows_sha256": _expected_row_digest(disjoint),
     }
 
 

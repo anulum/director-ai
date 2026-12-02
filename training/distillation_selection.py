@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Protocol, Self
 
@@ -44,6 +44,14 @@ class SelectableDataset(Protocol):
     def select(self, indices: list[int]) -> Self:
         """Return the rows in the supplied order."""
 
+    def with_format(
+        self, type: str | None = None, columns: list[str] | None = None
+    ) -> Self:
+        """Return an independent view using the requested Arrow value format."""
+
+    def iter(self, batch_size: int) -> Iterable[Mapping[str, Iterable[object]]]:
+        """Yield consecutive batches of column values in selection order."""
+
 
 @dataclass(frozen=True)
 class CheckpointSelection:
@@ -51,6 +59,26 @@ class CheckpointSelection:
 
     skipped_training_premise_rows: int
     ordered_indices_sha256: str
+    ordered_rows_sha256: str
+
+
+def selected_rows_sha256(dataset: SelectableDataset) -> str:
+    """Hash ordered source rows as compact JSON arrays terminated by newlines.
+
+    The array fields are premise, hypothesis, label and source. Read plain
+    dataset values so the digest does not depend on a tensor format.
+    """
+    fields = ("premise", "hypothesis", "label", "source")
+    plain = dataset.with_format(None, columns=list(fields))
+    digest = hashlib.sha256()
+    for batch in plain.iter(batch_size=512):
+        for row in zip(*(batch[field] for field in fields), strict=True):
+            encoded = json.dumps(
+                row, ensure_ascii=True, separators=(",", ":"), allow_nan=False
+            )
+            digest.update(encoded.encode("ascii"))
+            digest.update(b"\n")
+    return digest.hexdigest()
 
 
 def build_subset(
@@ -123,4 +151,7 @@ def select_checkpoint_rows(
         raise ValueError("no checkpoint rows have premises disjoint from training")
 
     digest = hashlib.sha256(json.dumps(indices, separators=(",", ":")).encode())
-    return evaluation.select(indices), CheckpointSelection(skipped, digest.hexdigest())
+    selected = evaluation.select(indices)
+    return selected, CheckpointSelection(
+        skipped, digest.hexdigest(), selected_rows_sha256(selected)
+    )

@@ -33,6 +33,7 @@ from training.distillation_run_receipt import write_checkpoint_receipt
 from training.distillation_selection import (
     CheckpointSelection,
     select_checkpoint_rows,
+    selected_rows_sha256,
 )
 from training.distillation_selection import build_subset as build_subset
 
@@ -447,8 +448,13 @@ def write_training_run_manifest(
     teacher_params: int,
     student_params: int,
     checkpoint_selection: CheckpointSelection | None = None,
+    training_rows_sha256: str | None = None,
 ) -> None:
-    """Write the run's manifest beside its outputs."""
+    """Write the run's manifest beside its outputs.
+
+    The optional digests bind the sampled training and checkpoint rows in
+    dataset order. They accompany the counts and the checkpoint indices.
+    """
     payload = {
         "schema_version": "1.0.0",
         "run_id": "lite-scorer-v2-training",
@@ -471,6 +477,8 @@ def write_training_run_manifest(
     }
     if checkpoint_selection is not None:
         payload["checkpoint_selection"] = asdict(checkpoint_selection)
+    if training_rows_sha256 is not None:
+        payload["training_rows_sha256"] = training_rows_sha256
     config.output_dir.mkdir(parents=True, exist_ok=True)
     (config.output_dir / "training_run_manifest.json").write_text(
         json.dumps(payload, indent=2, sort_keys=True) + "\n",
@@ -510,6 +518,7 @@ def main(argv: list[str] | None = None) -> int:
         eval_sub, selection = select_checkpoint_rows(
             train_sub, full_dataset["eval"], config.eval_limit
         )
+        train_digest = selected_rows_sha256(train_sub)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 1
@@ -547,6 +556,7 @@ def main(argv: list[str] | None = None) -> int:
         teacher_params=teacher_params,
         student_params=student_params,
         checkpoint_selection=selection,
+        training_rows_sha256=train_digest,
     )
 
     train_ds = DistillationDataset(

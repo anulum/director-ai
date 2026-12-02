@@ -246,8 +246,16 @@ matches encountered and the SHA-256 of the ordered selected indices. The
 trainer compares Unicode-normalized, case-folded, whitespace-collapsed
 premises across source tags in the sampled training rows. It scans the saved
 evaluation split in order up to `--eval-limit` eligible examples and refuses
-an empty selection before loading either model. Independently labelled
-release evaluation still requires a separately frozen corpus.
+an empty selection before loading either model.
+
+The manifest records `training_rows_sha256` for the sampled training rows and
+`checkpoint_selection.ordered_rows_sha256` for the checkpoint-selection rows.
+Each digest covers the ordered sequence of compact ASCII JSON arrays with one
+terminating newline per row. Each array contains the original premise,
+hypothesis, class label and source in that order. Duplicates and Unicode
+spellings are preserved. A completed run's checkpoint receipt binds the
+manifest and these digests. Independently labelled release evaluation still
+requires a separately frozen corpus.
 
 `--data-dir` selects the dataset for one trainer invocation and takes precedence
 over `DIRECTOR_DATA_DIR`. The default is `training/data`. Vertex passes its
