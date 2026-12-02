@@ -24,14 +24,14 @@ import sys
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 try:
     import numpy as np
     import torch
     import torch.nn.functional as functional
     from datasets import load_from_disk
-    from torch.utils.data import DataLoader
+    from torch.utils.data import DataLoader, Dataset
     from transformers import (
         AutoModelForSequenceClassification,
         AutoTokenizer,
@@ -270,7 +270,19 @@ class DistillationDataset:
         return len(self.data)
 
     def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
-        """Return the teacher and student encodings of row ``idx`` and its label."""
+        """Tokenise one row independently for the teacher and student.
+
+        Parameters
+        ----------
+        idx : int
+            Position of the premise, hypothesis and label in the source data.
+
+        Returns
+        -------
+        dict[str, torch.Tensor]
+            Unbatched, model-prefixed token inputs and the class label.
+            Each tokenizer can supply its own optional segment IDs.
+        """
         row = self.data[idx]
         premise = row["premise"]
         hypothesis = row["hypothesis"]
@@ -293,13 +305,31 @@ class DistillationDataset:
             return_tensors="pt",
         )
 
-        return {
+        item: dict[str, torch.Tensor] = {
             "t_input_ids": t_enc["input_ids"].squeeze(0),
             "t_attention_mask": t_enc["attention_mask"].squeeze(0),
             "s_input_ids": s_enc["input_ids"].squeeze(0),
             "s_attention_mask": s_enc["attention_mask"].squeeze(0),
             "label": torch.tensor(label, dtype=torch.long),
         }
+        for prefix, encoding in (("t", t_enc), ("s", s_enc)):
+            if "token_type_ids" in encoding:
+                item[f"{prefix}_token_type_ids"] = encoding["token_type_ids"].squeeze(0)
+        return item
+
+
+def _model_inputs(
+    batch: dict[str, torch.Tensor], prefix: str, device: torch.device
+) -> dict[str, torch.Tensor]:
+    """Move one tokenizer's inputs to the device, preserving optional segment IDs."""
+    inputs = {
+        "input_ids": batch[f"{prefix}_input_ids"].to(device),
+        "attention_mask": batch[f"{prefix}_attention_mask"].to(device),
+    }
+    segment_ids = batch.get(f"{prefix}_token_type_ids")
+    if segment_ids is not None:
+        inputs["token_type_ids"] = segment_ids.to(device)
+    return inputs
 
 
 def distillation_loss(
@@ -355,7 +385,8 @@ def load_student_model(model_path: str) -> Any:
     )
 
 
-def _module_dtype(model: Any) -> torch.dtype | None:
+def _module_dtype(model: torch.nn.Module) -> torch.dtype | None:
+    """Read the first parameter's dtype if the model has parameters."""
     try:
         return next(model.parameters()).dtype
     except StopIteration:
@@ -392,18 +423,31 @@ def _classification_metrics(labels: np.ndarray, preds: np.ndarray) -> dict[str, 
 
 
 def evaluate(
-    student: Any, dataloader: DataLoader, device: torch.device
+    student: Any, dataloader: DataLoader[dict[str, torch.Tensor]], device: torch.device
 ) -> dict[str, float]:
-    """Evaluate student model on a 3-class NLI dataloader."""
+    """Score the student's held-out three-class NLI predictions.
+
+    Parameters
+    ----------
+    student : torch.nn.Module
+        Trained classifier that returns a logit per NLI class.
+    dataloader : torch.utils.data.DataLoader
+        Batches with student-prefixed model inputs and reference labels.
+    device : torch.device
+        Device on which the student model resides.
+
+    Returns
+    -------
+    dict[str, float]
+        Accuracy, balanced accuracy, macro F1 and F1 for each class.
+    """
     student.eval()
     all_preds: list[int] = []
     all_labels: list[int] = []
     with torch.no_grad():
         for batch in dataloader:
-            s_ids = batch["s_input_ids"].to(device)
-            s_mask = batch["s_attention_mask"].to(device)
             labels = batch["label"]
-            out = student(input_ids=s_ids, attention_mask=s_mask)
+            out = student(**_model_inputs(batch, "s", device))
             preds = out.logits.argmax(dim=-1).cpu().numpy()
             all_preds.extend(preds.tolist())
             all_labels.extend(labels.numpy().tolist())
@@ -519,15 +563,17 @@ def main(argv: list[str] | None = None) -> int:
         train_sub, teacher_tok, student_tok, config.max_length
     )
     eval_ds = DistillationDataset(eval_sub, teacher_tok, student_tok, config.max_length)
+    # DataLoader accepts map-style datasets by protocol at runtime. Its type
+    # annotation only accepts the nominal PyTorch Dataset.
     train_dl = DataLoader(
-        train_ds,
+        cast("Dataset[dict[str, torch.Tensor]]", train_ds),
         batch_size=config.batch_size,
         shuffle=True,
         num_workers=config.num_workers,
         generator=generator,
     )
     eval_dl = DataLoader(
-        eval_ds,
+        cast("Dataset[dict[str, torch.Tensor]]", eval_ds),
         batch_size=config.batch_size * 2,
         num_workers=config.num_workers,
     )
@@ -543,16 +589,12 @@ def main(argv: list[str] | None = None) -> int:
         student.train()
         total_loss = 0.0
         for step, batch in enumerate(train_dl):
-            t_ids = batch["t_input_ids"].to(device)
-            t_mask = batch["t_attention_mask"].to(device)
-            s_ids = batch["s_input_ids"].to(device)
-            s_mask = batch["s_attention_mask"].to(device)
             labels = batch["label"].to(device)
 
             with torch.no_grad():
-                teacher_out = teacher(input_ids=t_ids, attention_mask=t_mask)
+                teacher_out = teacher(**_model_inputs(batch, "t", device))
 
-            student_out = student(input_ids=s_ids, attention_mask=s_mask)
+            student_out = student(**_model_inputs(batch, "s", device))
             loss = distillation_loss(
                 student_out.logits,
                 teacher_out.logits,
@@ -562,7 +604,7 @@ def main(argv: list[str] | None = None) -> int:
             )
 
             optimiser.zero_grad()
-            loss.backward()
+            torch.autograd.backward(loss)
             torch.nn.utils.clip_grad_norm_(student.parameters(), 1.0)
             optimiser.step()
             scheduler.step()

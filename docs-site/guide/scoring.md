@@ -208,7 +208,13 @@ That builder expects a Hugging Face dataset saved on disk and fails closed when
 the selected rows cannot satisfy the configured source-diversity floor. Its
 real-surface guard runs the production subprocess against a temporary saved
 dataset and validates the emitted JSONL and TOML manifest.
-`training/train_distillation.py` records the deterministic training seed,
+`training/train_distillation.py` forwards each tokenizer's segment IDs to its
+own model whenever the tokenizer supplies them. Student checkpoint evaluation
+uses the same model inputs as student training. This matches how the PyTorch
+scorer and ONNX export handle segment IDs. Existing checkpoints retain the
+training inputs used when they were created.
+
+The distillation script records the deterministic training seed,
 selected row counts, model parameter counts, device, and claim boundary in
 `training_run_manifest.json` inside the student output directory. Its
 `--device auto` mode probes CUDA before loading training data or models and

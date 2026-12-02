@@ -9,9 +9,15 @@
 
 from __future__ import annotations
 
+import random
+import runpy
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import cast
+
+import pytest
 
 from tools.test_surface_policy_manifest import KNOWN_TEST_SURFACE_CLASSIFICATIONS
 
@@ -75,3 +81,155 @@ def test_train_distillation_cli_rejects_reproducibility_config_before_io(
         "num_workers must be non-negative",
     ]
     assert not output_dir.exists()
+
+
+@pytest.mark.parametrize("teacher_segments", [True, False])
+def test_distillation_cli_retains_tokenizer_model_inputs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+    teacher_segments: bool,
+) -> None:
+    """Exercise real teacher, student and evaluation forwards on the CPU CLI."""
+    import numpy as np
+    import torch
+    from datasets import Dataset, DatasetDict
+    from torch.nn.modules.module import register_module_forward_hook
+    from transformers import BertConfig, BertForSequenceClassification, BertTokenizer
+
+    vocabulary = [
+        "[PAD]",
+        "[UNK]",
+        "[CLS]",
+        "[SEP]",
+        "[MASK]",
+        "alice",
+        "owns",
+        "a",
+        "car",
+        "bob",
+        "has",
+        "bicycle",
+        "does",
+        "not",
+    ]
+    random_state = random.getstate()
+    numpy_state = np.random.get_state()
+    torch_state = torch.get_rng_state()
+    # PyTorch does not annotate the public CUDA initialisation predicate.
+    cuda_is_initialised = cast("Callable[[], bool]", torch.cuda.is_initialized)
+    cuda_states = torch.cuda.get_rng_state_all() if cuda_is_initialised() else []
+
+    def restore_rng() -> None:
+        """Restore the random state shared with other tests."""
+        random.setstate(random_state)
+        np.random.set_state(numpy_state)
+        torch.set_rng_state(torch_state)
+        if cuda_states:
+            torch.cuda.set_rng_state_all(cuda_states)
+
+    request.addfinalizer(restore_rng)
+    config = BertConfig(
+        vocab_size=len(vocabulary),
+        hidden_size=8,
+        num_hidden_layers=1,
+        num_attention_heads=2,
+        intermediate_size=16,
+    )
+    config.num_labels = 3
+    segment_inputs = {"teacher": teacher_segments, "student": not teacher_segments}
+    for role, include_segments in segment_inputs.items():
+        folder = tmp_path / role
+        names = ["input_ids", "attention_mask"]
+        if include_segments:
+            names.append("token_type_ids")
+        tokenizer = BertTokenizer(
+            vocab={word: index for index, word in enumerate(vocabulary)},
+            model_input_names=names,
+        )
+        model = BertForSequenceClassification.from_pretrained(
+            None, config=config, state_dict={}
+        )
+        model.save_pretrained(folder)
+        tokenizer.save_pretrained(folder)
+    rows = Dataset.from_list(
+        [
+            {
+                "premise": "alice owns a car",
+                "hypothesis": claim,
+                "label": label,
+                "source": source,
+            }
+            for claim, label, source in [
+                ("alice has a car", 0, "halueval_summarization"),
+                ("bob has a bicycle", 1, "fever"),
+                ("alice does not own a car", 2, "fever"),
+            ]
+        ]
+    )
+    data = tmp_path / "pairs"
+    DatasetDict({"train": rows, "eval": rows}).save_to_disk(data)
+    monkeypatch.setenv("DIRECTOR_DATA_DIR", str(data))
+    output = tmp_path / "trained"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(TRAINER),
+            "--teacher",
+            str(tmp_path / "teacher"),
+            "--student",
+            str(tmp_path / "student"),
+            "--output-dir",
+            str(output),
+            "--device",
+            "cpu",
+            "--epochs",
+            "1",
+            "--num-workers",
+            "0",
+            "--batch-size",
+            "3",
+            "--max-length",
+            "16",
+            "--summ-target",
+            "1",
+            "--general-target",
+            "2",
+        ],
+    )
+
+    forwards: set[tuple[str, bool]] = set()
+
+    def record_forward(
+        model: torch.nn.Module,
+        _args: tuple[object, ...],
+        inputs: dict[str, object],
+        _output: object,
+    ) -> None:
+        """Check the tensors on the actual BERT forward calls."""
+        if isinstance(model, BertForSequenceClassification):
+            checkpoint = model.name_or_path
+            assert checkpoint is not None
+            role = Path(checkpoint).name
+            forwards.add((role, model.training))
+            if segment_inputs[role]:
+                segment_ids = inputs.get("token_type_ids")
+                assert isinstance(segment_ids, torch.Tensor)
+                assert not segment_ids.is_cuda
+                assert torch.all((segment_ids == 1).any(dim=1))
+            else:
+                assert "token_type_ids" not in inputs
+
+    handle = register_module_forward_hook(record_forward, with_kwargs=True)
+    thread_count = torch.get_num_threads()
+    try:
+        torch.set_num_threads(1)
+        with pytest.raises(SystemExit) as exit_info:
+            runpy.run_path(str(TRAINER), run_name="__main__")
+        assert exit_info.value.code == 0
+    finally:
+        handle.remove()
+        torch.set_num_threads(thread_count)
+    assert forwards == {("teacher", False), ("student", True), ("student", False)}
+    assert (output / "final_metrics.json").is_file()
