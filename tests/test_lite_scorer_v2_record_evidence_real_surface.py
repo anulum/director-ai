@@ -228,7 +228,12 @@ def _assert_non_finite_evidence_refused(
         argv, check=False, capture_output=True, text=True, timeout=8
     )
     assert finite_result.returncode == 0, finite_result.stderr
-    assert output.read_bytes() == original_packet
+    alias_packet = original_packet.replace(
+        hashlib.sha256(original_json).hexdigest().encode(),
+        _sha256(eval_result).encode(),
+    )
+    assert alias_packet != original_packet
+    assert output.read_bytes() == alias_packet
 
     payload.update(
         true_positive_rate=float("nan"),
@@ -250,7 +255,7 @@ def _assert_non_finite_evidence_refused(
         "balanced_accuracy must be finite",
         "rows must be finite",
     )
-    assert output.read_bytes() == original_packet
+    assert output.read_bytes() == alias_packet
     payload = json.loads(original_json)
     payload["heldout_eval_balanced_accuracy"] = float("nan")
     payload["latency_p95_ms"] = float("inf")
@@ -260,8 +265,13 @@ def _assert_non_finite_evidence_refused(
         "heldout_eval_balanced_accuracy must be finite",
         "latency_p95_ms must be finite",
     )
-    assert output.read_bytes() == original_packet
+    assert output.read_bytes() == alias_packet
     eval_result.write_bytes(original_json)
+    restored = subprocess.run(
+        argv, check=False, capture_output=True, text=True, timeout=8
+    )
+    assert restored.returncode == 0, restored.stderr
+    assert output.read_bytes() == original_packet
 
     manual = list(argv)
     index = manual.index("--eval-result")
@@ -370,6 +380,7 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
     assert packet["benchmark_claim_review_sha256"] == _sha256(claim_review)
     assert packet["heldout_eval_rows"] == 1500
     assert packet["heldout_eval_threshold_source"] == "provided"
+    assert packet["heldout_eval_result_sha256"] == _sha256(eval_result)
     assert packet["heldout_eval_balanced_accuracy"] == 0.8125
     assert packet["latency_sample_count"] == 300
     assert packet["latency_p95_ms"] == 5.7
@@ -390,6 +401,7 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
     )
     assert release.returncode == 0, release.stderr
     _assert_release_pins_required(run_manifest, release.args)
+    _assert_release_receipt_checked(release.args, eval_result, output)
     _assert_companion_artefacts_checked(
         release.args,
         output,
@@ -462,11 +474,17 @@ def _assert_unreadable_evaluation_refused(
     wrong_encoding.write_bytes(b"\xff")
     nested = result.with_name("result-too-deep.json")
     nested.write_bytes(b"[" * 2048)
+    wrong_shape = result.with_name("result-array.json")
+    wrong_shape.write_bytes(b"[]")
+    missing_fields = result.with_name("result-incomplete.json")
+    missing_fields.write_bytes(b'{"heldout_eval_rows": 1500}')
     for bad, diagnostic in (
         (result.with_name("result-missing.json"), "eval result file does not exist"),
         (directory, "unreadable eval result"),
         (wrong_encoding, "invalid JSON"),
         (nested, "invalid JSON"),
+        (wrong_shape, "eval result must be a JSON object"),
+        (missing_fields, "missing required fields"),
     ):
         command = [*record[:input_idx], str(bad), *record[input_idx + 1 :]]
         outcome = subprocess.run(
@@ -477,6 +495,114 @@ def _assert_unreadable_evaluation_refused(
         assert f"{bad}: {diagnostic}" in outcome.stderr
         assert "Traceback" not in outcome.stderr
         assert packet.read_bytes() == original_packet
+
+
+def _assert_release_receipt_checked(
+    release: list[str], result: Path, packet: Path
+) -> None:
+    """Require original receipt bytes and agreement with the recorded values."""
+    original_packet = packet.read_bytes()
+    original_result = result.read_bytes()
+    digest = _sha256(result)
+    line = f'heldout_eval_result_sha256 = "{digest}"\n'.encode()
+    assert line in original_packet
+
+    packet.write_bytes(original_packet.replace(line, b""))
+    _assert_refused(release, "requires heldout_eval_result_sha256")
+    diagnostic = [arg for arg in release if arg != "--require-recorded-evidence"]
+    inspected = subprocess.run(
+        diagnostic, check=False, capture_output=True, text=True, timeout=8
+    )
+    assert inspected.returncode == 0, inspected.stderr
+
+    packet.write_bytes(original_packet)
+    preserved = result.with_name("preserved-result.json")
+    result.rename(preserved)
+    _assert_refused(release, "cannot read the planned evaluation result")
+    preserved.rename(result)
+    result.write_bytes(original_result + b"\n")
+    _assert_refused(release, "evaluation result SHA-256 does not match the packet")
+
+    result.write_bytes(original_result)
+    packet.write_bytes(
+        original_packet.replace(
+            b"heldout_eval_balanced_accuracy = 0.8125",
+            b"heldout_eval_balanced_accuracy = 0.91",
+        )
+    )
+    _assert_refused(release, "heldout_eval_balanced_accuracy does not match the packet")
+
+    payload = json.loads(original_result)
+    invalid: tuple[tuple[bytes, str], ...] = (
+        (b"\xff", "invalid evaluation result JSON"),
+        (b"[]", "evaluation result must be a JSON object"),
+        (
+            json.dumps({**payload, "heldout_eval_dataset": False}).encode(),
+            "heldout_eval_dataset does not match the packet",
+        ),
+        (
+            json.dumps({**payload, "heldout_eval_dataset": "another.jsonl"}).encode(),
+            "heldout_eval_dataset does not match the packet",
+        ),
+        (
+            json.dumps(
+                {**payload, "heldout_eval_rows": float(payload["heldout_eval_rows"])}
+            ).encode(),
+            "heldout_eval_rows does not match the packet",
+        ),
+        (
+            json.dumps({**payload, "heldout_eval_balanced_accuracy": False}).encode(),
+            "heldout_eval_balanced_accuracy does not match the packet",
+        ),
+        (
+            json.dumps({**payload, "onnx_binding": {}}).encode(),
+            "evaluated ONNX binding does not match the packet",
+        ),
+    )
+    optional = (
+        (
+            "threshold",
+            0.91,
+            "threshold does not match the run plan evaluation_threshold",
+        ),
+        ("dataset", "other.jsonl", "dataset does not match the run plan cohort path"),
+        ("rows", 1, "rows does not match the verified cohort size"),
+        ("true_positive_rate", float("nan"), "true_positive_rate must be finite"),
+        ("true_negative_rate", "0.8", "true_negative_rate must be numeric"),
+    )
+    invalid += tuple(
+        (json.dumps({**payload, field: value}).encode(), error)
+        for field, value, error in optional
+    )
+    for content, error in invalid:
+        result.write_bytes(content)
+        packet.write_bytes(
+            original_packet.replace(digest.encode(), _sha256(result).encode())
+        )
+        _assert_refused(release, error)
+
+    aliases = json.dumps(
+        {
+            **payload,
+            "dataset": payload["heldout_eval_dataset"],
+            "rows": payload["heldout_eval_rows"],
+            "threshold": payload["heldout_eval_threshold"],
+            "balanced_accuracy": payload["heldout_eval_balanced_accuracy"],
+            "true_positive_rate": 0.9,
+            "true_negative_rate": 0.725,
+        }
+    ).encode()
+    result.write_bytes(aliases)
+    packet.write_bytes(
+        original_packet.replace(digest.encode(), _sha256(result).encode())
+    )
+    checked = subprocess.run(
+        release, check=False, capture_output=True, text=True, timeout=8
+    )
+    assert checked.returncode == 0, checked.stderr
+
+    result.write_bytes(original_result)
+    packet.write_bytes(original_packet)
 
 
 def _assert_frozen_threshold_checked(

@@ -132,7 +132,11 @@ to stdout only after validation. Evaluator output and diagnostics go to stderr.
 
 `tools/record_lite_scorer_v2_evidence.py` records the evidence packet from
 local student, teacher, ONNX, model-card, benchmark-review, and evaluator JSON
-artefacts. The recorder validates the candidate against the evidence plan and
+artefacts. It records `heldout_eval_result_sha256` from the JSON bytes it
+reads. Keep that JSON at the active manifest's `eval_result` path. Strict
+validation checks its digest and matches the cohort, threshold, balanced
+accuracy, timing values and ONNX binding to the packet. The recorder validates
+the candidate against the evidence plan and
 atomically replaces the selected output. Use `--output` for a different
 recording destination. The standalone validator uses the plan's
 `evidence_packet` path. Planned recording and release validation verify the

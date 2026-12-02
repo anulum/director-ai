@@ -12,12 +12,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import runpy
 import sys
 import tomllib
 from collections.abc import Mapping
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -71,6 +72,23 @@ RELEASE_COMPANION_ARTEFACTS = (
     "teacher_artifact",
     "model_card",
     "benchmark_claim_review",
+)
+EVALUATION_RECEIPT_FIELDS = (
+    "heldout_eval_rows",
+    "heldout_eval_dataset_sha256",
+    "heldout_eval_balanced_accuracy",
+    "heldout_eval_threshold",
+    "heldout_eval_threshold_source",
+    "latency_sample_count",
+    "latency_p50_ms",
+    "latency_p95_ms",
+)
+OPTIONAL_EVAL_NUMBERS = (
+    "balanced_accuracy",
+    "threshold",
+    "true_positive_rate",
+    "true_negative_rate",
+    "rows",
 )
 EVIDENCE_STATUS_KEYS = (
     "student_artifact_status",
@@ -263,12 +281,11 @@ def _validate_recorded_evidence(
                 packet, label, "heldout_eval_status", "heldout_eval_dataset"
             )
         )
-        if "heldout_eval_dataset_sha256" in packet:
-            errors.extend(
-                _require_sha256(
-                    packet, label, "heldout_eval_status", "heldout_eval_dataset_sha256"
+        for digest in ("heldout_eval_dataset_sha256", "heldout_eval_result_sha256"):
+            if digest in packet:
+                errors.extend(
+                    _require_sha256(packet, label, "heldout_eval_status", digest)
                 )
-            )
         errors.extend(
             _require_int_at_least(
                 packet,
@@ -463,6 +480,109 @@ def _require_release_companions(
             raise ValueError(f"recorded {name} SHA-256 does not match the planned file")
 
 
+def read_evaluation_number(
+    payload: Mapping[str, object], path: Path, field: str
+) -> tuple[float, list[str]]:
+    """Read one finite numerical field from an evaluator report.
+
+    Parameters
+    ----------
+    payload : Mapping of str to object
+        Decoded evaluator report.
+    path : Path
+        Report path used in diagnostics.
+    field : str
+        Name of the field to read.
+
+    Returns
+    -------
+    tuple of float and list of str
+        The numerical value and any validation errors.
+    """
+    value = payload[field]
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        if not -sys.float_info.max <= value <= sys.float_info.max:
+            return 0.0, [f"{path}: {field} must be finite"]
+        return float(value), []
+    return 0.0, [f"{path}: {field} must be numeric"]
+
+
+def validate_optional_evaluation_numbers(
+    payload: Mapping[str, object], path: Path
+) -> list[str]:
+    """Check optional class recalls and numeric aliases when supplied.
+
+    Parameters
+    ----------
+    payload : Mapping of str to object
+        Decoded evaluator report.
+    path : Path
+        Report path used in diagnostics.
+
+    Returns
+    -------
+    list of str
+        Diagnostics for supplied fields that are not finite numbers.
+    """
+    errors: list[str] = []
+    for field in OPTIONAL_EVAL_NUMBERS:
+        if field in payload:
+            _, field_errors = read_evaluation_number(payload, path, field)
+            errors.extend(field_errors)
+    return errors
+
+
+def _require_evaluation_receipt(
+    root: Path,
+    path: Path,
+    packet: Mapping[str, object],
+    binding: OnnxArtifactEvidence,
+) -> dict[str, object]:
+    """Verify the planned JSON, then return it for run-plan alias checks."""
+    recorded_digest = packet.get("heldout_eval_result_sha256")
+    if not isinstance(recorded_digest, str):
+        raise ValueError("release evidence requires heldout_eval_result_sha256")
+
+    try:
+        receipt = path.read_bytes()
+    except OSError as exc:
+        raise ValueError(
+            f"{path}: cannot read the planned evaluation result: {exc}"
+        ) from exc
+    if sha256(receipt).hexdigest() != recorded_digest:
+        raise ValueError(f"{path}: evaluation result SHA-256 does not match the packet")
+    try:
+        evaluation = json.loads(receipt.decode("utf-8"))
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(f"{path}: invalid evaluation result JSON: {exc}") from exc
+    if not isinstance(evaluation, dict):
+        raise ValueError(f"{path}: evaluation result must be a JSON object")
+
+    dataset = evaluation.get("heldout_eval_dataset")
+    if (
+        not isinstance(dataset, str)
+        or (root / dataset).resolve()
+        != (root / str(packet["heldout_eval_dataset"])).resolve()
+    ):
+        raise ValueError(f"{path}: heldout_eval_dataset does not match the packet")
+    for field in EVALUATION_RECEIPT_FIELDS:
+        value = evaluation.get(field)
+        if (
+            isinstance(value, bool)
+            or value != packet.get(field)
+            or (
+                field in ("heldout_eval_rows", "latency_sample_count")
+                and not isinstance(value, int)
+            )
+        ):
+            raise ValueError(f"{path}: {field} does not match the packet")
+    if evaluation.get("onnx_binding") != binding:
+        raise ValueError(f"{path}: evaluated ONNX binding does not match the packet")
+    if errors := validate_optional_evaluation_numbers(evaluation, path):
+        raise ValueError("; ".join(errors))
+    return evaluation
+
+
 def _require_recorded_evidence_packet(
     root: Path, packet: dict[str, Any], label: Path, run_manifest: Path | None
 ) -> list[str]:
@@ -497,16 +617,23 @@ def _require_recorded_evidence_packet(
             root, Path(artifact), planner, plan, packet
         )
         _require_release_companions(root, plan, packet)
+        if binding != {
+            "model_file": packet.get("onnx_evaluated_model_file"),
+            "precision": packet["onnx_precision"],
+            "sha256": packet.get("onnx_artifact_sha256"),
+            "int8_reduce_range": packet["onnx_int8_reduce_range"],
+            "tokenizer_sha256": packet.get("onnx_tokenizer_sha256"),
+        }:
+            raise ValueError("recorded ONNX binding does not match the export")
+        evaluation = _require_evaluation_receipt(
+            root, root / plan["generated_paths"]["eval_result"], packet, binding
+        )
+        if "threshold" in evaluation:
+            planner["require_planned_evaluation_threshold"](plan, evaluation)
+        if "dataset" in evaluation or "rows" in evaluation:
+            planner["require_planned_evaluation_dataset"](root, plan, evaluation)
     except (OSError, ValueError) as exc:
         return [*errors, f"{label}: {exc}"]
-    if binding != {
-        "model_file": packet.get("onnx_evaluated_model_file"),
-        "precision": packet["onnx_precision"],
-        "sha256": packet.get("onnx_artifact_sha256"),
-        "int8_reduce_range": packet["onnx_int8_reduce_range"],
-        "tokenizer_sha256": packet.get("onnx_tokenizer_sha256"),
-    }:
-        errors.append(f"{label}: recorded ONNX binding does not match the export")
     return errors
 
 

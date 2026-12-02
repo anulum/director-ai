@@ -195,7 +195,12 @@ student, teacher, ONNX, model-card, and benchmark-claim review artefacts, can
 consume the evaluator JSON output via `--eval-result`, and validates the
 candidate against the plan before replacing the packet atomically.
 Use `--output` to choose the recording destination. The standalone validator
-reads the plan's `evidence_packet` path.
+reads the plan's `evidence_packet` path. The recorder stores the evaluator
+JSON digest as `heldout_eval_result_sha256`. Keep the original JSON at the
+run manifest's `eval_result` path. Strict validation checks its SHA-256,
+cohort, threshold, balanced accuracy, timing values and ONNX binding against the
+packet. Schema checks can read older packets. Re-record a release packet from
+its original qualified JSON to add the binding.
 Pass `--onnx-artifact` to measure a named, manifest-bound export. The evaluator
 records the model loaded by ONNX Runtime, and `--int8-range` checks that model
 against the selected INT8 range. Planned recording uses `--run-manifest` to

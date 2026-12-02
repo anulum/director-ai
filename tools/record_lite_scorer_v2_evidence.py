@@ -45,6 +45,14 @@ inspect_lite_scorer_v2_run_export = cast(
     "Callable[[Path, Path, Path, Mapping[str, object]], OnnxArtifactEvidence]",
     VALIDATOR_MODULE.inspect_lite_scorer_v2_run_export,
 )
+read_evaluation_number = cast(
+    Callable[[Mapping[str, object], Path, str], tuple[float, list[str]]],
+    VALIDATOR_MODULE.read_evaluation_number,
+)
+validate_optional_evaluation_numbers = cast(
+    Callable[[Mapping[str, object], Path], list[str]],
+    VALIDATOR_MODULE.validate_optional_evaluation_numbers,
+)
 EVAL_RESULT_FIELDS = {
     "heldout_eval_dataset",
     "heldout_eval_rows",
@@ -54,13 +62,6 @@ EVAL_RESULT_FIELDS = {
     "latency_p50_ms",
     "latency_p95_ms",
 }
-OPTIONAL_EVAL_NUMBERS = (
-    "balanced_accuracy",
-    "threshold",
-    "true_positive_rate",
-    "true_negative_rate",
-    "rows",
-)
 
 
 @dataclass(frozen=True)
@@ -86,6 +87,7 @@ class EvidenceRecord:
     onnx_binding: OnnxArtifactEvidence | None = None
     heldout_eval_dataset_sha256: str | None = None
     heldout_eval_threshold_source: str | None = None
+    heldout_eval_result_sha256: str | None = None
 
 
 def _sha256(path: Path) -> str:
@@ -287,6 +289,13 @@ def _render_packet(root: Path, record: EvidenceRecord) -> str:
                 _toml_string(record.heldout_eval_threshold_source),
             )
         )
+    if record.heldout_eval_result_sha256 is not None:
+        fields.append(
+            (
+                "heldout_eval_result_sha256",
+                _toml_string(record.heldout_eval_result_sha256),
+            )
+        )
     # REUSE-IgnoreStart
     header = [
         "# SPDX-License-Identifier: Apache-2.0",
@@ -351,32 +360,23 @@ def record_lite_scorer_v2_evidence(root: Path, record: EvidenceRecord) -> list[s
     return []
 
 
-def _load_eval_result(path: Path) -> tuple[dict[str, Any], list[str]]:
+def _load_eval_result(path: Path) -> tuple[dict[str, Any], str | None, list[str]]:
     """Load one evaluator report and name any read or decode failure."""
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        content = path.read_bytes()
+        payload = json.loads(content.decode("utf-8"))
     except FileNotFoundError:
-        return {}, [f"{path}: eval result file does not exist"]
+        return {}, None, [f"{path}: eval result file does not exist"]
     except OSError as exc:
-        return {}, [f"{path}: unreadable eval result: {exc}"]
+        return {}, None, [f"{path}: unreadable eval result: {exc}"]
     except (ValueError, RecursionError) as exc:
-        return {}, [f"{path}: invalid JSON: {exc}"]
+        return {}, None, [f"{path}: invalid JSON: {exc}"]
     if not isinstance(payload, dict):
-        return {}, [f"{path}: eval result must be a JSON object"]
+        return {}, None, [f"{path}: eval result must be a JSON object"]
     missing = sorted(EVAL_RESULT_FIELDS - set(payload))
     if missing:
-        return {}, [f"{path}: missing required fields {', '.join(missing)}"]
-    return payload, []
-
-
-def _number(payload: dict[str, Any], path: Path, field: str) -> tuple[float, list[str]]:
-    """Read a finite evaluator number without accepting boolean values."""
-    value = payload[field]
-    if isinstance(value, int | float) and not isinstance(value, bool):
-        if not -sys.float_info.max <= value <= sys.float_info.max:
-            return 0.0, [f"{path}: {field} must be finite"]
-        return float(value), []
-    return 0.0, [f"{path}: {field} must be numeric"]
+        return {}, None, [f"{path}: missing required fields {', '.join(missing)}"]
+    return payload, hashlib.sha256(content).hexdigest(), []
 
 
 def _integer(payload: dict[str, Any], path: Path, field: str) -> tuple[int, list[str]]:
@@ -408,8 +408,8 @@ def record_lite_scorer_v2_evidence_from_eval_result(
     root : Path
         Repository root for relative artefact and output paths.
     eval_result : Path
-        Evaluator JSON file. Optional metric aliases and class recalls are
-        checked when present.
+        Evaluator JSON file. The packet records the SHA-256 of the bytes read.
+        Optional metric aliases and class recalls are checked when present.
     student_candidate : str
         Candidate identifier from the scoring plan.
     student_artifact : Path
@@ -436,7 +436,7 @@ def record_lite_scorer_v2_evidence_from_eval_result(
     list of str
         Validation errors, or an empty list when the packet was recorded.
     """
-    payload, errors = _load_eval_result(eval_result)
+    payload, result_sha256, errors = _load_eval_result(eval_result)
     if errors:
         return errors
 
@@ -462,12 +462,12 @@ def record_lite_scorer_v2_evidence_from_eval_result(
             return [f"{eval_result}: manifest-bound latency uses ONNX Runtime"]
 
     rows, row_errors = _integer(payload, eval_result, "heldout_eval_rows")
-    balanced_accuracy, ba_errors = _number(
+    balanced_accuracy, ba_errors = read_evaluation_number(
         payload,
         eval_result,
         "heldout_eval_balanced_accuracy",
     )
-    threshold, threshold_errors = _number(
+    threshold, threshold_errors = read_evaluation_number(
         payload,
         eval_result,
         "heldout_eval_threshold",
@@ -477,8 +477,12 @@ def record_lite_scorer_v2_evidence_from_eval_result(
         eval_result,
         "latency_sample_count",
     )
-    latency_p50_ms, p50_errors = _number(payload, eval_result, "latency_p50_ms")
-    latency_p95_ms, p95_errors = _number(payload, eval_result, "latency_p95_ms")
+    latency_p50_ms, p50_errors = read_evaluation_number(
+        payload, eval_result, "latency_p50_ms"
+    )
+    latency_p95_ms, p95_errors = read_evaluation_number(
+        payload, eval_result, "latency_p95_ms"
+    )
     errors.extend(
         row_errors
         + ba_errors
@@ -487,10 +491,7 @@ def record_lite_scorer_v2_evidence_from_eval_result(
         + p50_errors
         + p95_errors
     )
-    for field in OPTIONAL_EVAL_NUMBERS:
-        if field in payload:
-            _, field_errors = _number(payload, eval_result, field)
-            errors.extend(field_errors)
+    errors.extend(validate_optional_evaluation_numbers(payload, eval_result))
     dataset = payload["heldout_eval_dataset"]
     if not isinstance(dataset, str) or not dataset.strip():
         errors.append(f"{eval_result}: heldout_eval_dataset must be a non-empty string")
@@ -527,6 +528,7 @@ def record_lite_scorer_v2_evidence_from_eval_result(
         heldout_eval_threshold_source=(
             threshold_source if isinstance(threshold_source, str) else None
         ),
+        heldout_eval_result_sha256=result_sha256,
     )
     return record_lite_scorer_v2_evidence(root, record)
 
