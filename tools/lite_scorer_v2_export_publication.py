@@ -10,13 +10,10 @@
 
 from __future__ import annotations
 
-import ctypes
-import os
-import sys
 from pathlib import Path
 
-_AT_FDCWD = -100
-_RENAME_EXCHANGE = 2
+from training.distillation_run_receipt import publish_directory
+
 _ONNX_GRAPHS = ("model.onnx", "model_quantized.onnx", "model_fp16.onnx")
 
 
@@ -41,29 +38,4 @@ def validate_export_destination(root: Path, destination: Path) -> None:
 
 def publish_export_bundle(staged: Path, destination: Path) -> Path | None:
     """Install a verified bundle and return the retained predecessor path."""
-    if not destination.exists():
-        staged.rename(destination)
-        return None
-
-    exchange = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
-    if exchange is None:
-        raise ValueError("the filesystem must support atomic ONNX bundle exchange")
-    exchange.argtypes = (
-        ctypes.c_int,
-        ctypes.c_char_p,
-        ctypes.c_int,
-        ctypes.c_char_p,
-        ctypes.c_uint,
-    )
-    exchange.restype = ctypes.c_int
-    sys.audit("os.rename", str(staged), str(destination), -1, -1)
-    if exchange(
-        _AT_FDCWD,
-        os.fsencode(staged),
-        _AT_FDCWD,
-        os.fsencode(destination),
-        _RENAME_EXCHANGE,
-    ):
-        errno = ctypes.get_errno()
-        raise OSError(errno, os.strerror(errno), str(staged), None, str(destination))
-    return staged
+    return publish_directory(staged, destination, "ONNX bundle")

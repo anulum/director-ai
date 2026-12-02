@@ -135,12 +135,12 @@ def test_train_distillation_cli_rejects_non_finite_hyperparameters(
 
 
 @pytest.mark.parametrize(
-    ("teacher_segments", "num_workers", "non_finite_logit"),
+    ("teacher_segments", "num_workers", "non_finite_logit", "previous_checkpoint"),
     [
-        (True, 0, None),
-        (False, 1, None),
-        (True, 0, float("nan")),
-        (True, 0, float("inf")),
+        (True, 0, None, False),
+        (False, 1, None, False),
+        (True, 0, float("nan"), True),
+        (True, 0, float("inf"), False),
     ],
     ids=["teacher-segments", "student-segments", "nan-evaluation", "inf-evaluation"],
 )
@@ -152,6 +152,7 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
     teacher_segments: bool,
     num_workers: int,
     non_finite_logit: float | None,
+    previous_checkpoint: bool,
 ) -> None:
     """Verify real CPU model inputs and refuse non-finite checkpoint logits."""
     import numpy as np
@@ -247,6 +248,13 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
     ).save_to_disk(data)
     monkeypatch.setenv("DIRECTOR_DATA_DIR", str(data))
     output = tmp_path / "trained"
+    old_files = {}
+    if previous_checkpoint:
+        shutil.copytree(tmp_path / "student", output)
+        (output / "training_run_manifest.json").write_text(
+            '{"previous": true}\n', encoding="utf-8"
+        )
+        old_files = {file.name: file.read_bytes() for file in output.iterdir()}
     run_dir = tmp_path / "run"
     run_dir.mkdir()
     receipt = run_dir / "checkpoint_receipt.json"
@@ -354,8 +362,13 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
             in capsys.readouterr().err
         )
         assert not receipt.exists()
-        assert not (output / "model.safetensors").exists()
-        assert not (output / "final_metrics.json").exists()
+        if previous_checkpoint:
+            assert {
+                file.name: file.read_bytes() for file in output.iterdir()
+            } == old_files
+        else:
+            assert not output.exists()
+        assert not list(tmp_path.glob(".trained-checkpoint-*"))
         return
     metrics = json.loads((output / "final_metrics.json").read_text())
     assert metrics["config"]["num_workers"] == num_workers
@@ -721,11 +734,17 @@ def test_distillation_cli_aligns_teacher_label_order(
 
 
 @pytest.mark.parametrize(
-    ("initial_bias", "train_label", "epoch_scores", "selected_epoch"),
+    (
+        "initial_bias",
+        "train_label",
+        "epoch_scores",
+        "selected_epoch",
+        "previous_checkpoint",
+    ),
     [
-        ([1.5, 0.0, 0.0], 2, (1.0 / 3.0, 0.0), 1),
-        ([0.0, 0.0, 1.5], 0, (0.0, 1.0 / 3.0), 2),
-        ([0.0, 0.0, 1.5], 2, (0.0, 0.0), 1),
+        ([1.5, 0.0, 0.0], 2, (1.0 / 3.0, 0.0), 1, False),
+        ([0.0, 0.0, 1.5], 0, (0.0, 1.0 / 3.0), 2, True),
+        ([0.0, 0.0, 1.5], 2, (0.0, 0.0), 1, False),
     ],
     ids=("last-epoch-regresses", "last-epoch-improves", "zero-score-tie"),
 )
@@ -736,6 +755,7 @@ def test_distillation_cli_reports_the_checkpoint_it_saves(
     train_label: int,
     epoch_scores: tuple[float, float],
     selected_epoch: int,
+    previous_checkpoint: bool,
 ) -> None:
     """Compare reported metrics to predictions from the actual saved weights."""
     import torch
@@ -791,6 +811,11 @@ def test_distillation_cli_reports_the_checkpoint_it_saves(
     monkeypatch.setenv("OPENBLAS_NUM_THREADS", "1")
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     output = tmp_path / "output"
+    old_files = {}
+    if previous_checkpoint:
+        shutil.copytree(base, output)
+        (output / "obsolete-tokenizer.json").write_text("obsolete\n", encoding="utf-8")
+        old_files = {file.name: file.read_bytes() for file in output.iterdir()}
     run_dir = tmp_path / "completed-run"
     run_dir.mkdir()
     receipt_path = run_dir / "checkpoint_receipt.json"
@@ -823,6 +848,15 @@ def test_distillation_cli_reports_the_checkpoint_it_saves(
         "0.01",
     )
     assert result.returncode == 0, result.stderr
+    retained = list(tmp_path.glob(".output-checkpoint-*/checkpoint"))
+    if previous_checkpoint:
+        assert len(retained) == 1
+        assert {
+            file.name: file.read_bytes() for file in retained[0].iterdir()
+        } == old_files
+        assert not (output / "obsolete-tokenizer.json").exists()
+    else:
+        assert not retained
     checkpoint_receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     assert checkpoint_receipt["run_id"] == run_dir.name
     assert checkpoint_receipt["sha256"] == {
@@ -839,6 +873,7 @@ def test_distillation_cli_reports_the_checkpoint_it_saves(
     } <= checkpoint_receipt["sha256"].keys()
     manifest = json.loads((output / "training_run_manifest.json").read_text())
     assert manifest["data_dir"] == data_dir.as_posix()
+    assert manifest["output_dir"] == output.as_posix()
     for epoch, score in enumerate(epoch_scores, start=1):
         assert f"Epoch {epoch}: BA={score:.4f}" in result.stderr
     checkpoint = BertForSequenceClassification.from_pretrained(output)

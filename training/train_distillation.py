@@ -23,6 +23,7 @@ import os
 import random
 import sys
 from collections.abc import Callable, Mapping
+from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -30,7 +31,7 @@ from typing import Any, cast
 if __name__ == "__main__" and __package__ is None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from training.distillation_run_receipt import write_checkpoint_receipt
+from training.distillation_run_receipt import stage_checkpoint
 from training.distillation_selection import (
     NLI_LABEL_ORDER,
     CheckpointSelection,
@@ -499,11 +500,14 @@ def write_training_run_manifest(
     student_params: int,
     checkpoint_selection: CheckpointSelection | None = None,
     training_rows_sha256: str | None = None,
+    destination: Path | None = None,
 ) -> None:
     """Write the run's manifest beside its outputs.
 
     The optional digests bind the sampled training and checkpoint rows in
-    dataset order. They accompany the counts and the checkpoint indices.
+    dataset order. They accompany the counts and checkpoint indices. The
+    optional destination stages these bytes without changing the recorded
+    output path.
     """
     payload = {
         "schema_version": "1.0.0",
@@ -529,8 +533,9 @@ def write_training_run_manifest(
         payload["checkpoint_selection"] = asdict(checkpoint_selection)
     if training_rows_sha256 is not None:
         payload["training_rows_sha256"] = training_rows_sha256
-    config.output_dir.mkdir(parents=True, exist_ok=True)
-    (config.output_dir / "training_run_manifest.json").write_text(
+    output = config.output_dir if destination is None else destination
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "training_run_manifest.json").write_text(
         json.dumps(payload, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
@@ -545,7 +550,12 @@ def main(argv: list[str] | None = None) -> int:
             print(error, file=sys.stderr)
         return 1
 
-    output_dir = config.output_dir
+    with ExitStack() as cleanup:
+        return _train(config, cleanup)
+
+
+def _train(config: TrainingRunConfig, cleanup: ExitStack) -> int:
+    """Fit a student and publish its complete selected checkpoint after success."""
     generator = set_reproducible_seeds(config.seed)
 
     try:
@@ -608,6 +618,12 @@ def main(argv: list[str] | None = None) -> int:
         f"{student_params:,}",
         teacher_params / student_params,
     )
+    try:
+        checkpoint = cleanup.enter_context(stage_checkpoint(config.output_dir))
+    except (OSError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    output_dir = checkpoint.path
     write_training_run_manifest(
         config,
         train_rows=len(train_sub),
@@ -617,6 +633,7 @@ def main(argv: list[str] | None = None) -> int:
         student_params=student_params,
         checkpoint_selection=selection,
         training_rows_sha256=train_digest,
+        destination=output_dir,
     )
 
     train_ds = DistillationDataset(
@@ -731,13 +748,18 @@ def main(argv: list[str] | None = None) -> int:
         json.dumps(final_metrics, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
-    if config.checkpoint_receipt is not None:
-        write_checkpoint_receipt(config.checkpoint_receipt, output_dir)
+    try:
+        previous = checkpoint.publish(config.checkpoint_receipt)
+    except (OSError, ValueError) as exc:
+        print(f"cannot publish training checkpoint: {exc}", file=sys.stderr)
+        return 1
+    if previous is not None:
+        logger.info("Previous checkpoint retained in %s", previous)
     logger.info(
         "Saved epoch %d: BA=%.4f, checkpoint and metrics in %s",
         final_metrics["selected_epoch"],
         final_metrics["balanced_accuracy"],
-        output_dir,
+        config.output_dir,
     )
     return 0
 

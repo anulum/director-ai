@@ -81,6 +81,11 @@ refuses even while the first launch is still preparing its run metadata.
 Checkpoint evaluation rejects non-finite logits before calculating metrics.
 A run that encounters them exits with an error before issuing its
 completion receipt.
+Training stages the complete checkpoint beside its destination and installs
+it only after the final epoch succeeds. Retraining retains the previous
+checkpoint in the reported backup directory and leaves it usable if the new
+run fails. Use a dedicated output directory and keep the launcher's receipt
+outside it.
 
 The run manifest, local trainer and Vertex runner require a finite positive
 temperature and learning rate, and a mixing weight `alpha` in `(0, 1]`.

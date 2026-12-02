@@ -10,10 +10,20 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
+import os
+import shutil
+import sys
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from hashlib import file_digest
 from pathlib import Path
 
+_AT_FDCWD = -100
+_RENAME_EXCHANGE = 2
 CHECKPOINT_RECEIPT = "checkpoint_receipt.json"
 STUDENT_WEIGHTS = "model.safetensors"
 _REQUIRED_CHECKPOINT_FILES = {
@@ -23,6 +33,109 @@ _REQUIRED_CHECKPOINT_FILES = {
     "training_run_manifest.json",
     "final_metrics.json",
 }
+
+
+def publish_directory(
+    staged: Path, destination: Path, artifact_name: str
+) -> Path | None:
+    """Install a verified directory and return the retained predecessor path."""
+    if not destination.exists():
+        staged.rename(destination)
+        return None
+
+    exchange = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
+    if exchange is None:
+        raise ValueError(f"the filesystem must support atomic {artifact_name} exchange")
+    exchange.argtypes = (
+        ctypes.c_int,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_char_p,
+        ctypes.c_uint,
+    )
+    exchange.restype = ctypes.c_int
+    sys.audit("os.rename", str(staged), str(destination), -1, -1)
+    if exchange(
+        _AT_FDCWD,
+        os.fsencode(staged),
+        _AT_FDCWD,
+        os.fsencode(destination),
+        _RENAME_EXCHANGE,
+    ):
+        errno = ctypes.get_errno()
+        raise OSError(errno, os.strerror(errno), str(staged), None, str(destination))
+    return staged
+
+
+def _validate_checkpoint_destination(destination: Path) -> None:
+    """Prevent a publication from moving a working directory or unmanaged data."""
+    if Path.cwd().is_relative_to(destination.resolve()) or destination.is_symlink():
+        raise ValueError(
+            "checkpoint output must be a dedicated directory, not a symbolic link"
+        )
+    if destination.exists() and (
+        not destination.is_dir()
+        or (
+            any(destination.iterdir()) and not (destination / STUDENT_WEIGHTS).is_file()
+        )
+    ):
+        raise ValueError(
+            "checkpoint output must be an empty directory or a student checkpoint"
+        )
+
+
+@dataclass
+class StagedCheckpoint:
+    """Hold a complete candidate until its named destination is ready."""
+
+    path: Path
+    destination: Path
+    retain_workspace: bool = False
+
+    def publish(self, receipt: Path | None) -> Path | None:
+        """Publish the candidate and keep the prior directory for recovery."""
+        _validate_checkpoint_destination(self.destination)
+        if receipt is not None:
+            if receipt.resolve().is_relative_to(self.destination.resolve()):
+                raise ValueError(
+                    "checkpoint receipt must be outside the checkpoint output"
+                )
+            write_checkpoint_receipt(receipt, self.path)
+        else:
+            _checkpoint_digests(self.path)
+
+        # If execution is interrupted in the exchange, keep the workspace so
+        # cleanup cannot delete a directory that just became the predecessor.
+        self.retain_workspace = True
+        try:
+            previous = publish_directory(
+                self.path, self.destination, "training checkpoint"
+            )
+        except (OSError, ValueError):
+            self.retain_workspace = False
+            if receipt is not None:
+                receipt.unlink()
+            raise
+        self.retain_workspace = previous is not None
+        return previous
+
+
+@contextmanager
+def stage_checkpoint(destination: Path) -> Iterator[StagedCheckpoint]:
+    """Create a private workspace on the destination's filesystem."""
+    _validate_checkpoint_destination(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    workspace = Path(
+        tempfile.mkdtemp(
+            prefix=f".{destination.name}-checkpoint-", dir=destination.parent
+        )
+    )
+    stage = StagedCheckpoint(workspace / "checkpoint", destination)
+    try:
+        yield stage
+    finally:
+        if not stage.retain_workspace:
+            shutil.rmtree(workspace)
 
 
 def _checkpoint_digests(output_dir: Path) -> dict[str, str]:
