@@ -18,8 +18,11 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 LAUNCHER = ROOT / "tools" / "launch_lite_scorer_v2_training.py"
+STATUS = ROOT / "tools" / "status_lite_scorer_v2_training.py"
 
 
 def _write_training_script(root: Path) -> None:
@@ -176,21 +179,34 @@ def _wait_for_text(path: Path, needle: str) -> str:
     raise AssertionError(f"{needle!r} did not appear in {path}")
 
 
+@pytest.mark.parametrize("nested", [False, True], ids=["standalone", "nested-checkout"])
 def test_lite_scorer_v2_launcher_cli_starts_durable_training_run(
     tmp_path: Path,
+    nested: bool,
 ) -> None:
-    """The production launcher CLI should start a durable run via the run plan."""
-    _write_training_script(tmp_path)
-    manifest = _write_run_manifest(tmp_path)
-    bin_dir = _write_uv_shim(tmp_path)
+    """Launch a run and find it through the status CLI in either layout."""
+    repo = (
+        tmp_path / "03_CODE" / "coordination" / "repositories" / "DIRECTOR-AI"
+        if nested
+        else tmp_path
+    )
+    if nested:
+        (tmp_path / ".coordination").mkdir()
+    _write_training_script(repo)
+    manifest = _write_run_manifest(repo)
+    bin_dir = _write_uv_shim(repo)
     env = os.environ.copy()
     env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
+    env.pop("PYTHONPATH", None)
+    entrypoint = (
+        ["-m", "tools.launch_lite_scorer_v2_training"] if nested else [str(LAUNCHER)]
+    )
 
     result = subprocess.run(
         [
             sys.executable,
-            str(LAUNCHER),
-            str(tmp_path),
+            *entrypoint,
+            str(repo),
             "--manifest",
             str(manifest),
             "--timestamp",
@@ -201,6 +217,7 @@ def test_lite_scorer_v2_launcher_cli_starts_durable_training_run(
         text=True,
         timeout=8,
         env=env,
+        cwd=ROOT,
     )
 
     assert result.returncode == 0
@@ -230,14 +247,56 @@ def test_lite_scorer_v2_launcher_cli_starts_durable_training_run(
         .startswith("uv run --frozen python training/train_distillation.py")
     )
     receipt = _load_json_object(
-        tmp_path / "MODELS" / "lite-scorer-v2" / "student" / "launcher_receipt.json"
+        repo / "MODELS" / "lite-scorer-v2" / "student" / "launcher_receipt.json"
     )
     assert receipt["teacher"] == "training/output/deberta-v3-base-hallucination"
     assert receipt["student"] == "training/output/minilm-safetensors"
     assert receipt["output_dir"] == "MODELS/lite-scorer-v2/student"
-    assert json.loads((tmp_path / "uv_argv.json").read_text(encoding="utf-8"))[:4] == [
+    assert json.loads((repo / "uv_argv.json").read_text(encoding="utf-8"))[:4] == [
         "run",
         "--frozen",
         "python",
         "training/train_distillation.py",
     ]
+    observed = subprocess.run(
+        [sys.executable, str(STATUS), str(repo), "--manifest", str(manifest)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=8,
+        env=env,
+    )
+    assert observed.returncode == 0, observed.stderr
+    status = json.loads(observed.stdout)
+    expected_run_dir = (
+        run_dir.as_posix() if nested else run_dir.relative_to(repo).as_posix()
+    )
+    assert status["run_dir"] == expected_run_dir
+    assert status["exit_code"] == 0
+    if nested:
+        assert not (repo / ".coordination").exists()
+
+
+def test_lite_scorer_v2_launcher_cli_respects_an_active_legacy_run(
+    tmp_path: Path,
+) -> None:
+    """Refuse a second run if the checkout-local state still tracks a live PID."""
+    repo = tmp_path / "03_CODE" / "coordination" / "repositories" / "DIRECTOR-AI"
+    coordination = tmp_path / ".coordination"
+    coordination.mkdir()
+    legacy = repo / ".coordination/runs/DIRECTOR-AI/lite_scorer_v2_train_legacy"
+    legacy.mkdir(parents=True)
+    (legacy / "pid").write_text(f"{os.getpid()}\n", encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, str(LAUNCHER), str(repo)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=8,
+    )
+    assert result.returncode == 1
+    assert (
+        f"active Lite Scorer v2 training run already exists: {legacy}" in result.stderr
+    )
+    assert not (coordination / "runs").exists()

@@ -53,12 +53,15 @@ def _relative(root: Path, path: Path) -> str:
 
 
 def resolve_lite_scorer_v2_run_root(root: Path) -> Path:
-    """Return the durable directory used for Lite Scorer v2 training runs."""
+    """Resolve training state at the collection root for checkouts under 03_CODE."""
     resolved_root = root.resolve()
-    if resolved_root.name == "DIRECTOR-AI" and resolved_root.parent.name == "03_CODE":
-        coordination_root = resolved_root.parent.parent / ".coordination"
-        if coordination_root.is_dir():
-            return coordination_root / "runs" / "DIRECTOR-AI"
+    if resolved_root.name == "DIRECTOR-AI":
+        code_root = next(
+            (parent for parent in resolved_root.parents if parent.name == "03_CODE"),
+            None,
+        )
+        if code_root is not None and (code_root.parent / ".coordination").is_dir():
+            return code_root.parent / RUN_ROOT
     return resolved_root / RUN_ROOT
 
 

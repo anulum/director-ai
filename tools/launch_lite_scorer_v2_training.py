@@ -24,6 +24,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.status_lite_scorer_v2_training import (
+    RUN_PREFIX,
+    RUN_ROOT,
+    resolve_lite_scorer_v2_run_root,
+)
+
 PLANNER = Path(__file__).resolve().parent / "plan_lite_scorer_v2_run.py"
 SPEC = importlib.util.spec_from_file_location("plan_lite_scorer_v2_run", PLANNER)
 if SPEC is None or SPEC.loader is None:
@@ -34,8 +43,6 @@ SPEC.loader.exec_module(_PLANNER_MODULE)
 MANIFEST = _PLANNER_MODULE.MANIFEST
 build_lite_scorer_v2_run_plan = _PLANNER_MODULE.build_lite_scorer_v2_run_plan
 
-RUN_ROOT = Path(".coordination/runs/DIRECTOR-AI")
-RUN_PREFIX = "lite_scorer_v2_train"
 LAUNCH_WRAPPER = """set -o pipefail
 echo "START $(date -Is)"
 echo "PWD $PWD"
@@ -82,26 +89,19 @@ def is_process_running(pid: int) -> bool:
     return True
 
 
-def resolve_lite_scorer_v2_run_root(root: Path) -> Path:
-    """Return the durable directory used for Lite Scorer v2 training runs."""
-    resolved_root = root.resolve()
-    if resolved_root.name == "DIRECTOR-AI" and resolved_root.parent.name == "03_CODE":
-        coordination_root = resolved_root.parent.parent / ".coordination"
-        if coordination_root.is_dir():
-            return coordination_root / "runs" / "DIRECTOR-AI"
-    return resolved_root / RUN_ROOT
-
-
 def _active_training_runs(
     root: Path,
     process_running: Callable[[int], bool],
 ) -> list[tuple[Path, int]]:
-    """Return active Lite Scorer v2 training run directories and PIDs."""
-    run_root = resolve_lite_scorer_v2_run_root(root)
-    if not run_root.exists():
-        return []
+    """Find active runs in durable state and in any old checkout-local state."""
+    run_roots = {resolve_lite_scorer_v2_run_root(root), root / RUN_ROOT}
+    run_dirs = sorted(
+        run_dir
+        for run_root in run_roots
+        for run_dir in run_root.glob(f"{RUN_PREFIX}_*")
+    )
     active: list[tuple[Path, int]] = []
-    for run_dir in sorted(run_root.glob(f"{RUN_PREFIX}_*")):
+    for run_dir in run_dirs:
         pid_file = run_dir / "pid"
         if not pid_file.is_file():
             continue
