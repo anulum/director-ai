@@ -466,6 +466,15 @@ def _require_recorded_evidence_packet(
 
     try:
         planner, plan = _load_run_plan(root, run_manifest)
+        missing = [
+            field
+            for field in ("evaluation_threshold", "heldout_eval_dataset_sha256")
+            if field not in plan
+        ]
+        if missing:
+            raise ValueError(
+                f"release evidence requires the run plan to set {', '.join(missing)}"
+            )
         binding = _inspect_plan_bound_export(
             root, Path(artifact), planner, plan, packet
         )
@@ -564,9 +573,9 @@ def validate_lite_scorer_v2_plan(
         With no candidate, read the evidence path named by the plan.
     require_recorded_evidence:
         When true, every release-relevant evidence status must be ``recorded``
-        or ``validated`` and the INT8 evaluation must match the local export
-        and run manifests. The default accepts pending and archived no-claim
-        packets.
+        or ``validated``. The INT8 evaluation must match the local export and
+        the threshold and cohort digest frozen in the run manifest. The default
+        accepts pending and archived no-claim packets.
     run_manifest:
         Run manifest to check when requiring recorded evidence. By default,
         use the maintained run manifest in the repository.

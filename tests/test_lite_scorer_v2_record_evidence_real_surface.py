@@ -209,6 +209,9 @@ def _assert_non_finite_evidence_refused(
     argv: list[str], release_argv: list[str], eval_result: Path, output: Path
 ) -> None:
     """Exercise JSON, manual and release TOML refusal through their CLIs."""
+    argv = list(argv)
+    manifest_pos = argv.index("--run-manifest")
+    del argv[manifest_pos : manifest_pos + 2]
     original_json = eval_result.read_bytes()
     original_packet = output.read_bytes()
     payload = json.loads(original_json)
@@ -260,9 +263,8 @@ def _assert_non_finite_evidence_refused(
     eval_result.write_bytes(original_json)
 
     manual = list(argv)
-    for flag in ("--eval-result", "--run-manifest"):
-        index = manual.index(flag)
-        del manual[index : index + 2]
+    index = manual.index("--eval-result")
+    del manual[index : index + 2]
     manual.extend(
         [
             "--heldout-eval-dataset=benchmarks/heldout/lite_scorer_v2.jsonl",
@@ -370,6 +372,12 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
     assert packet["latency_sample_count"] == 300
     assert packet["latency_p95_ms"] == 5.7
 
+    _assert_alternate_packet_checked(result.args, eval_result, output)
+    _pin_release_evaluation(tmp_path, run_manifest, eval_result)
+    recorded = subprocess.run(
+        result.args, check=False, capture_output=True, text=True, timeout=8
+    )
+    assert recorded.returncode == 0, recorded.stderr
     validator = ROOT / "tools" / "validate_lite_scorer_v2_plan.py"
     release = subprocess.run(
         [sys.executable, str(validator), "--require-recorded-evidence", str(tmp_path)],
@@ -379,7 +387,7 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
         timeout=8,
     )
     assert release.returncode == 0, release.stderr
-    _assert_alternate_packet_checked(result.args, eval_result, output)
+    _assert_release_pins_required(run_manifest, release.args)
     _assert_companion_artefacts_checked(
         release.args,
         output,
@@ -416,7 +424,9 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
     _assert_refused(argv, "evaluated ONNX artifact does not match the export")
     _assert_refused(release.args, "recorded ONNX binding does not match the export")
     tokenizer.write_bytes(original_tokens)
-    _write_eval_result(tmp_path, {**binding, "sha256": "0" * 64})
+    payload = json.loads(eval_result.read_text(encoding="utf-8"))
+    payload["onnx_binding"] = {**binding, "sha256": "0" * 64}
+    eval_result.write_text(json.dumps(payload), encoding="utf-8")
     _assert_refused(argv, "evaluated ONNX artifact does not match the export")
     assert output.read_bytes() == packet_bytes
 
@@ -434,7 +444,7 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
     assert output.read_bytes() == packet_bytes
 
     _assert_range_policy_checks(tmp_path, run_manifest, argv, release.args, onnx)
-    _assert_fp32_packet(tmp_path, run_manifest, argv, release.args, onnx, output)
+    _assert_fp32_packet(eval_result, run_manifest, argv, release.args, onnx, output)
 
 
 def _assert_frozen_threshold_checked(
@@ -444,14 +454,6 @@ def _assert_frozen_threshold_checked(
     original = manifest.read_bytes()
     original_result = result.read_bytes()
     original_packet = packet.read_bytes()
-    planned = original + b"\nevaluation_threshold = 0.57\n"
-    manifest.write_bytes(planned)
-    for command in (record, release):
-        completed = subprocess.run(
-            command, check=False, capture_output=True, text=True, timeout=8
-        )
-        assert completed.returncode == 0, completed.stderr
-
     payload = json.loads(original_result)
     payload["threshold"] = 0.5700000000000001
     result.write_text(json.dumps(payload), encoding="utf-8")
@@ -460,7 +462,11 @@ def _assert_frozen_threshold_checked(
     )
     result.write_bytes(original_result)
 
-    manifest.write_bytes(original + b"\nevaluation_threshold = 0.5700000000000001\n")
+    manifest.write_bytes(
+        original.replace(
+            b"evaluation_threshold = 0.57", b"evaluation_threshold = 0.5700000000000001"
+        )
+    )
     for command in (record, release):
         _assert_refused(
             command,
@@ -470,19 +476,9 @@ def _assert_frozen_threshold_checked(
     assert packet.read_bytes() == original_packet
 
 
-def _assert_cohort_digest_checked(
-    root: Path,
-    manifest: Path,
-    record: list[str],
-    release: list[str],
-    result: Path,
-    packet: Path,
-) -> None:
-    """Store the attested digest and refuse substituted bytes at both gates."""
-    original_manifest = manifest.read_bytes()
-    original_result = result.read_bytes()
-    original_packet = packet.read_bytes()
-    payload = json.loads(original_result)
+def _pin_release_evaluation(root: Path, manifest: Path, result: Path) -> None:
+    """Write the cohort and use its digest and the reported frozen threshold."""
+    payload = json.loads(result.read_text(encoding="utf-8"))
     dataset = root / payload["heldout_eval_dataset"]
     dataset.parent.mkdir(parents=True, exist_ok=True)
     content = "".join(
@@ -499,25 +495,60 @@ def _assert_cohort_digest_checked(
     ).encode()
     dataset.write_bytes(content)
     digest = _sha256(dataset)
-    pinned_manifest = (
-        original_manifest + f'\nheldout_eval_dataset_sha256 = "{digest}"\n'.encode()
+    manifest.write_bytes(
+        manifest.read_bytes()
+        + f'\nheldout_eval_dataset_sha256 = "{digest}"\n'.encode()
+        + f"evaluation_threshold = {payload['heldout_eval_threshold']!r}\n".encode()
     )
-    manifest.write_bytes(pinned_manifest)
     payload["heldout_eval_dataset_sha256"] = digest
     result.write_text(json.dumps(payload), encoding="utf-8")
-    for argv in (record, release):
-        completed = subprocess.run(
-            argv, check=False, capture_output=True, text=True, timeout=8
+
+
+def _assert_release_pins_required(manifest: Path, release: list[str]) -> None:
+    """Require run-plan pins even when the packet records a hash and a threshold."""
+    original = manifest.read_bytes()
+    for fields in (
+        (b"evaluation_threshold",),
+        (b"heldout_eval_dataset_sha256",),
+        (b"evaluation_threshold", b"heldout_eval_dataset_sha256"),
+    ):
+        manifest.write_bytes(
+            b"".join(
+                line
+                for line in original.splitlines(keepends=True)
+                if not line.startswith(fields)
+            )
         )
-        assert completed.returncode == 0, completed.stderr
-    recorded = packet.read_bytes()
-    assert tomllib.loads(recorded.decode())["heldout_eval_dataset_sha256"] == digest
-    manifest.write_bytes(original_manifest)
-    unpinned_manifest = subprocess.run(
-        release, check=False, capture_output=True, text=True, timeout=8
+        _assert_refused(release, *(field.decode() for field in fields))
+    diagnostic = [part for part in release if part != "--require-recorded-evidence"]
+    outcome = subprocess.run(
+        diagnostic, check=False, capture_output=True, text=True, timeout=8
     )
-    assert unpinned_manifest.returncode == 0, unpinned_manifest.stderr
-    manifest.write_bytes(pinned_manifest)
+    assert outcome.returncode == 0, outcome.stderr
+    manifest.write_bytes(original)
+
+
+def _assert_cohort_digest_checked(
+    root: Path,
+    manifest: Path,
+    record: list[str],
+    release: list[str],
+    result: Path,
+    packet: Path,
+) -> None:
+    """Store the attested digest and refuse substituted bytes at both gates."""
+    original_manifest = manifest.read_bytes()
+    original_result = result.read_bytes()
+    original_packet = packet.read_bytes()
+    payload = json.loads(original_result)
+    dataset = root / payload["heldout_eval_dataset"]
+    content = dataset.read_bytes()
+    recorded = packet.read_bytes()
+    assert (
+        tomllib.loads(recorded.decode())["heldout_eval_dataset_sha256"]
+        == payload["heldout_eval_dataset_sha256"]
+        == _sha256(dataset)
+    )
 
     run_manifest_flag = record.index("--run-manifest")
     unplanned = [*record[:run_manifest_flag], *record[run_manifest_flag + 2 :]]
@@ -537,8 +568,14 @@ def _assert_cohort_digest_checked(
     dataset.write_bytes(content.replace(b"source excerpt", b"edited excerpt"))
     for argv in (record, release):
         _assert_refused(argv, "dataset SHA-256 does not match")
-    manifest.write_bytes(original_manifest)
-    _assert_refused(release, "cohort file SHA-256 does not match the run plan")
+    manifest.write_bytes(
+        b"".join(
+            line
+            for line in original_manifest.splitlines(keepends=True)
+            if not line.startswith(b"heldout_eval_dataset_sha256")
+        )
+    )
+    _assert_refused(record, "cohort file SHA-256 does not match the run plan")
     _assert_refused(unplanned, "SHA-256 does not match the evaluation result")
     dataset.unlink()
     _assert_refused(unplanned, "cannot read evaluation dataset")
@@ -548,6 +585,7 @@ def _assert_cohort_digest_checked(
     assert packet.read_bytes() == recorded
 
     manifest.write_bytes(original_manifest)
+    dataset.write_bytes(content)
     result.write_bytes(original_result)
     packet.write_bytes(original_packet)
 
@@ -583,7 +621,7 @@ def _assert_range_policy_checks(
 
 
 def _assert_fp32_packet(
-    root: Path,
+    result: Path,
     manifest: Path,
     argv: list[str],
     release: list[str],
@@ -604,7 +642,9 @@ def _assert_fp32_packet(
         json.dumps({"schema": "director-ai.onnx-export.v1", **fp32_binding}),
         encoding="utf-8",
     )
-    _write_eval_result(root, fp32_binding)
+    payload = json.loads(result.read_text(encoding="utf-8"))
+    payload["onnx_binding"] = fp32_binding
+    result.write_text(json.dumps(payload), encoding="utf-8")
     manifest.write_text(
         manifest.read_text(encoding="utf-8")
         .replace("quantise_onnx = true", "quantise_onnx = false")

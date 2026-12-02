@@ -174,8 +174,10 @@ python tools/validate_lite_scorer_v2_plan.py --require-recorded-evidence
 The first command checks the packet schema and the public claim surfaces.
 The second command runs the R2 release-evidence gate. It requires recorded or
 validated student, teacher, ONNX, held-out evaluation, quantized latency,
-model-card, and benchmark-review statuses. It checks the recorded graph and
-tokenizer against the selected export. It also matches the student candidate
+model-card, and benchmark-review statuses. The run manifest must set
+`evaluation_threshold` to the exact value from separate calibration and
+`heldout_eval_dataset_sha256` to the approved test cohort's digest.
+The gate checks the recorded graph and tokenizer against the selected export. It also matches the student candidate
 and checks the paths and SHA-256 digests of the student weights, teacher
 weights, model card, and benchmark claim review against the active run
 manifest and its current files. Pass `--run-manifest`
