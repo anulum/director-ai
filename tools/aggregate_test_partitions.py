@@ -215,6 +215,7 @@ def verify_test_partitions(
         phases: dict[str, dict[str, dict[str, object]]] = {
             case: {} for case in selected
         }
+        locations: dict[str, str] = {}
         for raw in results:
             row = object_mapping(raw)
             case, phase, outcome = row["nodeid"], row["phase"], row["outcome"]
@@ -232,6 +233,11 @@ def verify_test_partitions(
             ):
                 raise ValueError("Repeated, failed or invalid native test phase")
             phases[case][phase] = row
+            if phase == "teardown" and "location" in row:
+                location = row["location"]
+                if not isinstance(location, str) or not location:
+                    raise ValueError("Native teardown location must be nonempty text")
+                locations[case] = location
             duration = row["duration"]
             if (
                 type(duration) is not float
@@ -243,7 +249,10 @@ def verify_test_partitions(
                 _record_duration(measured_weights, case, duration)
         if collection_skips is not None:
             for case, duration in junit_case_timings(
-                path.with_name("partition.xml"), selected, collection_skips
+                path.with_name("partition.xml"),
+                selected,
+                collection_skips,
+                case_locations=locations,
             ).items():
                 _record_duration(measured_weights, case, duration)
         for case, parts in phases.items():

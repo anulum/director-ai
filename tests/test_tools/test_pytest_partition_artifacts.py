@@ -116,6 +116,86 @@ def test_native_worker_consumes_plan_and_binds_junit_durations(tmp_path: Path) -
         junit_case_timings(junit, selected, skips)
 
 
+def test_native_worker_binds_inherited_case_source_location(tmp_path: Path) -> None:
+    """Accept pytest's inherited definition file and refuse a mismatched file."""
+    revision = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+    ).strip()
+    lane = ".".join(platform.python_version().split(".")[:2])
+    snapshot = tmp_path / "snapshot.json"
+    snapshot.write_bytes(COLD_SNAPSHOT)
+    write_partition_plans(tmp_path, snapshot, revision, 900, tmp_path / "matrix.txt")
+    _, digest = read_timing_snapshot(snapshot, lane)
+    plan_path = tmp_path / f"plan-{lane}.json"
+    plan = read_partition_plan(plan_path, revision, lane, digest)
+
+    modules = tmp_path / "tests"
+    modules.mkdir()
+    (modules / "inherited_cases.py").write_text(
+        "from unittest import TestCase\n\n"
+        "class InheritedCheck(TestCase):\n"
+        "    def test_scalar_round_trip(self):\n"
+        "        self.assertEqual(int(str(42)), 42)\n"
+    )
+    module = "tests/test_types.py"
+    (tmp_path / module).write_text(
+        "import inherited_cases\n\n"
+        "class TestNativeInherited(inherited_cases.InheritedCheck):\n"
+        "    pass\n"
+    )
+    report, junit = tmp_path / "partition.json", tmp_path / "partition.xml"
+    process = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            module,
+            "-q",
+            "-p",
+            "tools.pytest_partition",
+            "--partition-index",
+            str(plan.owners[module]),
+            "--partition-revision",
+            revision,
+            "--partition-report",
+            str(report),
+            "--partition-timings",
+            str(snapshot),
+            "--partition-plan",
+            str(plan_path),
+            "--junitxml",
+            str(junit),
+            "-o",
+            "junit_family=xunit1",
+        ],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(ROOT)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert process.returncode == 0, process.stdout + process.stderr
+    native = json.loads(report.read_text())
+    selected = ("tests/test_types.py::TestNativeInherited::test_scalar_round_trip",)
+    assert tuple(native["selected"]) == selected
+    locations = {
+        row["nodeid"]: row["location"]
+        for row in native["results"]
+        if row["phase"] == "teardown"
+    }
+    assert locations == {selected[0]: "tests/inherited_cases.py"}
+    xml = ElementTree.parse(junit)
+    case = next(xml.iter("testcase"))
+    assert case.attrib["file"] == locations[selected[0]]
+    assert junit_case_timings(junit, selected, case_locations=locations) == {
+        selected[0]: float(case.attrib["time"])
+    }
+    case.set("file", module)
+    xml.write(junit, encoding="unicode")
+    with pytest.raises(ValueError, match="case identity differs"):
+        junit_case_timings(junit, selected, case_locations=locations)
+
+
 @pytest.fixture(scope="module")
 def native_artifacts(
     tmp_path_factory: pytest.TempPathFactory,

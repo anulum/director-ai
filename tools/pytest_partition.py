@@ -234,18 +234,18 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     """
     if _partition is None:
         return
+    evidence = [value for key, value in report.user_properties if key == "halueval"]
+    result = {
+        "nodeid": report.nodeid,
+        "phase": report.when,
+        "outcome": report.outcome,
+        "duration": report.duration,
+        "halueval": evidence,
+    }
     if _partition.plan is not None and report.when == "teardown":
         report.user_properties.append(("director-nodeid", report.nodeid))
-    evidence = [value for key, value in report.user_properties if key == "halueval"]
-    _partition.results.append(
-        {
-            "nodeid": report.nodeid,
-            "phase": report.when,
-            "outcome": report.outcome,
-            "duration": report.duration,
-            "halueval": evidence,
-        }
-    )
+        result["location"] = report.location[0]
+    _partition.results.append(result)
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:

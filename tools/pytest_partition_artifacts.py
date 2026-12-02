@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Mapping
 from pathlib import Path
 from xml.parsers import expat
 
@@ -25,8 +26,36 @@ def junit_case_timings(
     path: Path,
     selected: tuple[str, ...],
     collection_skips: tuple[str, ...] = (),
+    *,
+    case_locations: Mapping[str, str] | None = None,
 ) -> dict[str, float]:
-    """Read durations from actual pytest XML and bind them to selected case IDs."""
+    """Bind native JUnit durations to the worker's actual pytest cases.
+
+    Parameters
+    ----------
+    path : Path
+        Native JUnit report for the selected worker.
+    selected : tuple of str
+        Exact identities of the cases assigned to the worker.
+    collection_skips : tuple of str
+        Expected paths of modules skipped during native collection.
+    case_locations : Mapping of str to str or None
+        Source locations from the native teardown reports. Legacy reports
+        use the module path in the selected case identity.
+
+    Returns
+    -------
+    dict of str to float
+        One finite execution duration for each selected case.
+
+    Raises
+    ------
+    ValueError
+        If the native report differs from the worker evidence.
+    OSError
+        If the JUnit report cannot be opened.
+    """
+    locations = {} if case_locations is None else case_locations
     case_tags = ["testsuites", "testsuite", "testcase"]
     tags: list[str] = []
     durations: dict[str, float] = {}
@@ -79,7 +108,7 @@ def junit_case_timings(
                 if (
                     not nodeid
                     or nodeid in durations
-                    or nodeid.split("::", maxsplit=1)[0] != file
+                    or locations.get(nodeid, nodeid.split("::", maxsplit=1)[0]) != file
                 ):
                     raise ValueError("JUnit native case identity differs")
                 durations[nodeid] = seconds
