@@ -275,9 +275,16 @@ launcher and status commands use
 Standalone operator roots use
 `<root>/.coordination/runs/DIRECTOR-AI/lite_scorer_v2_train_*`. The launcher
 checks old checkout-local records for active jobs. Use `--run-dir` to
-inspect a specific older record. `export_ready`
-is true only after an `EXIT 0` marker and a present student artefact, so a live
-or stale run cannot advance to export by mistake.
+inspect a specific older record. After a successful training run, the trainer
+writes `checkpoint_receipt.json` inside that launcher run directory. It binds
+the complete student directory by SHA-256, including weights, model
+configuration, tokenizer assets, training manifest and final metrics.
+`export_ready` requires an `EXIT 0` marker and a receipt whose hashes match
+those files. The guarded exporter verifies the same receipt again after export.
+Its CLI writes the successful JSON receipt to stdout and sends export progress
+to stderr.
+Historical records without a receipt still report their process and exit
+state. Their `checkpoint_error` explains why guarded export is unavailable.
 
 ## Customizing Weights
 

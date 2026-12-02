@@ -29,6 +29,7 @@ from typing import Any, cast
 if __name__ == "__main__" and __package__ is None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from training.distillation_run_receipt import write_checkpoint_receipt
 from training.distillation_selection import (
     CheckpointSelection,
     select_checkpoint_rows,
@@ -78,6 +79,7 @@ class TrainingRunConfig:
     num_workers: int
     device: str
     data_dir: Path = DEFAULT_DATA_DIR
+    checkpoint_receipt: Path | None = None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -113,6 +115,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("training/output/distilled-lite-scorer"),
     )
+    parser.add_argument(
+        "--checkpoint-receipt",
+        type=Path,
+        help="Write a completion receipt for this launcher's run directory",
+    )
     return parser
 
 
@@ -135,6 +142,7 @@ def config_from_args(args: argparse.Namespace) -> TrainingRunConfig:
         num_workers=args.num_workers,
         device=args.device,
         data_dir=args.data_dir,
+        checkpoint_receipt=args.checkpoint_receipt,
     )
 
 
@@ -643,6 +651,8 @@ def main(argv: list[str] | None = None) -> int:
         json.dumps(final_metrics, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
+    if config.checkpoint_receipt is not None:
+        write_checkpoint_receipt(config.checkpoint_receipt, output_dir)
     logger.info(
         "Saved epoch %d: BA=%.4f, checkpoint and metrics in %s",
         final_metrics["selected_epoch"],

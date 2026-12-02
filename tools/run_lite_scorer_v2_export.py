@@ -18,6 +18,7 @@ import json
 import subprocess  # nosec B404
 import sys
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -148,8 +149,9 @@ def run_lite_scorer_v2_export(
     Raises
     ------
     ExportError
-        If training is not export-ready, the plan is invalid, the command
-        fails, or the ONNX artefact is missing or empty.
+        If training is not export-ready, the checkpoint changes during
+        export, the plan is invalid, the command fails, or the ONNX artefact
+        is missing or empty.
     """
     root = root.resolve()
     status = inspect_lite_scorer_v2_training(
@@ -170,6 +172,13 @@ def run_lite_scorer_v2_export(
         raise ExportError(
             f"ONNX export command failed with exit code {exc.returncode}"
         ) from exc
+    verified = inspect_lite_scorer_v2_training(
+        root, manifest=manifest, run_dir=Path(status["run_dir"])
+    )
+    if verified.get("export_ready") is not True or verified.get(
+        "training_checkpoint"
+    ) != status.get("training_checkpoint"):
+        raise ExportError("Lite Scorer v2 training checkpoint changed during export")
 
     artifact_status = _artifact_status(root, artifact)
     if not artifact_status["exists"]:
@@ -209,15 +218,16 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the command-line guarded ONNX export runner."""
+    """Run guarded ONNX export and keep stdout reserved for its JSON receipt."""
     args = _build_parser().parse_args(argv)
     try:
         result = run_lite_scorer_v2_export(
             args.root,
             manifest=args.manifest,
             run_dir=args.run_dir,
+            run_command=partial(subprocess.run, stdout=sys.stderr),
         )
-    except ExportError as exc:
+    except (ExportError, _STATUS.StatusError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     print(json.dumps(result, indent=2, sort_keys=True))

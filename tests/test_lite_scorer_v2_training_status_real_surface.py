@@ -58,8 +58,10 @@ def _write_run_dir(
     return run_dir
 
 
-def _write_completed_artifacts(root: Path) -> None:
+def _write_completed_artifacts(root: Path, run_dir: Path) -> None:
     """Write the student artefact and training manifest expected after success."""
+    from training.distillation_run_receipt import write_checkpoint_receipt
+
     output_dir = root / "MODELS" / "lite-scorer-v2" / "student"
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "model.safetensors").write_bytes(b"student model bytes\n")
@@ -74,6 +76,9 @@ def _write_completed_artifacts(root: Path) -> None:
         + "\n",
         encoding="utf-8",
     )
+    for name in ("final_metrics.json", "config.json", "tokenizer_config.json"):
+        (output_dir / name).write_text("{}\n", encoding="utf-8")
+    write_checkpoint_receipt(run_dir / "checkpoint_receipt.json", output_dir)
 
 
 def _load_status(stdout: str) -> Mapping[str, object]:
@@ -102,7 +107,7 @@ def test_lite_scorer_v2_training_status_cli_reports_completed_export_ready(
         "lite_scorer_v2_train_2026-06-27T140000",
         log="INFO: Final: BA=0.8125\nEXIT 0 2026-06-27T14:00:00+02:00\n",
     )
-    _write_completed_artifacts(tmp_path)
+    _write_completed_artifacts(tmp_path, run_dir)
 
     result = subprocess.run(
         [
@@ -126,6 +131,7 @@ def test_lite_scorer_v2_training_status_cli_reports_completed_export_ready(
     assert status["state"] == "completed"
     assert status["exit_code"] == 0
     assert status["export_ready"] is True
+    assert status["checkpoint_error"] is None
     assert status["public_score_claim"] is False
     artefacts = _artefacts(status)
     assert artefacts["student_artifact"] == {

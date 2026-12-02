@@ -350,7 +350,7 @@ def test_export_runner_main_reports_success(
     monkeypatch.setattr(
         runner,
         "run_lite_scorer_v2_export",
-        lambda root, *, manifest, run_dir: {
+        lambda root, *, manifest, run_dir, run_command: {
             "schema_version": "1.0.0",
             "status": "recorded",
             "command": ["export"],
@@ -377,7 +377,10 @@ def test_export_runner_main_reports_errors(
 ) -> None:
     """The CLI entrypoint should return non-zero and print export errors."""
 
-    def fail_export(root: Path, *, manifest: Path, run_dir: Path | None) -> object:
+    def fail_export(
+        root: Path, *, manifest: Path, run_dir: Path | None, run_command: object
+    ) -> object:
+        """Simulate an export refusal at the CLI boundary."""
         raise ExportError("export blocked")
 
     monkeypatch.setattr(runner, "run_lite_scorer_v2_export", fail_export)

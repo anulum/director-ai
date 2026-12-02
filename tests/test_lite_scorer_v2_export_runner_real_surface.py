@@ -17,6 +17,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from tools.test_surface_policy_manifest import KNOWN_TEST_SURFACE_CLASSIFICATIONS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -75,6 +77,8 @@ quantise_onnx = true
 
 def _write_training_status(root: Path) -> Path:
     """Write a completed training run and student artefact for export readiness."""
+    from training.distillation_run_receipt import write_checkpoint_receipt
+
     run_dir = (
         root
         / ".coordination"
@@ -91,6 +95,17 @@ def _write_training_status(root: Path) -> Path:
     student.write_bytes(b"student-weights")
     manifest = student.parent / "training_run_manifest.json"
     manifest.write_text('{"status":"completed"}\n', encoding="utf-8")
+    for name in (
+        "final_metrics.json",
+        "config.json",
+        "tokenizer_config.json",
+        "tokenizer.json",
+    ):
+        (student.parent / name).write_text("{}\n", encoding="utf-8")
+    tokenizer_assets = student.parent / "tokenizer_assets"
+    tokenizer_assets.mkdir()
+    (tokenizer_assets / "tokens.json").write_text("{}\n", encoding="utf-8")
+    write_checkpoint_receipt(run_dir / "checkpoint_receipt.json", student.parent)
     return run_dir
 
 
@@ -104,7 +119,11 @@ def _write_training_inputs(root: Path) -> None:
 
 
 def _write_uv_export_shim(
-    root: Path, *, bad_digest: bool = False, force_reduced: bool = False
+    root: Path,
+    *,
+    bad_digest: bool = False,
+    force_reduced: bool = False,
+    replace_checkpoint: bool = False,
 ) -> Path:
     """Write a protocol-preserving uv shim that materialises the ONNX artefact."""
     bin_dir = root / "bin"
@@ -112,6 +131,11 @@ def _write_uv_export_shim(
     shim = bin_dir / "uv"
     digest = '"0" * 64' if bad_digest else 'hashlib.sha256(b"onnx-bytes").hexdigest()'
     range_policy = "True" if force_reduced else '"--int8-reduce-range" in sys.argv'
+    after_export = (
+        'pathlib.Path("MODELS/lite-scorer-v2/student/model.safetensors").write_bytes(b"later")\n'
+        if replace_checkpoint
+        else ""
+    )
     shim.write_text(
         """#!/usr/bin/env python3
 from __future__ import annotations
@@ -136,7 +160,9 @@ output.mkdir(parents=True, exist_ok=True)
     "precision": "int8",
     "int8_reduce_range": RANGE_POLICY,
 }), encoding="utf-8")
-""".replace("DIGEST_EXPRESSION", digest).replace("RANGE_POLICY", range_policy),
+print("Export command progress")
+""".replace("DIGEST_EXPRESSION", digest).replace("RANGE_POLICY", range_policy)
+        + after_export,
         encoding="utf-8",
     )
     shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
@@ -193,7 +219,7 @@ def test_lite_scorer_v2_export_runner_cli_records_export_receipt(
     result = _run_export_cli(tmp_path, manifest=manifest, run_dir=run_dir, env=env)
 
     assert result.returncode == 0
-    assert result.stderr == ""
+    assert result.stderr == "Export command progress\n"
     payload = json.loads(result.stdout)
     assert payload == {
         "command": [
@@ -275,3 +301,86 @@ def test_lite_scorer_v2_export_runner_cli_rejects_unready_training(
         "Lite Scorer v2 training is not export-ready: state=stale, export_ready=False"
         in result.stderr
     )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "legacy",
+        "replaced",
+        "empty",
+        "other-run",
+        "other-path",
+        "config",
+        "tokenizer",
+        "extra",
+        "missing",
+        "symlink",
+    ],
+)
+def test_lite_scorer_v2_export_runner_cli_requires_the_completed_runs_checkpoint(
+    tmp_path: Path,
+    change: str,
+) -> None:
+    """Refuse ambiguous input before the real export command is started."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    run_dir = _write_training_status(tmp_path)
+    student = tmp_path / "MODELS/lite-scorer-v2/student"
+    if change == "legacy":
+        (run_dir / "checkpoint_receipt.json").unlink()
+    elif change == "replaced":
+        (student / "model.safetensors").write_bytes(b"new checkpoint from another run")
+    elif change == "empty":
+        (student / "model.safetensors").write_bytes(b"")
+    elif change == "other-run":
+        run_dir = run_dir.rename(run_dir.with_name("another-run"))
+    elif change == "config":
+        (student / "config.json").write_text('{"changed":true}\n', encoding="utf-8")
+    elif change == "tokenizer":
+        (student / "tokenizer_assets/tokens.json").write_text(
+            '{"changed":true}\n', encoding="utf-8"
+        )
+    elif change == "extra":
+        (student / "special_tokens_map.json").write_text("{}\n", encoding="utf-8")
+    elif change == "missing":
+        (student / "config.json").unlink()
+    elif change == "symlink":
+        (student / "additional.json").symlink_to(student / "config.json")
+    else:
+        manifest.write_text(
+            manifest.read_text(encoding="utf-8").replace(
+                "student/model.safetensors", "archive/model.safetensors"
+            ),
+            encoding="utf-8",
+        )
+    shim_dir = _write_uv_export_shim(tmp_path)
+    env = os.environ.copy()
+    env["PATH"] = f"{shim_dir}{os.pathsep}{env['PATH']}"
+    result = _run_export_cli(tmp_path, manifest=manifest, run_dir=run_dir, env=env)
+    assert result.returncode == 1
+    assert result.stdout == ""
+    expected = (
+        "student_artifact must select" if change == "other-path" else "not export-ready"
+    )
+    assert expected in result.stderr
+    assert "Traceback" not in result.stderr
+    assert not (tmp_path / "MODELS/lite-scorer-v2/onnx").exists()
+
+
+def test_lite_scorer_v2_export_runner_cli_rechecks_checkpoint_after_export(
+    tmp_path: Path,
+) -> None:
+    """Refuse a success receipt when another job replaces the input during export."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    run_dir = _write_training_status(tmp_path)
+    shim_dir = _write_uv_export_shim(tmp_path, replace_checkpoint=True)
+    env = os.environ.copy()
+    env["PATH"] = f"{shim_dir}{os.pathsep}{env['PATH']}"
+    result = _run_export_cli(tmp_path, manifest=manifest, run_dir=run_dir, env=env)
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "checkpoint changed during export" in result.stderr
+    assert "Export command progress" in result.stderr
+    assert (tmp_path / "MODELS/lite-scorer-v2/onnx/model_quantized.onnx").is_file()

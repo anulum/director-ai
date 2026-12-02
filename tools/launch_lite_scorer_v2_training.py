@@ -32,6 +32,7 @@ from tools.status_lite_scorer_v2_training import (
     RUN_ROOT,
     resolve_lite_scorer_v2_run_root,
 )
+from training.distillation_run_receipt import CHECKPOINT_RECEIPT
 
 PLANNER = Path(__file__).resolve().parent / "plan_lite_scorer_v2_run.py"
 SPEC = importlib.util.spec_from_file_location("plan_lite_scorer_v2_run", PLANNER)
@@ -157,7 +158,7 @@ def launch_lite_scorer_v2_training(
     popen: Callable[..., subprocess.Popen[str]] = subprocess.Popen,
     process_running: Callable[[int], bool] = is_process_running,
 ) -> dict[str, Any]:
-    """Launch Lite Scorer v2 training and return durable run metadata."""
+    """Launch a training run whose successful checkpoint gets a durable receipt."""
     root = root.resolve()
     active = _active_training_runs(root, process_running)
     if active:
@@ -179,6 +180,7 @@ def launch_lite_scorer_v2_training(
         raise LaunchError(f"run directory already exists: {run_dir.as_posix()}")
     run_dir.mkdir(parents=True)
     log_path = run_dir / "train.log"
+    command.extend(("--checkpoint-receipt", (run_dir / CHECKPOINT_RECEIPT).as_posix()))
 
     with log_path.open("ab") as log_file:
         process = popen(

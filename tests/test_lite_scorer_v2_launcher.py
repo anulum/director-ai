@@ -5,11 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI - Lite Scorer v2 launcher tests
+"""Check the durable Lite Scorer v2 launcher and its process contracts."""
 
 from __future__ import annotations
 
 import importlib.util
 import json
+import shlex
 import sys
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
@@ -34,6 +36,7 @@ resolve_lite_scorer_v2_run_root = MODULE.resolve_lite_scorer_v2_run_root
 
 
 def test_find_train_argv_returns_only_the_planned_training_command() -> None:
+    """Select only the training command from the ordered plan."""
     plan = {
         "commands": [
             {"name": "build_heldout", "argv": ["build"]},
@@ -46,6 +49,7 @@ def test_find_train_argv_returns_only_the_planned_training_command() -> None:
 
 
 def test_find_train_argv_rejects_missing_training_command() -> None:
+    """Reject a plan whose steps omit the training command."""
     plan = {"commands": [{"name": "evaluate", "argv": ["eval"]}]}
 
     try:
@@ -184,6 +188,7 @@ def test_launcher_writes_metadata_and_starts_new_process_session(
     tmp_path: Path,
     monkeypatch: Any,
 ) -> None:
+    """Run the planned command in a new session with its own checkpoint receipt."""
     calls: list[dict[str, Any]] = []
 
     class FakeProcess:
@@ -251,10 +256,20 @@ def test_launcher_writes_metadata_and_starts_new_process_session(
     assert calls[0]["cwd"] == tmp_path.resolve()
     assert calls[0]["start_new_session"] is True
     assert calls[0]["args"][:3] == ["bash", "-c", MODULE.LAUNCH_WRAPPER]
-    assert calls[0]["args"][-4:] == ["uv", "run", "--frozen", "python", "train.py"][-4:]
+    receipt = (run_dir / "checkpoint_receipt.json").as_posix()
+    command = [
+        "uv",
+        "run",
+        "--frozen",
+        "python",
+        "train.py",
+        "--checkpoint-receipt",
+        receipt,
+    ]
+    assert calls[0]["args"][-len(command) :] == command
     assert (run_dir / "pid").read_text(encoding="utf-8") == "424242\n"
     assert json.loads((run_dir / "metadata.json").read_text(encoding="utf-8")) == {
-        "command": ["uv", "run", "--frozen", "python", "train.py"],
+        "command": command,
         "pid": 424242,
         "plan_id": "lite-scorer-v2-run-plan",
         "public_score_claim": False,
@@ -262,7 +277,7 @@ def test_launcher_writes_metadata_and_starts_new_process_session(
         "session_id": 919191,
     }
     assert (run_dir / "command.txt").read_text(encoding="utf-8") == (
-        "uv run --frozen python train.py\n"
+        f"uv run --frozen python train.py --checkpoint-receipt {shlex.quote(receipt)}\n"
     )
 
 
@@ -320,6 +335,7 @@ def test_launcher_uses_generated_timestamp_and_records_missing_session(
 
 
 def test_launcher_rejects_existing_live_training_pid(tmp_path: Path) -> None:
+    """Reject a new launch while a previous training process is alive."""
     live_dir = (
         tmp_path
         / ".coordination"

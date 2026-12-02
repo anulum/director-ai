@@ -5,6 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI - Lite Scorer v2 training status tests
+"""Check durable run discovery, supervision and checkpoint readiness."""
 
 from __future__ import annotations
 
@@ -56,6 +57,19 @@ def _write_run(root: Path, name: str, *, pid: int = 101, log: str = "") -> Path:
         encoding="utf-8",
     )
     return run_dir
+
+
+def _write_checkpoint_receipt(run_dir: Path, artifact: Path) -> None:
+    """Write the completed training output and its launch-specific receipt."""
+    from training.distillation_run_receipt import write_checkpoint_receipt
+
+    (artifact.parent / "training_run_manifest.json").write_text(
+        "{}\n", encoding="utf-8"
+    )
+    (artifact.parent / "final_metrics.json").write_text("{}\n", encoding="utf-8")
+    for name in ("config.json", "tokenizer_config.json"):
+        (artifact.parent / name).write_text("{}\n", encoding="utf-8")
+    write_checkpoint_receipt(run_dir / "checkpoint_receipt.json", artifact.parent)
 
 
 def test_training_status_process_probe_handles_kernel_outcomes(
@@ -117,6 +131,7 @@ def test_training_status_rejects_missing_latest_run(tmp_path: Path) -> None:
 def test_training_status_reports_running_process_without_export_readiness(
     tmp_path: Path,
 ) -> None:
+    """Keep an active training run ineligible for export."""
     manifest = _write_manifest(tmp_path)
     run_dir = _write_run(
         tmp_path,
@@ -164,6 +179,7 @@ def test_training_status_accepts_relative_run_dir(tmp_path: Path) -> None:
 def test_training_status_requires_exit_zero_and_student_artifact_for_export(
     tmp_path: Path,
 ) -> None:
+    """Require completion and a matching run receipt before export."""
     manifest = _write_manifest(tmp_path)
     run_dir = _write_run(
         tmp_path,
@@ -173,6 +189,7 @@ def test_training_status_requires_exit_zero_and_student_artifact_for_export(
     artifact = tmp_path / "MODELS" / "lite-scorer-v2" / "student" / "model.safetensors"
     artifact.parent.mkdir(parents=True)
     artifact.write_bytes(b"real-model-bytes")
+    _write_checkpoint_receipt(run_dir, artifact)
 
     status = inspect_lite_scorer_v2_training(
         tmp_path,
@@ -192,6 +209,7 @@ def test_training_status_requires_exit_zero_and_student_artifact_for_export(
 
 
 def test_training_status_reports_failed_exit_and_blocks_export(tmp_path: Path) -> None:
+    """Report a nonzero child exit and refuse to export."""
     manifest = _write_manifest(tmp_path)
     run_dir = _write_run(
         tmp_path,
@@ -214,6 +232,7 @@ def test_training_status_reports_failed_exit_and_blocks_export(tmp_path: Path) -
 def test_training_status_reports_stale_when_pid_gone_without_exit(
     tmp_path: Path,
 ) -> None:
+    """Report a vanished child without an exit marker as stale."""
     manifest = _write_manifest(tmp_path)
     run_dir = _write_run(
         tmp_path,
@@ -344,6 +363,7 @@ def test_training_status_latest_run_uses_monorepo_coordination_for_code_repo(
     artifact = repo / "MODELS" / "lite-scorer-v2" / "student" / "model.safetensors"
     artifact.parent.mkdir(parents=True)
     artifact.write_bytes(b"student-model")
+    _write_checkpoint_receipt(run_dir, artifact)
 
     status = inspect_lite_scorer_v2_training(
         repo,

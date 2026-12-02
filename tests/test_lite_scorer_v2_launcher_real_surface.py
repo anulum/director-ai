@@ -54,6 +54,7 @@ def _write_training_script(root: Path) -> None:
                 "parser.add_argument('--summ-target', required=True)",
                 "parser.add_argument('--general-target', required=True)",
                 "parser.add_argument('--output-dir', required=True)",
+                "parser.add_argument('--checkpoint-receipt', required=True)",
                 "args = parser.parse_args()",
                 "output_dir = Path(args.output_dir)",
                 "output_dir.mkdir(parents=True, exist_ok=True)",
@@ -252,6 +253,10 @@ def test_lite_scorer_v2_launcher_cli_starts_durable_training_run(
     assert receipt["teacher"] == "training/output/deberta-v3-base-hallucination"
     assert receipt["student"] == "training/output/minilm-safetensors"
     assert receipt["output_dir"] == "MODELS/lite-scorer-v2/student"
+    assert (
+        receipt["checkpoint_receipt"]
+        == (run_dir / "checkpoint_receipt.json").as_posix()
+    )
     assert json.loads((repo / "uv_argv.json").read_text(encoding="utf-8"))[:4] == [
         "run",
         "--frozen",

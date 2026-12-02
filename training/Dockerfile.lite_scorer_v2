@@ -21,6 +21,7 @@ COPY packages/tier_build_hooks.py packages/paid_tier_manifest.json packages/
 COPY src/ src/
 
 COPY training/__init__.py training/__init__.py
+COPY training/distillation_run_receipt.py training/distillation_run_receipt.py
 COPY training/distillation_selection.py training/distillation_selection.py
 COPY training/train_distillation.py training/train_distillation.py
 COPY training/lite_scorer_v2_vertex_runner.py training/lite_scorer_v2_vertex_runner.py

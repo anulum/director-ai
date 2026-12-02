@@ -21,6 +21,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from training.distillation_run_receipt import (
+    CHECKPOINT_RECEIPT,
+    STUDENT_WEIGHTS,
+    verify_checkpoint_receipt,
+)
+
 RUN_ROOT = Path(".coordination/runs/DIRECTOR-AI")
 RUN_PREFIX = "lite_scorer_v2_train"
 MANIFEST = Path("benchmarks/lite_scorer_v2_run_manifest.toml")
@@ -155,7 +164,7 @@ def inspect_lite_scorer_v2_training(
     run_dir: Path | None = None,
     process_running: Callable[[int], bool] = is_process_running,
 ) -> dict[str, Any]:
-    """Inspect a Lite Scorer v2 training run and compute export readiness."""
+    """Report run state and require a matching checkpoint before export."""
     root = root.resolve()
     inspected_run_dir = run_dir if run_dir is not None else _latest_run_dir(root)
     if not inspected_run_dir.is_absolute():
@@ -163,6 +172,10 @@ def inspect_lite_scorer_v2_training(
     data = _read_manifest(root, manifest)
     student_artifact = _string_field(data, "student_artifact")
     train_output_dir = _string_field(data, "train_output_dir")
+    if Path(student_artifact) != Path(train_output_dir) / STUDENT_WEIGHTS:
+        raise StatusError(
+            "student_artifact must select model.safetensors in train_output_dir"
+        )
 
     pid = _read_pid(inspected_run_dir)
     running = process_running(pid) if pid is not None else False
@@ -173,7 +186,15 @@ def inspect_lite_scorer_v2_training(
         f"{train_output_dir}/training_run_manifest.json",
     )
     state = _state(running=running, exit_code=exit_code)
-    export_ready = state == "completed" and student_status["exists"]
+    checkpoint: dict[str, str] | None = None
+    checkpoint_error: str | None = None
+    if state == "completed":
+        try:
+            checkpoint = verify_checkpoint_receipt(
+                inspected_run_dir / CHECKPOINT_RECEIPT, root / train_output_dir
+            )
+        except (OSError, ValueError) as exc:
+            checkpoint_error = str(exc)
 
     return {
         "schema_version": "1.0.0",
@@ -183,7 +204,9 @@ def inspect_lite_scorer_v2_training(
         "state": state,
         "exit_code": exit_code,
         "exit_timestamp": exit_timestamp,
-        "export_ready": export_ready,
+        "export_ready": checkpoint is not None,
+        "training_checkpoint": checkpoint,
+        "checkpoint_error": checkpoint_error,
         "public_score_claim": False,
         "artefacts": {
             "training_run_manifest": manifest_status,

@@ -501,6 +501,9 @@ def test_distillation_cli_reports_the_checkpoint_it_saves(
     monkeypatch.setenv("OPENBLAS_NUM_THREADS", "1")
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     output = tmp_path / "output"
+    run_dir = tmp_path / "completed-run"
+    run_dir.mkdir()
+    receipt_path = run_dir / "checkpoint_receipt.json"
     result = _run_training_cli(
         "--teacher",
         str(base),
@@ -510,6 +513,8 @@ def test_distillation_cli_reports_the_checkpoint_it_saves(
         str(data_dir),
         "--output-dir",
         str(output),
+        "--checkpoint-receipt",
+        str(receipt_path),
         "--device",
         "cpu",
         "--epochs",
@@ -528,6 +533,20 @@ def test_distillation_cli_reports_the_checkpoint_it_saves(
         "0.01",
     )
     assert result.returncode == 0, result.stderr
+    checkpoint_receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    assert checkpoint_receipt["run_id"] == run_dir.name
+    assert checkpoint_receipt["sha256"] == {
+        path.relative_to(output).as_posix(): hashlib.sha256(
+            path.read_bytes()
+        ).hexdigest()
+        for path in output.rglob("*")
+        if path.is_file()
+    }
+    assert {
+        "model.safetensors",
+        "config.json",
+        "tokenizer_config.json",
+    } <= checkpoint_receipt["sha256"].keys()
     manifest = json.loads((output / "training_run_manifest.json").read_text())
     assert manifest["data_dir"] == data_dir.as_posix()
     for epoch, score in enumerate(epoch_scores, start=1):

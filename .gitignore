@@ -257,6 +257,7 @@ ckpts/
 !/training/eval_contradiction_holdout.py
 !/training/distil_factcg.py
 !/training/distil_v5_cloud.py
+!/training/distillation_run_receipt.py
 !/training/distillation_selection.py
 !/training/lite_scorer_v2_vertex_runner.py
 !/training/train_distillation.py
