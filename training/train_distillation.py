@@ -553,6 +553,9 @@ def main(argv: list[str] | None = None) -> int:
         train_sub, teacher_tok, student_tok, config.max_length
     )
     eval_ds = DistillationDataset(eval_sub, teacher_tok, student_tok, config.max_length)
+    loader_context = (
+        "spawn" if device.type == "cpu" and config.num_workers > 0 else None
+    )
     # DataLoader accepts map-style datasets by protocol at runtime. Its type
     # annotation only accepts the nominal PyTorch Dataset.
     train_dl = DataLoader(
@@ -560,12 +563,14 @@ def main(argv: list[str] | None = None) -> int:
         batch_size=config.batch_size,
         shuffle=True,
         num_workers=config.num_workers,
+        multiprocessing_context=loader_context,
         generator=generator,
     )
     eval_dl = DataLoader(
         cast("Dataset[dict[str, torch.Tensor]]", eval_ds),
         batch_size=config.batch_size * 2,
         num_workers=config.num_workers,
+        multiprocessing_context=loader_context,
     )
 
     optimiser = torch.optim.AdamW(student.parameters(), lr=config.lr, weight_decay=0.01)

@@ -249,6 +249,11 @@ over `DIRECTOR_DATA_DIR`. The default is `training/data`. Vertex passes its
 downloaded dataset directory for each job. The run manifest records it as
 `data_dir`.
 
+On a resolved CPU device, training and checkpoint evaluation use the
+`spawn` start method for the requested `--num-workers`. Worker startup has
+a cost, especially for short runs. Set `--num-workers 0` to load batches
+in the training process.
+
 Vertex creates a private temporary workspace for each job by default and
 records its path in `vertex_run_result.json`. An explicit `--work-dir` uses
 the directory you supply. Use a separate operator-controlled directory for

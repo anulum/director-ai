@@ -142,6 +142,8 @@ selection. Use a separate labelled dataset for release qualification.
 The trainer selects its saved dataset from `--data-dir`, then
 `DIRECTOR_DATA_DIR`, then `training/data`. Vertex passes each job's
 download directory explicitly. The training manifest records the selected path.
+CPU training and checkpoint evaluation start the requested `--num-workers`
+in fresh Python processes. Use `--num-workers 0` to load batches in the trainer.
 The training `final_metrics.json` records the metrics of the saved student
 checkpoint and names its one-based `selected_epoch`. Ties keep the earliest
 checkpoint.

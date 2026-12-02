@@ -21,8 +21,11 @@ import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import replace
+from multiprocessing import active_children
 from pathlib import Path
+from threading import Event, Thread
 from typing import cast
+from warnings import catch_warnings, filterwarnings
 
 import pytest
 
@@ -90,14 +93,15 @@ def test_train_distillation_cli_rejects_reproducibility_config_before_io(
     assert not output_dir.exists()
 
 
-@pytest.mark.parametrize("teacher_segments", [True, False])
+@pytest.mark.parametrize(("teacher_segments", "num_workers"), [(True, 0), (False, 1)])
 def test_distillation_cli_retains_tokenizer_model_inputs(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     request: pytest.FixtureRequest,
     teacher_segments: bool,
+    num_workers: int,
 ) -> None:
-    """Exercise real teacher, student and evaluation forwards on the CPU CLI."""
+    """Exercise real CPU forwards with a live parent thread and up to one worker."""
     import numpy as np
     import torch
     from datasets import Dataset, DatasetDict
@@ -206,7 +210,7 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
             "--epochs",
             "1",
             "--num-workers",
-            "0",
+            str(num_workers),
             "--batch-size",
             "3",
             "--max-length",
@@ -221,6 +225,7 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
     )
 
     forwards: set[tuple[str, bool]] = set()
+    existing_processes = {process.pid for process in active_children()}
 
     def record_forward(
         model: torch.nn.Module,
@@ -234,6 +239,8 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
             assert checkpoint is not None
             role = Path(checkpoint).name
             forwards.add((role, model.training))
+            worker_processes = {process.pid for process in active_children()}
+            assert len(worker_processes - existing_processes) == num_workers
             token_ids = inputs.get("input_ids")
             assert isinstance(token_ids, torch.Tensor)
             premise_start = (
@@ -250,16 +257,31 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
 
     handle = register_module_forward_hook(record_forward, with_kwargs=True)
     thread_count = torch.get_num_threads()
+    stop = Event()
+    parent_thread = Thread(target=stop.wait)
+    parent_thread.start()
     try:
         torch.set_num_threads(1)
-        with pytest.raises(SystemExit) as exit_info:
-            runpy.run_path(str(TRAINER), run_name="__main__")
+        with catch_warnings(record=True) as observed:
+            filterwarnings(
+                "always",
+                message=r".*use of fork\(\).*",
+                category=DeprecationWarning,
+            )
+            with pytest.raises(SystemExit) as exit_info:
+                runpy.run_path(str(TRAINER), run_name="__main__")
         assert exit_info.value.code == 0
+        assert [
+            str(w.message) for w in observed if "use of fork()" in str(w.message)
+        ] == []
     finally:
+        stop.set()
+        parent_thread.join()
         handle.remove()
         torch.set_num_threads(thread_count)
     assert forwards == {("teacher", False), ("student", True), ("student", False)}
-    assert (output / "final_metrics.json").is_file()
+    metrics = json.loads((output / "final_metrics.json").read_text())
+    assert metrics["config"]["num_workers"] == num_workers
     manifest = json.loads((output / "training_run_manifest.json").read_text())
     assert manifest["data_dir"] == data.as_posix()
     assert manifest["train_rows"] == 4
