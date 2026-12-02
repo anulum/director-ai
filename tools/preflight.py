@@ -22,6 +22,7 @@ Gates (must match the distributed CI ownership inventory):
 
 import argparse
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -38,6 +39,8 @@ SPDX_EXCLUDE_FRAGMENTS = ("src/director_ai/proto/",)
 
 GateCommand = list[str]
 Gate = tuple[str, GateCommand | None]
+
+QUALITY_PYTHON = os.environ.get("DIRECTOR_QUALITY_PYTHON") or sys.executable
 
 GATES: list[Gate] = [
     (
@@ -116,7 +119,7 @@ GATES: list[Gate] = [
     (
         "mypy",
         [
-            sys.executable,
+            QUALITY_PYTHON,
             "-m",
             "mypy",
             "src/director_ai/",
@@ -125,7 +128,7 @@ GATES: list[Gate] = [
     (
         "quality-ratchet",
         [
-            sys.executable,
+            QUALITY_PYTHON,
             "-m",
             "tools.check_quality_ratchet",
             "--all",

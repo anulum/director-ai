@@ -187,7 +187,12 @@ check compares all configured profiles to the committed policy and baseline at
 the trusted ref. The default trusted ref is `HEAD`. The check fails when that
 ref lacks either file. For initial adoption, establish the reviewed policy and
 baseline together at the trusted ref before enabling the required workflow.
-Full preflight runs the same native check. CI first walks every new commit
+Full preflight uses `DIRECTOR_QUALITY_PYTHON` for MyPy and the native
+quality check when it is set. Other gates use the contributor's
+environment. Without that setting, preflight uses its running interpreter
+for all gates.
+
+CI first walks every new commit
 against its own first parent: the pushed range, or a pull request from its
 merge base. It then checks the tip against the pull request's exact base SHA,
 or on a push against the pushed commit's first parent. Both aggregate checks
