@@ -14,13 +14,10 @@ An export directory written by :func:`export_onnx` carries a manifest
 SHA-256 digest, its precision and, for INT8, the quantisation range
 policy. Loaders serve exactly that file: a missing bound file or a digest
 mismatch is refused, and the verified bytes are what ONNX Runtime loads.
-A full-range INT8 model on an x86 CPU without VNNI or AMX is warned about,
-or refused in strict mode. Load-policy refusals (``PermissionError``) are
-never turned into an unavailable backend.
-
-Directories without a manifest still load, with one warning per directory.
-``DIRECTOR_ONNX_REQUIRE_MANIFEST=1`` refuses them and also refuses a
-full-range INT8 model whose CPU support cannot be confirmed.
+The default policy refuses directories without a manifest and full-range
+INT8 models whose CPU support cannot be confirmed. Setting
+``DIRECTOR_ONNX_REQUIRE_MANIFEST=0`` opts into the previous warning policy.
+Load-policy refusals (``PermissionError``) reach the caller.
 """
 
 from __future__ import annotations
@@ -170,8 +167,8 @@ def _write_onnx_manifest(
 
 
 def _strict_manifest_mode() -> bool:
-    """Return whether ``DIRECTOR_ONNX_REQUIRE_MANIFEST=1`` is set."""
-    return os.environ.get(_REQUIRE_MANIFEST_ENV, "").strip() == "1"
+    """Require a manifest unless the operator explicitly selects legacy mode."""
+    return os.environ.get(_REQUIRE_MANIFEST_ENV, "").strip() != "0"
 
 
 def _cpu_flags(cpuinfo: Path = Path("/proc/cpuinfo")) -> frozenset[str] | None:
@@ -201,7 +198,7 @@ def _full_range_int8_supported() -> bool | None:
     return bool(flags & _FULL_RANGE_INT8_CPU_FLAGS)
 
 
-def _check_int8_range_policy(model_file: Path) -> None:
+def _check_int8_range_policy(model_file: Path, strict_manifest: bool) -> None:
     """Warn about, or in strict mode refuse, a full-range INT8 mismatch."""
     supported = _full_range_int8_supported()
     if supported:
@@ -215,7 +212,7 @@ def _check_int8_range_policy(model_file: Path) -> None:
         f"Full-range INT8 ONNX model may saturate here because {reason}; "
         f"re-export it with int8_reduce_range=True: {model_file}"
     )
-    if _strict_manifest_mode():
+    if strict_manifest:
         raise PermissionError(message)
     logger.warning(message)
 
@@ -230,7 +227,7 @@ class _ManifestBinding:
     int8_reduce_range: bool | None
 
 
-def _manifest_binding(onnx_dir: Path) -> _ManifestBinding | None:
+def _manifest_binding(onnx_dir: Path, strict_manifest: bool) -> _ManifestBinding | None:
     """Return the manifest's binding after checking its form and file.
 
     Returns ``None`` when the directory has no manifest. A malformed
@@ -265,7 +262,7 @@ def _manifest_binding(onnx_dir: Path) -> _ManifestBinding | None:
     if not model_file.is_file():
         raise PermissionError(f"ONNX manifest names a missing model file: {model_file}")
     if precision == "int8" and reduce_range is False:
-        _check_int8_range_policy(model_file)
+        _check_int8_range_policy(model_file, strict_manifest)
     return _ManifestBinding(model_file, digest, precision, reduce_range)
 
 
@@ -279,19 +276,20 @@ def _verified_model_bytes(binding: _ManifestBinding) -> bytes:
     return data
 
 
-def _legacy_directory(onnx_dir: Path) -> None:
+def _legacy_directory(onnx_dir: Path, strict_manifest: bool) -> None:
     """Refuse in strict mode, else warn once, about a manifest-less export."""
-    if _strict_manifest_mode():
+    if strict_manifest:
         raise PermissionError(
-            f"ONNX directory has no export manifest and "
-            f"{_REQUIRE_MANIFEST_ENV}=1 is set: {onnx_dir}"
+            f"ONNX directory requires an export manifest: {onnx_dir}; "
+            f"re-export the model or explicitly select "
+            f"{_REQUIRE_MANIFEST_ENV}=0 for a trusted legacy export"
         )
     if onnx_dir not in _LEGACY_WARNED:
         _LEGACY_WARNED.add(onnx_dir)
         logger.warning(
             "ONNX directory has no export manifest, so its served file and "
             "digest are not bound; re-export it with `director-ai export "
-            "--format onnx --output %s` and set %s=1 in production: %s",
+            "--format onnx --output %s` before removing %s=0: %s",
             onnx_dir,
             _REQUIRE_MANIFEST_ENV,
             onnx_dir,
@@ -300,6 +298,8 @@ def _legacy_directory(onnx_dir: Path) -> None:
 
 def _resolve_served_model(
     onnx_path: str,
+    *,
+    strict_manifest: bool | None = None,
 ) -> tuple[Path, Path, _ManifestBinding | None]:
     """Return the export directory, the served file and its manifest binding.
 
@@ -308,6 +308,8 @@ def _resolve_served_model(
     an FP16 export next to another ONNX file is refused, because its
     intended precision cannot be told. The digest is not checked here.
     """
+    if strict_manifest is None:
+        strict_manifest = _strict_manifest_mode()
     onnx_dir = Path(onnx_path).expanduser().resolve()
     allowed_dirs = _configured_onnx_allowed_dirs()
     if allowed_dirs and not any(
@@ -319,13 +321,13 @@ def _resolve_served_model(
     if not onnx_dir.is_dir():
         raise FileNotFoundError(f"Not a directory: {onnx_path}")
 
-    binding = _manifest_binding(onnx_dir)
+    binding = _manifest_binding(onnx_dir, strict_manifest)
     quantized = onnx_dir / "model_quantized.onnx"
     model_file = onnx_dir / "model.onnx"
     if binding is not None:
         model_file = binding.model_file
     else:
-        _legacy_directory(onnx_dir)
+        _legacy_directory(onnx_dir, strict_manifest)
         exports = sorted(p.name for p in onnx_dir.iterdir() if p.suffix == ".onnx")
         if "model_fp16.onnx" in exports and len(exports) > 1:
             raise PermissionError(
@@ -365,17 +367,26 @@ def _resolve_onnx_model_file(onnx_path: str) -> tuple[Path, Path]:
     return onnx_dir, model_file
 
 
-@lru_cache(maxsize=4)
 def _load_onnx_session(
     onnx_path: str,
     device: str | None = None,
 ) -> tuple[Any, Any]:
-    """Load ONNX Runtime session + tokenizer from exported directory."""
+    """Load an ONNX Runtime session under the active manifest policy."""
+    return _load_cached_onnx_session(onnx_path, device, _strict_manifest_mode())
+
+
+@lru_cache(maxsize=4)
+def _load_cached_onnx_session(
+    onnx_path: str, device: str | None, strict_manifest: bool
+) -> tuple[Any, Any]:
+    """Cache sessions separately by path, device and manifest policy."""
     try:
         # Resolve and verify first, so a policy refusal is raised even when
         # the runtime itself is not installed. A manifest-bound model is read
         # once, and those verified bytes are what ONNX Runtime loads.
-        onnx_dir, model_file_path, binding = _resolve_served_model(onnx_path)
+        onnx_dir, model_file_path, binding = _resolve_served_model(
+            onnx_path, strict_manifest=strict_manifest
+        )
         model_source: str | bytes = str(model_file_path)
         if binding is not None:
             model_source = _verified_model_bytes(binding)

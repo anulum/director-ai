@@ -130,8 +130,10 @@ def _fake_transformers(
 
 def test_resolve_onnx_model_file_falls_back_to_first_onnx_file(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A bundle without canonical names should use the first ONNX file."""
+    """Legacy mode selects the first export when canonical names are absent."""
+    monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "0")
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     fallback = bundle / "custom-model.onnx"
@@ -165,8 +167,11 @@ def test_resolve_onnx_model_file_rejects_missing_directory(tmp_path: Path) -> No
         nli_export._resolve_onnx_model_file(str(tmp_path / "missing"))
 
 
-def test_resolve_onnx_model_file_rejects_symlink_escape(tmp_path: Path) -> None:
+def test_resolve_onnx_model_file_rejects_symlink_escape(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Symlinked model files must not escape their containing bundle."""
+    monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "0")
     bundle = tmp_path / "bundle"
     outside = tmp_path / "outside"
     bundle.mkdir()
@@ -194,6 +199,7 @@ def test_resolve_onnx_model_file_rechecks_allowed_model_file(
         return len(calls) < 3
 
     monkeypatch.setenv("DIRECTOR_ONNX_ALLOWED_DIRS", str(bundle))
+    monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "0")
     monkeypatch.setattr(nli_export, "_is_relative_to", fake_relative_to)
 
     with pytest.raises(PermissionError, match="outside DIRECTOR_ONNX_ALLOWED_DIRS"):
@@ -217,8 +223,9 @@ def test_load_onnx_session_prefers_cpu_quantized_model(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """CPU ONNX loading should prefer the quantized artefact when present."""
-    nli_export._load_onnx_session.cache_clear()
+    """Legacy CPU loading prefers the quantised artefact."""
+    monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "0")
+    nli_export._load_cached_onnx_session.cache_clear()
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "model.onnx").write_bytes(b"fp32")
@@ -269,16 +276,20 @@ def test_load_onnx_session_prefers_cpu_quantized_model(
     assert captured["model_file"] == str(quantized)
     assert captured["providers"] == ["CPUExecutionProvider"]
 
+    monkeypatch.delenv("DIRECTOR_ONNX_REQUIRE_MANIFEST")
+    with pytest.raises(PermissionError, match="requires an export manifest"):
+        nli_export._load_onnx_session(str(bundle), device="cpu")
+
 
 def test_load_onnx_session_returns_none_when_runtime_missing(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
     """Missing ONNX Runtime should produce the documented fallback tuple."""
-    nli_export._load_onnx_session.cache_clear()
+    nli_export._load_cached_onnx_session.cache_clear()
     bundle = tmp_path / "bundle"
     bundle.mkdir()
-    (bundle / "model.onnx").write_bytes(b"onnx")
+    _bind(bundle, "fp32", b"onnx")
     monkeypatch.setitem(sys.modules, "onnxruntime", cast(ModuleType, None))
 
     assert nli_export._load_onnx_session(str(bundle)) == (None, None)
@@ -634,7 +645,7 @@ def test_manifest_serves_its_file_instead_of_the_legacy_choice(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A manifest-bound FP32 file is served on CPU even beside an INT8 file."""
-    nli_export._load_onnx_session.cache_clear()
+    nli_export._load_cached_onnx_session.cache_clear()
     bundle = tmp_path / "bundle"
     _bind(bundle, "fp32", b"fp32")
     (bundle / "model_quantized.onnx").write_bytes(b"int8")
@@ -699,7 +710,7 @@ def test_policy_refusal_is_raised_even_without_the_runtime(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A refused path raises before the runtime import is attempted."""
-    nli_export._load_onnx_session.cache_clear()
+    nli_export._load_cached_onnx_session.cache_clear()
     bundle = tmp_path / "bundle"
     _bind(bundle, "fp32", b"fp32")
     (bundle / "model.onnx").write_bytes(b"tampered")
@@ -793,7 +804,7 @@ def test_session_loads_the_verified_bytes_and_refuses_a_swap(
     """The bytes checked against the manifest are the bytes that are loaded."""
     bundle = tmp_path / "bundle"
     _bind(bundle, "fp32", b"fp32")
-    binding = nli_export._manifest_binding(bundle)
+    binding = nli_export._manifest_binding(bundle, strict_manifest=True)
     assert binding is not None
     assert nli_export._verified_model_bytes(binding) == b"fp32"
 
@@ -831,12 +842,15 @@ def test_legacy_directory_warns_once_and_strict_mode_refuses(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """A manifest-less export warns once; the strict setting refuses it."""
+    """The default refuses unbound exports and explicit legacy mode warns."""
     bundle = tmp_path / "legacy"
     bundle.mkdir()
     (bundle / "model.onnx").write_bytes(b"fp32")
     monkeypatch.delenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", raising=False)
+    with pytest.raises(PermissionError, match="requires an export manifest"):
+        nli_export._resolve_onnx_model_file(str(bundle))
 
+    monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "0")
     with caplog.at_level("WARNING", logger="DirectorAI.NLI"):
         nli_export._resolve_onnx_model_file(str(bundle))
         nli_export._resolve_onnx_model_file(str(bundle))
@@ -845,7 +859,7 @@ def test_legacy_directory_warns_once_and_strict_mode_refuses(
     assert "director-ai export --format onnx" in warnings[0].getMessage()
 
     monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "1")
-    with pytest.raises(PermissionError, match="DIRECTOR_ONNX_REQUIRE_MANIFEST=1"):
+    with pytest.raises(PermissionError, match="requires an export manifest"):
         nli_export._resolve_onnx_model_file(str(bundle))
 
 
@@ -898,7 +912,10 @@ def test_full_range_int8_mismatch_warns_or_refuses_in_strict_mode(
     _bind(bundle, "int8", b"int8", int8_reduce_range=False)
     monkeypatch.setattr(nli_export, "_full_range_int8_supported", lambda: supported)
     monkeypatch.delenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", raising=False)
+    with pytest.raises(PermissionError, match="int8_reduce_range=True"):
+        nli_export._resolve_onnx_model_file(str(bundle))
 
+    monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "0")
     with caplog.at_level("WARNING", logger="DirectorAI.NLI"):
         _, served = nli_export._resolve_onnx_model_file(str(bundle))
     assert served.name == "model_quantized.onnx"
@@ -925,8 +942,11 @@ def test_full_range_int8_on_a_supporting_cpu_is_silent(
     assert not caplog.records
 
 
-def test_legacy_fp16_beside_another_export_is_refused(tmp_path: Path) -> None:
+def test_legacy_fp16_beside_another_export_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Without a manifest an FP16 file next to FP32 is ambiguous and refused."""
+    monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "0")
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "model.onnx").write_bytes(b"fp32")

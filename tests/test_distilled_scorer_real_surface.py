@@ -9,6 +9,10 @@ from pathlib import Path
 
 import pytest
 
+from director_ai.core.scoring._nli_export import (
+    ONNX_MANIFEST_FILENAME,
+    _write_onnx_manifest,
+)
 from director_ai.core.scoring.distilled_scorer import (
     DistilledNLIBackend,
     validate_local_distilled_onnx_artifact,
@@ -17,10 +21,17 @@ from tools.test_surface_policy_manifest import KNOWN_TEST_SURFACE_CLASSIFICATION
 
 
 def _write_model_file(model_dir: Path) -> Path:
-    """Create a minimal local ONNX placeholder file for validation tests."""
+    """Bind local model bytes for pre-runtime artefact validation."""
     model_dir.mkdir(parents=True)
     model_file = model_dir / "model.onnx"
     model_file.write_bytes(b"placeholder-onnx")
+    _write_onnx_manifest(
+        model_dir,
+        precision="fp32",
+        source_model="local-model",
+        source_revision=None,
+        int8_reduce_range=None,
+    )
     return model_file
 
 
@@ -52,6 +63,13 @@ def test_validate_local_distilled_onnx_artifact_resolves_allowed_files(
     assert artifact.model_file == model_file.resolve()
     assert artifact.tokeniser_files == (tokeniser_file.resolve(),)
 
+    (model_dir / ONNX_MANIFEST_FILENAME).unlink()
+    monkeypatch.delenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", raising=False)
+    with pytest.raises(PermissionError, match="requires an export manifest"):
+        validate_local_distilled_onnx_artifact(model_dir)
+    monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "0")
+    assert validate_local_distilled_onnx_artifact(model_dir) == artifact
+
 
 def test_validate_local_distilled_onnx_artifact_rejects_missing_tokeniser(
     monkeypatch: pytest.MonkeyPatch,
@@ -77,6 +95,7 @@ def test_validate_local_distilled_onnx_artifact_rejects_missing_model_file(
     model_dir.mkdir(parents=True)
     (model_dir / "tokenizer.json").write_text('{"version": "1.0"}', encoding="utf-8")
     monkeypatch.setenv("DIRECTOR_ONNX_ALLOWED_DIRS", str(allowed_root))
+    monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "0")
 
     with pytest.raises(FileNotFoundError, match="model file not found"):
         validate_local_distilled_onnx_artifact(model_dir)

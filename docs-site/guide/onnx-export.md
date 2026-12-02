@@ -58,18 +58,18 @@ therefore read into memory once before the session is created. While the
 session is built, peak memory can reach about twice the model's size, more
 than a load from the path needs, so size small hosts for that peak.
 
-A directory without a manifest keeps the older layout rule and logs one
-warning per directory. One that holds an FP16 export next to another model is
-refused, because its intended precision cannot be told; re-export it to bind
-the served file. Set `DIRECTOR_ONNX_REQUIRE_MANIFEST=1` to refuse every
-directory without a manifest.
+The default loader refuses a directory without a manifest. Re-export the
+model to bind the served file. For a trusted legacy export during migration,
+set `DIRECTOR_ONNX_REQUIRE_MANIFEST=0` to select the older layout rule and
+log one warning per directory. A legacy directory containing FP16 alongside
+another model still requires a manifest to identify the intended precision.
 
 At load, a full-range INT8 model (`int8_reduce_range=False`) is checked
 against the serving CPU. On x86 without the `avx512_vnni`, `avx_vnni` or
-`amx_int8` flags the backend logs a warning, because full-range 8-bit dot
-products can saturate there and score wrongly without an error. With
-`DIRECTOR_ONNX_REQUIRE_MANIFEST=1` it refuses instead, and it also refuses when
-the CPU flags cannot be read. ARM CPUs are not affected.
+`amx_int8` flags, full-range 8-bit dot products can saturate and score wrongly.
+The default loader refuses on those hosts or when the CPU flags cannot be
+read. The legacy setting emits a warning. ARM CPUs are exempt from this
+range check.
 
 ## Use the ONNX model
 

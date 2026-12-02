@@ -46,6 +46,11 @@ the exact ONNX artifact that they deploy.
 5. **Review the Advanced/Labs licence terms** before using that source for
    text and data mining or machine learning. The Apache-licensed Core
    retains its existing licence.
+6. **Re-export ONNX models that lack a manifest.** The default rejects
+   directories without `director_onnx_manifest.json` and full-range INT8
+   exports whose CPU support cannot be confirmed. During migration,
+   `DIRECTOR_ONNX_REQUIRE_MANIFEST=0` restores legacy warnings for trusted
+   exports. Existing manifests still undergo file and digest checks.
 
 ### Added
 

@@ -159,11 +159,14 @@ class TestExportTensorrt:
 class TestTrtAutoDetection:
     """TensorRT provider selection from a cache directory."""
 
-    def test_trt_cache_dir_triggers_trt_ep(self, tmp_path: Path) -> None:
+    def test_trt_cache_dir_triggers_trt_ep(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """An existing cache directory enables the TensorRT provider."""
         onnx_dir = tmp_path / "onnx"
         onnx_dir.mkdir()
         (onnx_dir / "model.onnx").write_bytes(b"dummy")
+        monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "0")
         trt_cache = onnx_dir / "trt_cache"
         trt_cache.mkdir()
 
@@ -195,7 +198,6 @@ class TestTrtAutoDetection:
         ):
             from director_ai.core.nli import _load_onnx_session
 
-            _load_onnx_session.cache_clear()
             _load_onnx_session(str(onnx_dir), device="cuda")
 
         trt_in_providers = any(
@@ -205,11 +207,14 @@ class TestTrtAutoDetection:
         )
         assert trt_in_providers
 
-    def test_no_trt_cache_skips_trt_ep(self, tmp_path: Path) -> None:
+    def test_no_trt_cache_skips_trt_ep(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Without a cache directory the TensorRT provider is skipped."""
         onnx_dir = tmp_path / "onnx"
         onnx_dir.mkdir()
         (onnx_dir / "model.onnx").write_bytes(b"dummy")
+        monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "0")
         # no trt_cache dir
 
         captured_providers = []
@@ -241,7 +246,6 @@ class TestTrtAutoDetection:
         ):
             from director_ai.core.nli import _load_onnx_session
 
-            _load_onnx_session.cache_clear()
             _load_onnx_session(str(onnx_dir), device="cuda")
 
         trt_in_providers = any(

@@ -573,11 +573,25 @@ class TestOnnxPathValidation:
             int8_reduce_range=None,
         )
         (bundle / "model.onnx").unlink()
-        _nli_export._load_onnx_session.cache_clear()
-
         scorer = NLIScorer(backend="onnx", onnx_path=str(bundle))
 
         with pytest.raises(PermissionError, match="names a missing model file"):
+            scorer.score("premise", "hypothesis")
+
+    @pytest.mark.parametrize("setting", [None, "1", "unexpected"])
+    def test_manifest_requirement_reaches_the_caller(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str | None
+    ) -> None:
+        """A missing manifest is refused before any runtime fallback."""
+        if setting is None:
+            monkeypatch.delenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", raising=False)
+        else:
+            monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", setting)
+        bundle = tmp_path / "unbound"
+        bundle.mkdir()
+        scorer = NLIScorer(backend="onnx", onnx_path=str(bundle))
+
+        with pytest.raises(PermissionError, match="requires an export manifest"):
             scorer.score("premise", "hypothesis")
 
     def test_relative_onnx_path_resolved_not_passed_through(self) -> None:

@@ -42,25 +42,32 @@ def _dynamic_module(name: str) -> Any:
 
 
 class TestSoftmax:
+    """Check normalisation and the native softmax fallback contracts."""
+
     def test_uniform(self) -> None:
+        """Assign equal probability to equal logits."""
         result = _softmax(np.array([0.0, 0.0]))
         np.testing.assert_allclose(result, [0.5, 0.5])
 
     def test_dominant(self) -> None:
+        """Give a substantially larger logit almost all the probability."""
         result = _softmax(np.array([10.0, 0.0]))
         assert result[0] > 0.99
         assert result[1] < 0.01
 
     def test_sums_to_one(self) -> None:
+        """Normalise a three-class score vector to unit mass."""
         result = _softmax(np.array([1.0, 2.0, 3.0]))
         assert abs(result.sum() - 1.0) < 1e-6
 
     def test_negative_logits(self) -> None:
+        """Preserve the order of negative logits after normalisation."""
         result = _softmax(np.array([-10.0, -5.0]))
         assert result.sum() - 1.0 < 1e-6
         assert result[1] > result[0]
 
     def test_rust_softmax_delegation(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Use the probabilities returned by the enabled native kernel."""
         monkeypatch.setattr(distilled_mod, "_RUST_DISTILLED", True)
         monkeypatch.setattr(
             distilled_mod,
@@ -74,6 +81,7 @@ class TestSoftmax:
     def test_rust_softmax_non_runtime_fallback(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Normalise in Python when the enabled native helper raises."""
         monkeypatch.setattr(distilled_mod, "_RUST_DISTILLED", True)
         monkeypatch.setattr(
             distilled_mod,
@@ -88,6 +96,7 @@ class TestSoftmax:
     def test_python_softmax_floor_when_rust_disabled(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Preserve class ordering and total mass on the Python path."""
         monkeypatch.setattr(distilled_mod, "_RUST_DISTILLED", False)
 
         result = _softmax(np.array([1.0, 2.0, 3.0]))
@@ -98,6 +107,7 @@ class TestSoftmax:
     def test_python_sum_floor_when_rust_disabled(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Sum fractional values correctly without the native kernel."""
         monkeypatch.setattr(distilled_mod, "_RUST_DISTILLED", False)
 
         assert distilled_mod._sum_float_list([0.25, 0.5, 1.25]) == pytest.approx(2.0)
@@ -105,6 +115,7 @@ class TestSoftmax:
     def test_rust_sum_helper_delegates_when_enabled(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Pass all original values to the enabled Rust summation."""
         monkeypatch.setattr(distilled_mod, "_RUST_DISTILLED", True)
         calls: dict[str, Any] = {}
 
@@ -122,21 +133,27 @@ class TestSoftmax:
 
 
 class TestConstruction:
+    """Check configuration and lazy initialisation of distilled scoring."""
+
     def test_default_model(self) -> None:
+        """Select the registered default distilled checkpoint."""
         b = DistilledNLIBackend()
         assert b._model_path == DEFAULT_DISTILLED_MODEL
 
     def test_custom_model(self) -> None:
+        """Keep the model path supplied by the caller."""
         b = DistilledNLIBackend(model_path="/tmp/my-model")
         assert b._model_path == "/tmp/my-model"
 
     def test_lazy_no_load_at_init(self) -> None:
+        """Defer session and model construction until the first score."""
         b = DistilledNLIBackend()
         assert not b._ready
         assert b._session is None
         assert b._model is None
 
     def test_use_onnx_default(self) -> None:
+        """Select ONNX when the caller omits a runtime preference."""
         b = DistilledNLIBackend()
         assert b._use_onnx is True
 
@@ -145,6 +162,8 @@ class TestConstruction:
 
 
 class TestOnnxPath:
+    """Check ONNX scoring, local policy, hub pins and fallback behaviour."""
+
     def _mock_backend(self) -> DistilledNLIBackend:
         b = DistilledNLIBackend()
         # Mock ONNX session
@@ -168,33 +187,40 @@ class TestOnnxPath:
         return b
 
     def test_score_returns_float(self) -> None:
+        """Return a Python float from the ONNX score entry point."""
         b = self._mock_backend()
         s = b.score("premise", "hypothesis")
         assert isinstance(s, float)
 
     def test_score_high_entailment(self) -> None:
+        """Map strongly positive entailment logits to a high score."""
         b = self._mock_backend()
         s = b.score("x", "y")
         assert s > 0.9  # logits [2, -1] → softmax ≈ [0.95, 0.05]
 
     def test_score_range(self) -> None:
+        """Keep the returned ONNX probability in the unit interval."""
         b = self._mock_backend()
         s = b.score("a", "b")
         assert 0.0 <= s <= 1.0
 
     def test_batch(self) -> None:
+        """Return one Python float for every submitted pair."""
         b = self._mock_backend()
         scores = b.score_batch([("a", "b"), ("c", "d")])
         assert len(scores) == 2
         assert all(isinstance(s, float) for s in scores)
 
     def test_empty_batch(self) -> None:
+        """Return an empty list when there are no pairs to score."""
         b = self._mock_backend()
         assert b.score_batch([]) == []
 
     def test_ensure_loaded_uses_local_onnx_without_hub_download(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
+        """Load an explicitly permitted legacy bundle using local tokeniser files."""
+        monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "0")
         calls: dict[str, Any] = {}
         model_dir = tmp_path / "nli-lite"
         model_dir.mkdir()
@@ -249,6 +275,7 @@ class TestOnnxPath:
     def test_local_onnx_rejects_path_outside_allowed_root(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
+        """Reject an export outside the trusted root before opening a session."""
         calls: dict[str, Any] = {}
         allowed = tmp_path / "allowed"
         allowed.mkdir()
@@ -284,6 +311,8 @@ class TestOnnxPath:
     def test_local_onnx_rejects_model_file_symlink_escape(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
+        """Keep the legacy model file inside its allowed export directory."""
+        monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "0")
         calls: dict[str, Any] = {}
         allowed = tmp_path / "allowed"
         allowed.mkdir()
@@ -322,6 +351,7 @@ class TestOnnxPath:
     def test_ensure_loaded_downloads_remote_onnx_with_pinned_revision(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
+        """Use one pinned revision for remote model and tokeniser files."""
         calls: dict[str, Any] = {}
         downloaded = tmp_path / "downloaded-model.onnx"
         downloaded.write_bytes(b"fake-onnx")
@@ -379,6 +409,8 @@ class TestOnnxPath:
         tmp_path: Path,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
+        """Fall back to PyTorch when a permitted legacy runtime fails to load."""
+        monkeypatch.setenv("DIRECTOR_ONNX_REQUIRE_MANIFEST", "0")
         calls: dict[str, Any] = {}
         model_dir = tmp_path / "broken-onnx"
         model_dir.mkdir()
@@ -488,6 +520,7 @@ class TestOnnxPath:
         monkeypatch: pytest.MonkeyPatch,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
+        """Fall back to PyTorch when the remote graph is unavailable."""
         backend = DistilledNLIBackend(model_path="tenant/nli-lite")
         monkeypatch.setattr(
             backend,
@@ -507,6 +540,7 @@ class TestOnnxPath:
     def test_onnx_permission_error_does_not_fall_back_to_pytorch(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Propagate a policy refusal before attempting the PyTorch fallback."""
         backend = DistilledNLIBackend(model_path="tenant/nli-lite")
         monkeypatch.setattr(
             backend,
@@ -524,6 +558,7 @@ class TestOnnxPath:
     def test_ensure_loaded_can_start_directly_with_pytorch(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Open only the requested PyTorch backend on first use."""
         backend = DistilledNLIBackend(use_onnx=False)
         onnx = MagicMock()
         pytorch = MagicMock()
@@ -539,6 +574,7 @@ class TestOnnxPath:
     def test_load_pytorch_rejects_missing_model_object(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Reject an empty model response after resolving the pinned checkpoint."""
         calls: dict[str, Any] = {}
 
         class FakeTokenizer:
@@ -573,6 +609,7 @@ class TestOnnxPath:
         assert calls["model_path"] == DEFAULT_DISTILLED_MODEL
 
     def test_infer_requires_loaded_tokeniser_and_model(self) -> None:
+        """Report each missing inference dependency before scoring."""
         backend = DistilledNLIBackend()
 
         with pytest.raises(RuntimeError, match="tokeniser not loaded"):
@@ -591,6 +628,8 @@ class TestOnnxPath:
     reason="torch not installed",
 )
 class TestPyTorchPath:
+    """Check the Python float and entailment score from PyTorch."""
+
     def _mock_backend(self) -> DistilledNLIBackend:
         import torch
 
@@ -611,6 +650,7 @@ class TestPyTorchPath:
         return b
 
     def test_score_pytorch(self) -> None:
+        """Convert strongly entailing PyTorch logits to a high Python float."""
         b = self._mock_backend()
         s = b.score("premise", "hypothesis")
         assert isinstance(s, float)
@@ -621,7 +661,10 @@ class TestPyTorchPath:
 
 
 class TestRegistry:
+    """Check discovery of the distilled backend by its public name."""
+
     def test_nli_lite_registered(self) -> None:
+        """Expose the nli-lite backend through registry enumeration."""
         from director_ai.core.scoring.backends import list_backends
 
         assert "nli-lite" in list_backends()

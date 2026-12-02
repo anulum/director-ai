@@ -98,17 +98,19 @@ If the variable is unset, local library use remains backward compatible, but
 container and server deployments should always set it and mount the model root
 read-only.
 
-A containment refusal, a malformed export manifest, a manifest naming a missing
-file, or a model whose digest does not match its manifest raises
-`PermissionError` to the caller. Only a missing runtime, or a missing directory
-or file where no manifest promised one, falls back to the heuristic scorer, so
-a policy violation never degrades silently.
+A containment refusal, a missing or malformed export manifest, a manifest
+naming a missing file or a model whose digest differs from its manifest
+raises `PermissionError` to the caller under the default policy. Full-range
+INT8 models on x86 CPUs without confirmed AVX512-VNNI, AVX-VNNI or AMX also
+raise. A missing runtime or nonexistent export directory still follows the
+existing unavailable-backend handling.
 
-For production, set `DIRECTOR_ONNX_REQUIRE_MANIFEST=1`. It refuses export
-directories without a manifest, and full-range INT8 models on CPUs that are
-not confirmed to have AVX512-VNNI, AVX-VNNI or AMX. Without it these load with
-a warning. The distilled lite scorer's current layout has no manifest yet, so
-leave the setting off for that scorer until it ships with one.
+Re-export models to generate `director_onnx_manifest.json`. To migrate a
+trusted legacy bundle, including an archived distilled lite export without a
+manifest, set `DIRECTOR_ONNX_REQUIRE_MANIFEST=0`. This restores the older
+layout and CPU compatibility warnings during migration. Present manifests
+still require the bound file and digest. Remove the legacy setting after
+re-exporting.
 
 ## Wheel Target Matrix
 

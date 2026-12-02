@@ -32,7 +32,7 @@ from ..model_revisions import (
     MODEL_REVISION_REGISTRY,
     resolve_model_revision,
 )
-from ._nli_export import _load_onnx_session
+from ._nli_export import _load_cached_onnx_session
 
 __all__ = [
     "MODEL_REGISTRY",
@@ -239,7 +239,7 @@ def _load_nli_model(
 def clear_model_cache() -> None:
     """Evict all cached NLI models to free GPU memory."""
     _load_nli_model.cache_clear()
-    _load_onnx_session.cache_clear()
+    _load_cached_onnx_session.cache_clear()
     from .._device import release_torch_cuda
 
     release_torch_cuda()

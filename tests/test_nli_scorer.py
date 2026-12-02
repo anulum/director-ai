@@ -310,7 +310,6 @@ class TestNLIModelLoadingSafety:
         ):
             from director_ai.core.nli import _load_onnx_session
 
-            _load_onnx_session.cache_clear()
             with pytest.raises(PermissionError, match="DIRECTOR_ONNX_ALLOWED_DIRS"):
                 _load_onnx_session(str(outside))
 
@@ -339,11 +338,16 @@ class TestNLIModelLoadingSafety:
                 sys.modules,
                 {"onnxruntime": mock_ort, "transformers": mock_transformers},
             ),
-            patch.dict(os.environ, {"DIRECTOR_ONNX_ALLOWED_DIRS": str(allowed)}),
+            patch.dict(
+                os.environ,
+                {
+                    "DIRECTOR_ONNX_ALLOWED_DIRS": str(allowed),
+                    "DIRECTOR_ONNX_REQUIRE_MANIFEST": "0",
+                },
+            ),
         ):
             from director_ai.core.nli import _load_onnx_session
 
-            _load_onnx_session.cache_clear()
             with pytest.raises(PermissionError, match="escapes model directory"):
                 _load_onnx_session(str(bundle))
 
