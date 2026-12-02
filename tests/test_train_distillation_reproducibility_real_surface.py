@@ -374,19 +374,58 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
 
 
 @pytest.mark.parametrize(
-    ("training_source", "eval_premise", "error"),
+    ("training_source", "eval_premise", "train_label", "eval_label", "error"),
     [
         (
             "halueval_summarization",
             "ＣＯＬＯＵＲ\tmixing",
+            0,
+            0,
             "no checkpoint rows have premises disjoint from training",
         ),
         (
             "halueval_summarization",
             None,
+            0,
+            0,
             "training and checkpoint premises must be nonempty text",
         ),
-        ("fever", "unique", "training split must contain a summarisation example"),
+        (
+            "fever",
+            "unique",
+            0,
+            0,
+            "training split must contain a summarisation example",
+        ),
+        (
+            "halueval_summarization",
+            "unique",
+            0.5,
+            0,
+            "selected NLI labels must be integer class IDs 0, 1, or 2",
+        ),
+        (
+            "halueval_summarization",
+            "unique",
+            0,
+            3,
+            "selected NLI labels must be integer class IDs 0, 1, or 2",
+        ),
+        (
+            "halueval_summarization",
+            "unique",
+            0,
+            False,
+            "selected NLI labels must be integer class IDs 0, 1, or 2",
+        ),
+    ],
+    ids=[
+        "overlapping-premise",
+        "empty-premise",
+        "empty-summarisation",
+        "fractional-training-label",
+        "out-of-range-checkpoint-label",
+        "boolean-checkpoint-label",
     ],
 )
 def test_distillation_cli_refuses_unusable_checkpoint_data_before_loading_models(
@@ -394,6 +433,8 @@ def test_distillation_cli_refuses_unusable_checkpoint_data_before_loading_models
     monkeypatch: pytest.MonkeyPatch,
     training_source: str,
     eval_premise: str | None,
+    train_label: int | float,
+    eval_label: int,
     error: str,
 ) -> None:
     """Fail before model I/O and preserve output when no valid split can be built."""
@@ -402,10 +443,15 @@ def test_distillation_cli_refuses_unusable_checkpoint_data_before_loading_models
     train_row = {
         "premise": "colour mixing",
         "hypothesis": "red and blue make purple",
-        "label": 0,
+        "label": train_label,
         "source": training_source,
     }
-    eval_row = {**train_row, "premise": eval_premise, "source": "fever"}
+    eval_row = {
+        **train_row,
+        "premise": eval_premise,
+        "source": "fever",
+        "label": eval_label,
+    }
     data = tmp_path / "data"
     DatasetDict(
         {

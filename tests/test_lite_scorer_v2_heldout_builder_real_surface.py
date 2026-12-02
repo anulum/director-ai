@@ -19,6 +19,8 @@ from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 BUILDER = ROOT / "tools" / "build_lite_scorer_v2_heldout.py"
 
@@ -192,5 +194,48 @@ def test_lite_scorer_v2_heldout_builder_cli_rejects_insufficient_sources(
     assert result.returncode == 1
     assert result.stdout == ""
     assert result.stderr == "source rows must contain at least 2 distinct sources\n"
+    assert not output.exists()
+    assert not manifest.exists()
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [(False, True), (0.0, 2.0)],
+    ids=["boolean-labels", "floating-point-labels"],
+)
+def test_heldout_builder_cli_refuses_non_integer_nli_labels(
+    tmp_path: Path, labels: tuple[bool, bool] | tuple[float, float]
+) -> None:
+    """Refuse invalid class IDs from a real Arrow dataset without writing output."""
+    from datasets import Dataset
+
+    source = tmp_path / "source-dataset"
+    output = tmp_path / "heldout.jsonl"
+    manifest = output.with_suffix(".manifest.toml")
+    rows = _source_rows(per_label=1, distinct_sources=1)
+    for row, label in zip(rows, labels, strict=True):
+        row["label"] = label
+    Dataset.from_list(rows).save_to_disk(source)
+
+    result = _run_command(
+        [
+            sys.executable,
+            str(BUILDER),
+            "--source",
+            str(source),
+            "--output",
+            str(output),
+            "--manifest",
+            str(manifest),
+            "--target-rows",
+            "2",
+            "--min-sources",
+            "1",
+        ]
+    )
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.strip() == "row 1: label must be one of 0, 1, or 2"
     assert not output.exists()
     assert not manifest.exists()

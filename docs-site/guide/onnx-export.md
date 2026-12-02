@@ -92,6 +92,10 @@ neutral and contradiction order. The conventional `LABEL_0`, `LABEL_1`,
 and `LABEL_2` metadata retains that positional order. Other label maps
 that cannot identify all three classes are rejected before training.
 
+The training and checkpoint datasets use integer class IDs `0`, `1`, and
+`2` in the same order. The held-out builder requires these IDs in its source
+dataset before projecting them to supported or unsupported labels.
+
 The guarded Lite Scorer v2 export command prepares a separate bundle in the
 output directory's parent. It verifies the checkpoint and the export manifest
 before installing that bundle. An export that fails either check leaves the

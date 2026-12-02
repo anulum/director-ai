@@ -38,6 +38,7 @@ class HeldoutBuildConfig:
 def _normalise_row(
     raw: dict[str, Any], row_number: int
 ) -> tuple[dict[str, Any] | None, list[str]]:
+    """Validate a source row before projecting its NLI class to a binary label."""
     errors: list[str] = []
     premise = raw.get("premise")
     hypothesis = raw.get("hypothesis")
@@ -49,7 +50,7 @@ def _normalise_row(
         errors.append(f"row {row_number}: hypothesis must be a non-empty string")
     if not isinstance(source, str) or not source.strip():
         errors.append(f"row {row_number}: source must be a non-empty string")
-    if label not in {0, 1, 2}:
+    if type(label) is not int or not 0 <= label <= 2:
         errors.append(f"row {row_number}: label must be one of 0, 1, or 2")
     if errors:
         return None, errors

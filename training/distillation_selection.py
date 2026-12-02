@@ -63,18 +63,32 @@ class CheckpointSelection:
 
 
 def selected_rows_sha256(dataset: SelectableDataset) -> str:
-    """Hash ordered source rows as compact JSON arrays terminated by newlines.
+    """Validate and hash ordered NLI rows as newline-terminated JSON arrays.
 
     The array fields are premise, hypothesis, label and source. Read plain
     dataset values so the digest does not depend on a tensor format.
+
+    Raises
+    ------
+    ValueError
+        If a selected label is not an integer class ID 0, 1, or 2.
     """
     fields = ("premise", "hypothesis", "label", "source")
     plain = dataset.with_format(None, columns=list(fields))
     digest = hashlib.sha256()
     for batch in plain.iter(batch_size=512):
-        for row in zip(*(batch[field] for field in fields), strict=True):
+        for premise, hypothesis, label, source in zip(
+            *(batch[field] for field in fields), strict=True
+        ):
+            if type(label) is not int or not 0 <= label <= 2:
+                raise ValueError(
+                    "selected NLI labels must be integer class IDs 0, 1, or 2"
+                )
             encoded = json.dumps(
-                row, ensure_ascii=True, separators=(",", ":"), allow_nan=False
+                (premise, hypothesis, label, source),
+                ensure_ascii=True,
+                separators=(",", ":"),
+                allow_nan=False,
             )
             digest.update(encoded.encode("ascii"))
             digest.update(b"\n")
