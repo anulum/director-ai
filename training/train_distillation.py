@@ -558,7 +558,8 @@ def main(argv: list[str] | None = None) -> int:
         T_max=config.epochs * len(train_dl),
     )
 
-    best_ba = 0.0
+    best_ba = float("-inf")
+    final_metrics: dict[str, Any] = {}
     for epoch in range(config.epochs):
         student.train()
         total_loss = 0.0
@@ -606,12 +607,12 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         if metrics["balanced_accuracy"] > best_ba:
-            best_ba = metrics["balanced_accuracy"]
             student.save_pretrained(str(output_dir))
             student_tok.save_pretrained(str(output_dir))
+            best_ba = metrics["balanced_accuracy"]
+            final_metrics = {**metrics, "selected_epoch": epoch + 1}
             logger.info("New best BA=%.4f - saved", best_ba)
 
-    final_metrics: dict[str, Any] = evaluate(student, eval_dl, device)
     final_metrics["config"] = {
         "teacher": config.teacher,
         "student": config.student,
@@ -635,7 +636,8 @@ def main(argv: list[str] | None = None) -> int:
         encoding="utf-8",
     )
     logger.info(
-        "Final: BA=%.4f, saved to %s",
+        "Saved epoch %d: BA=%.4f, checkpoint and metrics in %s",
+        final_metrics["selected_epoch"],
         final_metrics["balanced_accuracy"],
         output_dir,
     )

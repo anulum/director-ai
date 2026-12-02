@@ -324,3 +324,113 @@ def test_distillation_cli_refuses_unusable_checkpoint_data_before_loading_models
     assert result.stderr.splitlines()[-1] == error
     assert "Loading teacher" not in result.stderr
     assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    ("initial_bias", "train_label", "epoch_scores", "selected_epoch"),
+    [
+        ([1.5, 0.0, 0.0], 2, (1.0 / 3.0, 0.0), 1),
+        ([0.0, 0.0, 1.5], 0, (0.0, 1.0 / 3.0), 2),
+        ([0.0, 0.0, 1.5], 2, (0.0, 0.0), 1),
+    ],
+    ids=("last-epoch-regresses", "last-epoch-improves", "zero-score-tie"),
+)
+def test_distillation_cli_reports_the_checkpoint_it_saves(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    initial_bias: list[float],
+    train_label: int,
+    epoch_scores: tuple[float, float],
+    selected_epoch: int,
+) -> None:
+    """Compare reported metrics to predictions from the actual saved weights."""
+    import torch
+    from datasets import Dataset, DatasetDict
+    from transformers import BertConfig, BertForSequenceClassification, BertTokenizer
+
+    vocabulary = [
+        "[PAD]",
+        "[UNK]",
+        "[CLS]",
+        "[SEP]",
+        "[MASK]",
+        "train",
+        "test",
+        "claim",
+    ]
+    base = tmp_path / "base"
+    tokenizer = BertTokenizer(vocab={word: i for i, word in enumerate(vocabulary)})
+    config = BertConfig(
+        vocab_size=len(vocabulary),
+        hidden_size=4,
+        num_hidden_layers=1,
+        num_attention_heads=1,
+        intermediate_size=4,
+        hidden_dropout_prob=0.0,
+        attention_probs_dropout_prob=0.0,
+    )
+    config.num_labels = 3
+    model = BertForSequenceClassification.from_pretrained(
+        None, config=config, state_dict={}
+    )
+    # A zero encoder gives a bias-only classifier, so real optimizer steps
+    # move the decision boundary by a predictable amount between epochs.
+    with torch.no_grad():
+        for parameter in model.parameters():
+            parameter.zero_()
+        model.classifier.bias.copy_(torch.tensor(initial_bias))
+    model.save_pretrained(base)
+    tokenizer.save_pretrained(base)
+
+    common = {"hypothesis": "claim", "source": "halueval_summarization"}
+    data_dir = tmp_path / "data"
+    DatasetDict(
+        {
+            "train": Dataset.from_list(
+                [{**common, "premise": "train", "label": train_label}]
+            ),
+            "eval": Dataset.from_list([{**common, "premise": "test", "label": 0}]),
+        }
+    ).save_to_disk(data_dir)
+    monkeypatch.setenv("DIRECTOR_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("OMP_NUM_THREADS", "1")
+    monkeypatch.setenv("OPENBLAS_NUM_THREADS", "1")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    output = tmp_path / "output"
+    result = _run_training_cli(
+        "--teacher",
+        str(base),
+        "--student",
+        str(base),
+        "--output-dir",
+        str(output),
+        "--device",
+        "cpu",
+        "--epochs",
+        "2",
+        "--batch-size",
+        "1",
+        "--num-workers",
+        "0",
+        "--summ-target",
+        "1",
+        "--general-target",
+        "1",
+        "--lr",
+        "0.6",
+        "--alpha",
+        "0.01",
+    )
+    assert result.returncode == 0, result.stderr
+    for epoch, score in enumerate(epoch_scores, start=1):
+        assert f"Epoch {epoch}: BA={score:.4f}" in result.stderr
+    checkpoint = BertForSequenceClassification.from_pretrained(output)
+    assert not checkpoint.training
+    with torch.inference_mode():
+        prediction = checkpoint(**tokenizer("test", "claim", return_tensors="pt"))
+    checkpoint_accuracy = float(prediction.logits.argmax(dim=-1).item() == 0)
+    metrics = json.loads((output / "final_metrics.json").read_text())
+    assert metrics["accuracy"] == checkpoint_accuracy
+    assert metrics["balanced_accuracy"] == checkpoint_accuracy / 3.0
+    assert metrics["balanced_accuracy"] == max(epoch_scores)
+    assert metrics["selected_epoch"] == selected_epoch

@@ -244,6 +244,10 @@ evaluation split in order up to `--eval-limit` eligible examples and refuses
 an empty selection before loading either model. Independently labelled
 release evaluation still requires a separately frozen corpus.
 
+`final_metrics.json` reports the checkpoint saved for export and includes
+its one-based `selected_epoch`. Selection uses the highest checkpoint
+balanced accuracy and keeps the earliest epoch on a tie, including zero.
+
 The trainer's
 `--device auto` mode probes CUDA before loading training data or models and
 falls back to CPU when the local PyTorch build cannot execute on the visible

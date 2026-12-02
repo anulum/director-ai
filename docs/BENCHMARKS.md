@@ -139,6 +139,9 @@ normalized premises shared with the sampled training rows when selecting
 checkpoint examples. It keeps the original order of eligible examples,
 records the skipped count and ordered index digest, and refuses an empty
 selection. Use a separate labelled dataset for release qualification.
+The training `final_metrics.json` records the metrics of the saved student
+checkpoint and names its one-based `selected_epoch`. Ties keep the earliest
+checkpoint.
 
 ## Scoring Tiers
 
