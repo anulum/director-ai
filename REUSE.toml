@@ -212,3 +212,10 @@ path = "backfire-kernel/crates/backfire-ffi/LICENSES/MIT.txt"
 precedence = "override"
 SPDX-FileCopyrightText = "2018 Chain, Inc."
 SPDX-License-Identifier = "MIT"
+
+# README images: generated schematics carrying the official AGENTIC group emblem, a separately supplied asset.
+[[annotations]]
+path = "docs/assets/director_ai_header.png"
+precedence = "override"
+SPDX-FileCopyrightText = "2020-2026 Miroslav Šotek"
+SPDX-License-Identifier = "CC-BY-4.0 AND LicenseRef-Owner-Supplied-Emblem"
