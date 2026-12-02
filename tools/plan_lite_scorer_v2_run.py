@@ -496,6 +496,7 @@ def build_lite_scorer_v2_run_plan(
         "plan_id": data["plan_id"],
         "manifest": label,
         "student_candidate": data["student_candidate"],
+        "latency_sample_count": data["latency_sample_count"],
         "claim_boundary": CLAIM_BOUNDARY,
         "generated_paths": {
             field: data[field] for field in sorted(GENERATED_PATH_FIELDS)
@@ -537,6 +538,29 @@ def require_planned_evaluation_threshold(
         raise ValueError(
             "heldout_eval_threshold_source must be provided for a frozen evaluation_threshold"
         )
+
+
+def require_planned_latency_sample_count(
+    plan: Mapping[str, object], evaluation: Mapping[str, object]
+) -> None:
+    """Verify the integer sample count against the run plan's measurement budget.
+
+    Parameters
+    ----------
+    plan : Mapping of str to object
+        Validated run plan containing the required timing sample count.
+    evaluation : Mapping of str to object
+        Evaluator report or recorded evidence packet.
+
+    Raises
+    ------
+    ValueError
+        If the sample count is absent, non-integer or differs from the plan.
+
+    """
+    reported = evaluation.get("latency_sample_count")
+    if type(reported) is not int or reported != plan["latency_sample_count"]:
+        raise ValueError("latency_sample_count does not match the run plan")
 
 
 def require_onnx_latency_labels(backend: object, device: object) -> None:

@@ -230,6 +230,7 @@ def _publish_evaluation(
             _PLANNER.require_planned_evaluation_threshold(plan, payload)
             _PLANNER.require_planned_evaluation_dataset(root, plan, payload)
             _PLANNER.require_cpu_onnx_execution_provider(payload)
+            _PLANNER.require_planned_latency_sample_count(plan, payload)
             size = staged.stat().st_size
             os.replace(staged, target)
     except subprocess.CalledProcessError as exc:

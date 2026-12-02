@@ -222,9 +222,11 @@ an exact threshold match and `"provided"` when the plan freezes a threshold.
 Rerun older evaluations with the frozen threshold to qualify their results.
 Without a frozen threshold, the guarded evaluator selects one for diagnostics.
 
-The runner and recorder require integer row and latency sample counts. Both
-reject unreadable or malformed evaluator JSON and preserve the previous
-accepted output.
+The runner and recorder require integer row and latency sample counts.
+For a planned evaluation the runner, recorder and strict validator require
+the exact `latency_sample_count` set in the manifest. Rerun the evaluation
+after changing that count. The runner and recorder reject unreadable or
+malformed evaluator JSON and preserve the previous accepted output.
 
 Pin the approved JSONL bytes with `heldout_eval_dataset_sha256` in the same
 manifest. This uses the supplied corpus directly. The evaluator checks the

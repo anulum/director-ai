@@ -446,6 +446,7 @@ def _inspect_plan_bound_export(
         planner["require_planned_evaluation_threshold"](plan, evaluation)
         planner["require_planned_evaluation_dataset"](root, plan, evaluation)
         planner["require_cpu_onnx_execution_provider"](evaluation)
+        planner["require_planned_latency_sample_count"](plan, evaluation)
         planner["require_onnx_latency_labels"](
             evaluation.get("latency_backend"), evaluation.get("latency_device")
         )

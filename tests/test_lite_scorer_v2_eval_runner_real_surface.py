@@ -542,6 +542,7 @@ def test_lite_scorer_v2_eval_runner_cli_rejects_unbound_output(tmp_path: Path) -
         ("too_deep_report", "invalid JSON"),
         ("fractional_row_count", "heldout_eval_rows must be an integer"),
         ("floating_sample_count", "latency_sample_count must be an integer"),
+        ("wrong_sample_count", "latency_sample_count does not match the run plan"),
         ("wrong_provider", "latency_execution_provider must be CPUExecutionProvider"),
         ("missing_provider", "latency_execution_provider must be CPUExecutionProvider"),
         ("linked_report", "staged evaluation result is a symbolic link"),
@@ -590,6 +591,11 @@ def test_lite_scorer_v2_eval_cli_preserves_valid_report_until_publication(
         "fractional_row_count": (
             "report = json.loads(output.read_bytes())\n"
             "report['heldout_eval_rows'] = 1000.5\n"
+            "output.write_text(json.dumps(report))"
+        ),
+        "wrong_sample_count": (
+            "report = json.loads(output.read_bytes())\n"
+            "report['latency_sample_count'] = 101\n"
             "output.write_text(json.dumps(report))"
         ),
         "floating_sample_count": (

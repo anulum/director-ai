@@ -43,6 +43,7 @@ def _patch_eval_plan(
         lambda root, manifest: (
             {
                 "plan_id": "lite-scorer-v2-run-plan",
+                "latency_sample_count": 100,
                 "commands": [
                     {
                         "name": "evaluate",

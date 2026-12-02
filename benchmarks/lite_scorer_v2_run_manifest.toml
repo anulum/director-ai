@@ -44,6 +44,7 @@ num_workers = 2
 device = "auto"
 summ_target = 15000
 general_target = 15000
+# Planned evaluation and release evidence must use this exact sample count.
 latency_sample_count = 100
 # For evaluation on separate test data, set evaluation_threshold to the exact
 # value reported by the calibration run. Omission selects a threshold on the

@@ -111,9 +111,11 @@ threshold and the `"provided"` source at each gate. The default plan selects
 a threshold on the supplied input and marks it `"selected"` for diagnostics.
 Rerun an older evaluation with the frozen threshold before strict validation.
 
-The runner and recorder require integer row and latency sample counts. Both
-reject unreadable or malformed evaluator JSON and preserve the previous
-accepted output.
+The runner and recorder require integer row and latency sample counts.
+For a planned evaluation the runner, recorder and strict validator require
+the exact `latency_sample_count` set in the manifest. Rerun the evaluation
+after changing that count. The runner and recorder reject unreadable or
+malformed evaluator JSON and preserve the previous accepted output.
 
 Set `heldout_eval_dataset_sha256` to the frozen JSONL file's SHA-256 in the
 run manifest. The planner uses that file directly and omits the cohort build

@@ -181,6 +181,11 @@ def test_lite_scorer_v2_run_planner_cli_emits_reproducible_argv(
         "int8",
         "--int8-reduce-range",
     ]
+    evaluate = _command_argv(commands[3])
+    assert evaluate[evaluate.index("--latency-sample-count") + 1] == str(
+        plan["latency_sample_count"]
+    )
+    assert plan["latency_sample_count"] == 100
     assert _command_argv(commands[4])[-2:] == [
         "--output",
         "benchmarks/lite_scorer_v2_evidence_packet.toml",
