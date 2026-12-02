@@ -217,6 +217,39 @@ def test_lite_scorer_v2_run_planner_cli_rejects_invalid_manifest(
 
 
 @pytest.mark.parametrize(
+    ("field", "original", "value", "expected"),
+    [
+        ("latency_backend", "onnxruntime", '"pytorch"', "latency_backend"),
+        ("latency_backend", "onnxruntime", "123", "latency_backend"),
+        ("latency_device", "cpu", '"cuda"', "latency_device"),
+        ("latency_device", "cpu", "false", "latency_device"),
+    ],
+)
+def test_run_planner_cli_refuses_mislabeled_bound_timing(
+    tmp_path: Path, field: str, original: str, value: str, expected: str
+) -> None:
+    """Reject an unsupported timing label before emitting an evaluation plan."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    source = manifest.read_text(encoding="utf-8")
+    previous = f'{field} = "{original}"'
+    assert previous in source
+    manifest.write_text(
+        source.replace(previous, f"{field} = {value}"), encoding="utf-8"
+    )
+    checked = subprocess.run(
+        [sys.executable, str(PLANNER), str(tmp_path), "--manifest", str(manifest)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=8,
+    )
+    assert checked.returncode == 1
+    assert checked.stdout == ""
+    assert f"({expected})" in checked.stderr
+
+
+@pytest.mark.parametrize(
     "value", ["nan", "inf", "-inf", pytest.param("9" * 400, id="overflowing-integer")]
 )
 def test_run_planner_cli_rejects_non_finite_hyperparameters(

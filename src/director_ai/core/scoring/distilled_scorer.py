@@ -364,6 +364,7 @@ class DistilledNLIBackend:
         self._max_length = max_length
         self._expected_onnx_file = expected_onnx_file
         self._onnx_evidence: OnnxArtifactEvidence | None = None
+        self._onnx_execution_provider: str | None = None
         self._tokeniser: Any | None = None
         self._session: Any | None = None  # ONNX session
         self._model: Any | None = None  # PyTorch model
@@ -454,6 +455,7 @@ class DistilledNLIBackend:
             providers=["CPUExecutionProvider"],
         )
         if binding is not None:
+            (self._onnx_execution_provider,) = self._session.get_providers()
             self._onnx_evidence = _onnx_artifact_evidence(binding, tokeniser_assets)
         logger.info("Distilled NLI loaded (ONNX): %s", self._model_path)
 
@@ -461,6 +463,11 @@ class DistilledNLIBackend:
     def onnx_evidence(self) -> OnnxArtifactEvidence | None:
         """Return the identity of the manifest-bound ONNX session, if loaded."""
         return self._onnx_evidence
+
+    @property
+    def onnx_execution_provider(self) -> str | None:
+        """Return the sole provider identified by the manifest-bound session."""
+        return self._onnx_execution_provider
 
     def _load_pytorch(self) -> None:
         """Load PyTorch model + tokeniser."""

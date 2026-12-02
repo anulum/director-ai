@@ -82,6 +82,7 @@ EVALUATION_RECEIPT_FIELDS = (
     "latency_sample_count",
     "latency_p50_ms",
     "latency_p95_ms",
+    "latency_execution_provider",
 )
 OPTIONAL_EVAL_NUMBERS = (
     "balanced_accuracy",
@@ -444,6 +445,10 @@ def _inspect_plan_bound_export(
     if evaluation is not None:
         planner["require_planned_evaluation_threshold"](plan, evaluation)
         planner["require_planned_evaluation_dataset"](root, plan, evaluation)
+        planner["require_cpu_onnx_execution_provider"](evaluation)
+        planner["require_onnx_latency_labels"](
+            evaluation.get("latency_backend"), evaluation.get("latency_device")
+        )
     return cast(
         "OnnxArtifactEvidence",
         planner["inspect_planned_onnx_artifact"](root, plan, model_file),

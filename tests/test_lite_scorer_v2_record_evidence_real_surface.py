@@ -100,7 +100,14 @@ def _write_eval_result(
     """Write evaluator JSON consumed by the evidence recorder CLI."""
     eval_result = root / "benchmarks" / "results" / "lite_scorer_v2_eval.json"
     eval_result.parent.mkdir(parents=True, exist_ok=True)
-    extra = {"onnx_binding": binding} if binding else {}
+    extra = (
+        {
+            "onnx_binding": binding,
+            "latency_execution_provider": "CPUExecutionProvider",
+        }
+        if binding
+        else {}
+    )
     eval_result.write_text(
         json.dumps(
             {
@@ -383,6 +390,7 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
     assert packet["heldout_eval_result_sha256"] == _sha256(eval_result)
     assert packet["heldout_eval_balanced_accuracy"] == 0.8125
     assert packet["latency_sample_count"] == 300
+    assert packet["latency_execution_provider"] == "CPUExecutionProvider"
     assert packet["latency_p95_ms"] == 5.7
 
     _assert_alternate_packet_checked(result.args, eval_result, output)
@@ -402,6 +410,7 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
     assert release.returncode == 0, release.stderr
     _assert_release_pins_required(run_manifest, release.args)
     _assert_release_receipt_checked(release.args, eval_result, output)
+    _assert_runtime_labels_checked(result.args, release.args, eval_result, output)
     _assert_companion_artefacts_checked(
         release.args,
         output,
@@ -495,6 +504,68 @@ def _assert_unreadable_evaluation_refused(
         assert f"{bad}: {diagnostic}" in outcome.stderr
         assert "Traceback" not in outcome.stderr
         assert packet.read_bytes() == original_packet
+
+
+def _assert_runtime_labels_checked(
+    record: list[str], release: list[str], result: Path, packet: Path
+) -> None:
+    """Refuse unsupported runtime labels and preserve the original CPU packet."""
+    previous = packet.read_bytes()
+    original_result = result.read_bytes()
+    for key, valid, wrong, message in (
+        ("latency_device", "cpu:local-test", "cuda", "manifest-bound latency uses CPU"),
+        (
+            "latency_backend",
+            "onnxruntime",
+            "pytorch",
+            "manifest-bound latency uses ONNX Runtime",
+        ),
+        (
+            "latency_execution_provider",
+            "CPUExecutionProvider",
+            "CUDAExecutionProvider",
+            "latency_execution_provider must be CPUExecutionProvider",
+        ),
+    ):
+        correct = f'{key} = "{valid}"'.encode()
+        assert correct in previous
+        packet.write_bytes(previous.replace(correct, f'{key} = "{wrong}"'.encode()))
+        _assert_refused(release, message)
+        packet.write_bytes(previous)
+
+    device_arg = record.index("--latency-device") + 1
+    _assert_refused(
+        [*record[:device_arg], "cuda", *record[device_arg + 1 :]],
+        "manifest-bound latency uses CPU",
+    )
+    plan_arg = record.index("--run-manifest")
+    diagnostic = [*record[:plan_arg], *record[plan_arg + 2 :]]
+    backend_arg = diagnostic.index("--latency-backend") + 1
+    _assert_refused(
+        [*diagnostic[:backend_arg], "pytorch", *diagnostic[backend_arg + 1 :]],
+        "manifest-bound latency uses ONNX Runtime",
+    )
+    payload = json.loads(original_result)
+    del payload["latency_execution_provider"]
+    result.write_text(json.dumps(payload), encoding="utf-8")
+    _assert_refused(record, "latency_execution_provider must be CPUExecutionProvider")
+
+    payload["latency_execution_provider"] = False
+    result.write_text(json.dumps(payload), encoding="utf-8")
+    _assert_refused(diagnostic, "latency_execution_provider must be a string")
+    assert packet.read_bytes() == previous
+
+    payload["latency_execution_provider"] = "CUDAExecutionProvider"
+    result.write_text(json.dumps(payload), encoding="utf-8")
+    packet.write_bytes(
+        previous.replace(
+            hashlib.sha256(original_result).hexdigest().encode(),
+            _sha256(result).encode(),
+        )
+    )
+    _assert_refused(release, "latency_execution_provider does not match the packet")
+    packet.write_bytes(previous)
+    result.write_bytes(original_result)
 
 
 def _assert_release_receipt_checked(

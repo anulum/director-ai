@@ -275,12 +275,19 @@ def _measure_latency(
     )
 
 
-def _result_payload(result: LiteScorerV2EvalResult) -> dict[str, Any]:
+def _result_payload(
+    result: LiteScorerV2EvalResult,
+    onnx_evidence: OnnxArtifactEvidence | None = None,
+    execution_provider: str | None = None,
+) -> dict[str, Any]:
     """Omit missing provenance fields from diagnostic and legacy results."""
     payload = asdict(result)
     for field in ("heldout_eval_dataset_sha256", "heldout_eval_threshold_source"):
         if payload[field] is None:
             del payload[field]
+    if onnx_evidence is not None:
+        payload["onnx_binding"] = onnx_evidence
+        payload["latency_execution_provider"] = execution_provider
     return payload
 
 
@@ -288,15 +295,14 @@ def _write_result(
     path: Path,
     result: LiteScorerV2EvalResult,
     onnx_evidence: OnnxArtifactEvidence | None = None,
+    execution_provider: str | None = None,
 ) -> None:
     """Write evaluator JSON with evidence-recorder compatibility aliases."""
-    payload = _result_payload(result)
+    payload = _result_payload(result, onnx_evidence, execution_provider)
     payload["heldout_eval_dataset"] = result.dataset
     payload["heldout_eval_rows"] = result.rows
     payload["heldout_eval_balanced_accuracy"] = result.balanced_accuracy
     payload["heldout_eval_threshold"] = result.threshold
-    if onnx_evidence is not None:
-        payload["onnx_binding"] = onnx_evidence
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(payload, allow_nan=False, indent=2, sort_keys=True) + "\n",
@@ -478,14 +484,15 @@ def main(argv: list[str] | None = None) -> int:
             and evidence["int8_reduce_range"] is not (args.int8_range == "reduced")
         ):
             raise ValueError("Loaded ONNX artifact does not match --int8-range")
+        execution_provider = (
+            scorer.onnx_execution_provider if evidence is not None else None
+        )
         if args.output is not None:
-            _write_result(args.output, result, evidence)
+            _write_result(args.output, result, evidence, execution_provider)
     except (ImportError, OSError, RuntimeError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    payload = _result_payload(result)
-    if evidence is not None:
-        payload["onnx_binding"] = evidence
+    payload = _result_payload(result, evidence, execution_provider)
     print(json.dumps(payload, allow_nan=False, sort_keys=True))
     return 0
 

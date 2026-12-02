@@ -119,6 +119,7 @@ def _write_eval_result(
         "latency_p50_ms": 2.4,
         "latency_p95_ms": 4.8,
         "latency_sample_count": 100,
+        "latency_execution_provider": "CPUExecutionProvider",
         "onnx_binding": _ONNX_BINDING,
     }
     if payload is not None:

@@ -135,7 +135,10 @@ local student, teacher, ONNX, model-card, benchmark-review, and evaluator JSON
 artefacts. It records `heldout_eval_result_sha256` from the JSON bytes it
 reads. Keep that JSON at the active manifest's `eval_result` path. Strict
 validation checks its digest and matches the cohort, threshold, balanced
-accuracy, timing values and ONNX binding to the packet. The recorder validates
+accuracy, timing, execution provider and ONNX binding to the packet. The
+bound evaluator measures the ONNX Runtime CPU provider. Keep
+`latency_backend` set to `onnxruntime`. The `latency_device` field accepts `cpu` with
+an optional colon and operator-supplied description. The recorder validates
 the candidate against the evidence plan and
 atomically replaces the selected output. Use `--output` for a different
 recording destination. The standalone validator uses the plan's

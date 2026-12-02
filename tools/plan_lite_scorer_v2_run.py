@@ -243,6 +243,12 @@ def _validate_run_manifest(
     errors: list[str] = []
     errors.extend(_validate_strings(data, label))
     errors.extend(_validate_numbers(data, label))
+    try:
+        require_onnx_latency_labels(
+            data.get("latency_backend"), data.get("latency_device")
+        )
+    except ValueError as exc:
+        errors.append(f"{label}: {exc}")
     if "heldout_eval_dataset_sha256" in data:
         digest = data["heldout_eval_dataset_sha256"]
         if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
@@ -531,6 +537,44 @@ def require_planned_evaluation_threshold(
         raise ValueError(
             "heldout_eval_threshold_source must be provided for a frozen evaluation_threshold"
         )
+
+
+def require_onnx_latency_labels(backend: object, device: object) -> None:
+    """Require ONNX Runtime and CPU labels for the current bound evaluator.
+
+    Parameters
+    ----------
+    backend : object
+        Backend recorded for the latency samples.
+    device : object
+        Device category with an optional CPU description after a colon.
+
+    Raises
+    ------
+    ValueError
+        If the labels describe an unsupported runtime or device category.
+    """
+    if not isinstance(backend, str) or backend.casefold() != "onnxruntime":
+        raise ValueError("manifest-bound latency uses ONNX Runtime (latency_backend)")
+    if not isinstance(device, str) or device.partition(":")[0].casefold() != "cpu":
+        raise ValueError("manifest-bound latency uses CPU (latency_device)")
+
+
+def require_cpu_onnx_execution_provider(evaluation: Mapping[str, object]) -> None:
+    """Require the bound evaluator's reported CPU provider.
+
+    Parameters
+    ----------
+    evaluation : Mapping of str to object
+        Evaluator report or recorded evidence packet.
+
+    Raises
+    ------
+    ValueError
+        If the report does not identify the supported CPU execution provider.
+    """
+    if evaluation.get("latency_execution_provider") != "CPUExecutionProvider":
+        raise ValueError("latency_execution_provider must be CPUExecutionProvider")
 
 
 def require_planned_evaluation_dataset(

@@ -130,6 +130,9 @@ class InferenceSession:
         self.path = path
         self.providers = providers
 
+    def get_providers(self) -> list[str]:
+        return self.providers
+
     def get_inputs(self) -> list[_Input]:
         return [_Input("input_ids"), _Input("attention_mask")]
 
@@ -488,6 +491,7 @@ def test_lite_scorer_v2_eval_cli_binds_result_to_loaded_graph(
         sort_keys=True,
         separators=(",", ":"),
     ).encode("utf-8")
+    assert payload["latency_execution_provider"] == "CPUExecutionProvider"
     assert payload["onnx_binding"] == {
         "model_file": model.name,
         "sha256": hashlib.sha256(model.read_bytes()).hexdigest(),
@@ -559,7 +563,9 @@ def test_lite_scorer_v2_eval_cli_stdout_and_onnx_only(tmp_path: Path) -> None:
         tmp_path, dataset=dataset, model_dir=model_dir, expected_model=model
     )
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout)["onnx_binding"]["model_file"] == model.name
+    payload = json.loads(result.stdout)
+    assert payload["onnx_binding"]["model_file"] == model.name
+    assert payload["latency_execution_provider"] == "CPUExecutionProvider"
 
     refused = _run_eval_cli(
         tmp_path,

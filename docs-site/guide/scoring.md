@@ -199,8 +199,12 @@ reads the plan's `evidence_packet` path. The recorder stores the evaluator
 JSON digest as `heldout_eval_result_sha256`. Keep the original JSON at the
 run manifest's `eval_result` path. Strict validation checks its SHA-256,
 cohort, threshold, balanced accuracy, timing values and ONNX binding against the
-packet. Schema checks can read older packets. Re-record a release packet from
-its original qualified JSON to add the binding.
+packet. The manifest-bound evaluator uses ONNX Runtime on CPU. Its JSON and
+evidence packet record the loaded `latency_execution_provider`. Use
+`latency_backend = "onnxruntime"` and a `latency_device` of `cpu` or
+`cpu:<description>` for this workflow. A description is operator-supplied.
+Older packets remain readable in schema mode. Repeat evaluation and recording
+for release evidence that lacks the execution provider.
 Pass `--onnx-artifact` to measure a named, manifest-bound export. The evaluator
 records the model loaded by ONNX Runtime, and `--int8-range` checks that model
 against the selected INT8 range. Planned recording uses `--run-manifest` to

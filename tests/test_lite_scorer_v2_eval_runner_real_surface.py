@@ -151,6 +151,7 @@ result = json.dumps({
     "latency_p50_ms": 2.4,
     "latency_p95_ms": 4.8,
     "latency_sample_count": 100,
+    "latency_execution_provider": "CPUExecutionProvider",
     "onnx_binding": binding,
     **threshold_provenance,
 })
@@ -541,6 +542,8 @@ def test_lite_scorer_v2_eval_runner_cli_rejects_unbound_output(tmp_path: Path) -
         ("too_deep_report", "invalid JSON"),
         ("fractional_row_count", "heldout_eval_rows must be an integer"),
         ("floating_sample_count", "latency_sample_count must be an integer"),
+        ("wrong_provider", "latency_execution_provider must be CPUExecutionProvider"),
+        ("missing_provider", "latency_execution_provider must be CPUExecutionProvider"),
         ("linked_report", "staged evaluation result is a symbolic link"),
         ("valid_replacement", None),
     ],
@@ -570,6 +573,16 @@ def test_lite_scorer_v2_eval_cli_preserves_valid_report_until_publication(
         ),
         "changed_tokenizer": (
             'artifact.with_name("tokenizer.json").write_text("{\\"added\\": true}")'
+        ),
+        "wrong_provider": (
+            "report = json.loads(output.read_bytes())\n"
+            "report['latency_execution_provider'] = 'CUDAExecutionProvider'\n"
+            "output.write_text(json.dumps(report))"
+        ),
+        "missing_provider": (
+            "report = json.loads(output.read_bytes())\n"
+            "del report['latency_execution_provider']\n"
+            "output.write_text(json.dumps(report))"
         ),
         "linked_report": "output.unlink()\noutput.symlink_to('missing.json')",
         "invalid_report_encoding": r"output.write_bytes(b'\xff')",

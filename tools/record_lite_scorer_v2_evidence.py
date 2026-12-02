@@ -88,6 +88,7 @@ class EvidenceRecord:
     heldout_eval_dataset_sha256: str | None = None
     heldout_eval_threshold_source: str | None = None
     heldout_eval_result_sha256: str | None = None
+    latency_execution_provider: str | None = None
 
 
 def _sha256(path: Path) -> str:
@@ -296,6 +297,13 @@ def _render_packet(root: Path, record: EvidenceRecord) -> str:
                 _toml_string(record.heldout_eval_result_sha256),
             )
         )
+    if record.latency_execution_provider is not None:
+        fields.append(
+            (
+                "latency_execution_provider",
+                _toml_string(record.latency_execution_provider),
+            )
+        )
     # REUSE-IgnoreStart
     header = [
         "# SPDX-License-Identifier: Apache-2.0",
@@ -449,7 +457,14 @@ def record_lite_scorer_v2_evidence_from_eval_result(
         try:
             binding = (
                 inspect_lite_scorer_v2_run_export(
-                    root, onnx_artifact, run_manifest, payload
+                    root,
+                    onnx_artifact,
+                    run_manifest,
+                    {
+                        **payload,
+                        "latency_backend": latency_backend,
+                        "latency_device": latency_device,
+                    },
                 )
                 if run_manifest is not None
                 else inspect_bound_onnx_artifact(root / onnx_artifact)
@@ -499,6 +514,11 @@ def record_lite_scorer_v2_evidence_from_eval_result(
     if "heldout_eval_dataset_sha256" in payload and not isinstance(digest, str):
         errors.append(f"{eval_result}: heldout_eval_dataset_sha256 must be a string")
     threshold_source = payload.get("heldout_eval_threshold_source")
+    execution_provider = payload.get("latency_execution_provider")
+    if "latency_execution_provider" in payload and not isinstance(
+        execution_provider, str
+    ):
+        errors.append(f"{eval_result}: latency_execution_provider must be a string")
     if "heldout_eval_threshold_source" in payload and not isinstance(
         threshold_source, str
     ):
@@ -529,6 +549,9 @@ def record_lite_scorer_v2_evidence_from_eval_result(
             threshold_source if isinstance(threshold_source, str) else None
         ),
         heldout_eval_result_sha256=result_sha256,
+        latency_execution_provider=(
+            execution_provider if isinstance(execution_provider, str) else None
+        ),
     )
     return record_lite_scorer_v2_evidence(root, record)
 
