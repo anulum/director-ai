@@ -309,6 +309,9 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
     _assert_frozen_threshold_checked(
         run_manifest, result.args, release.args, eval_result, output
     )
+    _assert_cohort_digest_checked(
+        tmp_path, run_manifest, result.args, release.args, eval_result, output
+    )
     _assert_non_finite_evidence_refused(result.args, release.args, eval_result, output)
     packet_bytes = output.read_bytes()
     argv = result.args
@@ -374,6 +377,57 @@ def _assert_frozen_threshold_checked(
         )
     manifest.write_bytes(original)
     assert packet.read_bytes() == original_packet
+
+
+def _assert_cohort_digest_checked(
+    root: Path,
+    manifest: Path,
+    record: list[str],
+    release: list[str],
+    result: Path,
+    packet: Path,
+) -> None:
+    """Store the attested digest and refuse substituted bytes at both gates."""
+    original_manifest = manifest.read_bytes()
+    original_result = result.read_bytes()
+    original_packet = packet.read_bytes()
+    payload = json.loads(original_result)
+    dataset = root / payload["heldout_eval_dataset"]
+    dataset.parent.mkdir(parents=True, exist_ok=True)
+    content = b'{"premise":"p","hypothesis":"h","label":true}\n'
+    dataset.write_bytes(content)
+    digest = _sha256(dataset)
+    manifest.write_bytes(
+        original_manifest + f'\nheldout_eval_dataset_sha256 = "{digest}"\n'.encode()
+    )
+    payload["heldout_eval_dataset_sha256"] = digest
+    result.write_text(json.dumps(payload), encoding="utf-8")
+    for argv in (record, release):
+        completed = subprocess.run(
+            argv, check=False, capture_output=True, text=True, timeout=8
+        )
+        assert completed.returncode == 0, completed.stderr
+    recorded = packet.read_bytes()
+    assert tomllib.loads(recorded.decode())["heldout_eval_dataset_sha256"] == digest
+
+    dataset.write_bytes(content.replace(b'"p"', b'"q"'))
+    run_manifest_flag = record.index("--run-manifest")
+    unplanned = [*record[:run_manifest_flag], *record[run_manifest_flag + 2 :]]
+    for argv in (record, release):
+        _assert_refused(argv, "cohort file SHA-256 does not match the run plan")
+    manifest.write_bytes(original_manifest)
+    _assert_refused(release, "cohort file SHA-256 does not match the run plan")
+    _assert_refused(unplanned, "SHA-256 does not match the evaluation result")
+    dataset.unlink()
+    _assert_refused(unplanned, "cannot read evaluation dataset")
+    payload["heldout_eval_dataset_sha256"] = 3
+    result.write_text(json.dumps(payload), encoding="utf-8")
+    _assert_refused(unplanned, "heldout_eval_dataset_sha256 must be a string")
+    assert packet.read_bytes() == recorded
+
+    manifest.write_bytes(original_manifest)
+    result.write_bytes(original_result)
+    packet.write_bytes(original_packet)
 
 
 def _assert_range_policy_checks(

@@ -239,6 +239,12 @@ def _validate_recorded_evidence(
                 packet, label, "heldout_eval_status", "heldout_eval_dataset"
             )
         )
+        if "heldout_eval_dataset_sha256" in packet:
+            errors.extend(
+                _require_sha256(
+                    packet, label, "heldout_eval_status", "heldout_eval_dataset_sha256"
+                )
+            )
         errors.extend(
             _require_int_at_least(
                 packet,
@@ -376,7 +382,7 @@ def inspect_lite_scorer_v2_run_export(
     run_manifest: Path | None = None,
     evaluation: Mapping[str, object] | None = None,
 ) -> OnnxArtifactEvidence:
-    """Verify the bound export and any supplied metrics against one run plan."""
+    """Verify the export and any supplied evaluation against one run plan."""
     planner = runpy.run_path(
         str(Path(__file__).with_name("plan_lite_scorer_v2_run.py"))
     )
@@ -386,6 +392,7 @@ def inspect_lite_scorer_v2_run_export(
         raise ValueError("; ".join(errors))
     if evaluation is not None:
         planner["require_planned_evaluation_threshold"](plan, evaluation)
+        planner["require_planned_evaluation_dataset"](root, plan, evaluation)
     return cast(
         "OnnxArtifactEvidence",
         planner["inspect_planned_onnx_artifact"](root, plan, model_file),

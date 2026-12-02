@@ -12,7 +12,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import sys
 import tomllib
 from collections.abc import Mapping
@@ -195,13 +197,18 @@ def _validate_paths(
             and not (root / student_base).exists()
         ):
             errors.append(f"{label}: student_base_model does not exist")
-        heldout_source = data.get("heldout_source_dataset")
+        cohort_field = (
+            "heldout_eval_dataset"
+            if "heldout_eval_dataset_sha256" in data
+            else "heldout_source_dataset"
+        )
+        heldout_source = data.get(cohort_field)
         if (
             isinstance(heldout_source, str)
             and _is_safe_relative_path(heldout_source)
             and not (root / heldout_source).exists()
         ):
-            errors.append(f"{label}: heldout_source_dataset does not exist")
+            errors.append(f"{label}: {cohort_field} does not exist")
     return errors
 
 
@@ -234,6 +241,12 @@ def _validate_run_manifest(
     errors: list[str] = []
     errors.extend(_validate_strings(data, label))
     errors.extend(_validate_numbers(data, label))
+    if "heldout_eval_dataset_sha256" in data:
+        digest = data["heldout_eval_dataset_sha256"]
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            errors.append(
+                f"{label}: heldout_eval_dataset_sha256 must be a lowercase SHA-256"
+            )
     if data.get("schema_version") != "1.0.0":
         errors.append(f"{label}: schema_version must be '1.0.0'")
     if data.get("plan_id") != "lite-scorer-v2-run-plan":
@@ -396,6 +409,10 @@ def _build_commands(
     ]
     if "evaluation_threshold" in data:
         evaluate.extend(["--threshold", _float_arg(data, "evaluation_threshold")])
+    if "heldout_eval_dataset_sha256" in data:
+        evaluate.extend(
+            ["--dataset-sha256", _path(data, "heldout_eval_dataset_sha256")]
+        )
     if data["quantise_onnx"] is True:
         evaluate.extend(
             [
@@ -433,13 +450,15 @@ def _build_commands(
         "--output",
         _path(data, "evidence_packet"),
     ]
-    return [
-        {"name": "build_heldout", "argv": build_heldout},
+    commands: list[dict[str, list[str] | str]] = [
         {"name": "train", "argv": train},
         {"name": "export_onnx", "argv": export},
         {"name": "evaluate", "argv": evaluate},
         {"name": "record_evidence", "argv": record},
     ]
+    if "heldout_eval_dataset_sha256" not in data:
+        commands.insert(0, {"name": "build_heldout", "argv": build_heldout})
+    return commands
 
 
 def build_lite_scorer_v2_run_plan(
@@ -474,8 +493,9 @@ def build_lite_scorer_v2_run_plan(
         },
         "commands": _build_commands(data, label),
     }
-    if "evaluation_threshold" in data:
-        plan["evaluation_threshold"] = data["evaluation_threshold"]
+    for field in ("evaluation_threshold", "heldout_eval_dataset_sha256"):
+        if field in data:
+            plan[field] = data[field]
     return plan, []
 
 
@@ -495,6 +515,30 @@ def require_planned_evaluation_threshold(
             raise ValueError(
                 f"{field} does not match the run plan evaluation_threshold"
             )
+
+
+def require_planned_evaluation_dataset(
+    root: Path, plan: dict[str, Any], evaluation: Mapping[str, object]
+) -> None:
+    """Bind a reported cohort and its current file to the pinned run plan."""
+    expected = plan.get("heldout_eval_dataset_sha256")
+    if expected is None and "heldout_eval_dataset_sha256" not in evaluation:
+        return
+    digest = evaluation.get("heldout_eval_dataset_sha256")
+    if not isinstance(digest, str) or (expected is not None and digest != expected):
+        raise ValueError("heldout_eval_dataset_sha256 does not match the run plan")
+    dataset = root / plan["generated_paths"]["heldout_eval_dataset"]
+    target = dataset.resolve()
+    fields: tuple[str, ...] = ("heldout_eval_dataset",)
+    if "dataset" in evaluation:
+        fields += ("dataset",)
+    for field in fields:
+        supplied = evaluation.get(field)
+        if not isinstance(supplied, str) or (root / supplied).resolve() != target:
+            raise ValueError(f"{field} does not match the run plan cohort path")
+    with dataset.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+            raise ValueError("cohort file SHA-256 does not match the run plan")
 
 
 def inspect_planned_onnx_artifact(

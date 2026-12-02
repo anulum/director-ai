@@ -82,6 +82,7 @@ class EvidenceRecord:
     latency_p95_ms: float
     output: Path = DEFAULT_EVIDENCE_PACKET
     onnx_binding: OnnxArtifactEvidence | None = None
+    heldout_eval_dataset_sha256: str | None = None
 
 
 def _sha256(path: Path) -> str:
@@ -121,6 +122,18 @@ def _validate_record_inputs(root: Path, record: EvidenceRecord) -> list[str]:
         path = artifact if artifact.is_absolute() else root / artifact
         if not path.is_file():
             errors.append(f"{artifact}: artifact file does not exist")
+
+    if record.heldout_eval_dataset_sha256 is not None:
+        dataset = root / record.heldout_eval_dataset
+        try:
+            digest = _sha256(dataset)
+        except OSError as exc:
+            errors.append(f"{dataset}: cannot read evaluation dataset: {exc}")
+        else:
+            if digest != record.heldout_eval_dataset_sha256:
+                errors.append(
+                    f"{dataset}: SHA-256 does not match the evaluation result"
+                )
 
     if record.heldout_eval_rows < 1:
         errors.append(f"{DEFAULT_EVIDENCE_PACKET}: heldout_eval_rows must be positive")
@@ -254,6 +267,13 @@ def _render_packet(root: Path, record: EvidenceRecord) -> str:
         reduce_range = binding["int8_reduce_range"]
         if reduce_range is not None:
             fields.append(("onnx_int8_reduce_range", str(reduce_range).lower()))
+    if record.heldout_eval_dataset_sha256 is not None:
+        fields.append(
+            (
+                "heldout_eval_dataset_sha256",
+                _toml_string(record.heldout_eval_dataset_sha256),
+            )
+        )
     # REUSE-IgnoreStart
     header = [
         "# SPDX-License-Identifier: Apache-2.0",
@@ -449,6 +469,9 @@ def record_lite_scorer_v2_evidence_from_eval_result(
     dataset = payload["heldout_eval_dataset"]
     if not isinstance(dataset, str) or not dataset.strip():
         errors.append(f"{eval_result}: heldout_eval_dataset must be a non-empty string")
+    digest = payload.get("heldout_eval_dataset_sha256")
+    if "heldout_eval_dataset_sha256" in payload and not isinstance(digest, str):
+        errors.append(f"{eval_result}: heldout_eval_dataset_sha256 must be a string")
     if errors:
         return errors
 
@@ -470,6 +493,7 @@ def record_lite_scorer_v2_evidence_from_eval_result(
         latency_p95_ms=latency_p95_ms,
         output=output,
         onnx_binding=binding,
+        heldout_eval_dataset_sha256=digest if isinstance(digest, str) else None,
     )
     return record_lite_scorer_v2_evidence(root, record)
 

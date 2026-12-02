@@ -395,6 +395,63 @@ def test_lite_scorer_v2_runner_binds_frozen_threshold(
     assert command[command.index("--threshold") + 1] == str(frozen)
 
 
+@pytest.mark.parametrize(
+    ("scenario", "error"),
+    [
+        ("match", None),
+        ("no_alias", None),
+        ("missing_digest", "heldout_eval_dataset_sha256 does not match"),
+        ("changed_digest", "heldout_eval_dataset_sha256 does not match"),
+        ("wrong_path", "heldout_eval_dataset does not match"),
+        ("wrong_alias", "dataset does not match"),
+        ("changed_file", "cohort file SHA-256 does not match"),
+    ],
+)
+def test_lite_scorer_v2_runner_binds_cohort(
+    tmp_path: Path, scenario: str, error: str | None
+) -> None:
+    """Issue the receipt only when the result and current cohort match the pin."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    rel = "benchmarks/heldout/lite_scorer_v2.jsonl"
+    dataset = tmp_path / rel
+    dataset.parent.mkdir(parents=True, exist_ok=True)
+    content = b'{"premise":"source","hypothesis":"claim","label":true}\n'
+    dataset.write_bytes(content)
+    digest = hashlib.sha256(content).hexdigest()
+    with manifest.open("a", encoding="utf-8") as stream:
+        stream.write(f'\nheldout_eval_dataset_sha256 = "{digest}"\n')
+    _write_onnx_artifact(tmp_path)
+    metrics = {
+        "heldout_eval_dataset": "replacement.jsonl"
+        if scenario == "wrong_path"
+        else rel,
+    }
+    if scenario != "missing_digest":
+        metrics["heldout_eval_dataset_sha256"] = (
+            "0" * 64 if scenario == "changed_digest" else digest
+        )
+    if scenario != "no_alias":
+        metrics["dataset"] = "replacement.jsonl" if scenario == "wrong_alias" else rel
+    if scenario == "changed_file":
+        dataset.write_bytes(content.replace(b"source", b"edited"))
+    shim_dir = _write_uv_eval_shim(
+        tmp_path, optional_metrics=", " + json.dumps(metrics)[1:-1]
+    )
+    env = {**os.environ, "PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}"}
+    result = _run_eval_cli(tmp_path, manifest=manifest, env=env)
+    if error is not None:
+        assert result.returncode == 1
+        assert not result.stdout
+        assert error in result.stderr
+        return
+    assert result.returncode == 0, result.stderr
+    receipt = json.loads(result.stdout)
+    command = receipt["command"]
+    assert command[command.index("--dataset-sha256") + 1] == digest
+    assert receipt["heldout_eval_dataset_sha256"] == digest
+
+
 def test_lite_scorer_v2_eval_runner_cli_rejects_unbound_output(tmp_path: Path) -> None:
     """A fresh evaluation must identify the locally verified export."""
     _write_training_inputs(tmp_path)

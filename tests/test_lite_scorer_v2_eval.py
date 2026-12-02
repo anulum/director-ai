@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -310,6 +311,39 @@ def test_lite_scorer_v2_eval_uses_fixed_threshold(tmp_path: Path) -> None:
     assert result.true_negative_rate == 0.5
     assert result.latency_p50_ms == 2.0
     assert result.latency_p95_ms == 2.0
+
+
+def test_lite_scorer_v2_eval_pins_dataset_bytes(tmp_path: Path) -> None:
+    """Bind the successful report and refuse changed bytes before scoring."""
+    dataset = tmp_path / "heldout.jsonl"
+    output = tmp_path / "result.json"
+    _write_dataset(dataset)
+    digest = hashlib.sha256(dataset.read_bytes()).hexdigest()
+    result = evaluate_lite_scorer_v2(
+        dataset=dataset,
+        scorer=_StaticScorer([0.9, 0.1, 0.8, 0.2]),
+        threshold=0.5,
+        latency_sample_count=2,
+        clock=_StepClock(),
+        output=output,
+        dataset_sha256=digest,
+    )
+    written = output.read_bytes()
+    assert result.heldout_eval_dataset_sha256 == digest
+    assert json.loads(written)["heldout_eval_dataset_sha256"] == digest
+    dataset.write_bytes(dataset.read_bytes().replace(b"not B", b"not E"))
+
+    with pytest.raises(ValueError, match="dataset SHA-256 does not match"):
+        evaluate_lite_scorer_v2(
+            dataset=dataset,
+            scorer=_StaticScorer([]),
+            threshold=0.5,
+            latency_sample_count=2,
+            output=output,
+            dataset_sha256=digest,
+        )
+
+    assert output.read_bytes() == written
 
 
 def test_lite_scorer_v2_eval_rejects_invalid_threshold(tmp_path: Path) -> None:

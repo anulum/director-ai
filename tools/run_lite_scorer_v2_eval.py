@@ -245,9 +245,10 @@ def run_lite_scorer_v2_eval(
         )
     try:
         _PLANNER.require_planned_evaluation_threshold(plan, payload)
-    except ValueError as exc:
+        _PLANNER.require_planned_evaluation_dataset(root, plan, payload)
+    except (OSError, ValueError) as exc:
         raise EvalError(f"{eval_result}: {exc}") from exc
-    return {
+    receipt = {
         "schema_version": "1.0.0",
         "status": "recorded",
         "command": command,
@@ -255,6 +256,9 @@ def run_lite_scorer_v2_eval(
         "onnx_binding": binding,
         "public_score_claim": False,
     }
+    if "heldout_eval_dataset_sha256" in plan:
+        receipt["heldout_eval_dataset_sha256"] = payload["heldout_eval_dataset_sha256"]
+    return receipt
 
 
 def _build_parser() -> argparse.ArgumentParser:

@@ -18,6 +18,8 @@ from typing import cast
 
 import pytest
 
+from tools.plan_lite_scorer_v2_run import validate_lite_scorer_v2_run_manifest
+
 ROOT = Path(__file__).resolve().parents[1]
 PLANNER = ROOT / "tools" / "plan_lite_scorer_v2_run.py"
 
@@ -255,3 +257,48 @@ def test_run_planner_cli_accepts_only_numeric_probability_thresholds(
     assert plan["evaluation_threshold"] == expected
     evaluate = _command_argv(_commands(plan)[3])
     assert evaluate[evaluate.index("--threshold") + 1] == raw_value
+
+
+@pytest.mark.parametrize(
+    ("toml_digest", "expected"),
+    [(f'"{"a" * 64}"', "a" * 64), ('"ABC123"', None), ("123", None)],
+)
+def test_run_planner_cli_validates_cohort_digest(
+    tmp_path: Path, toml_digest: str, expected: str | None
+) -> None:
+    """Forward the pinned digest and reject noncanonical SHA-256 values."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    with manifest.open("a", encoding="utf-8") as stream:
+        stream.write(f"\nheldout_eval_dataset_sha256 = {toml_digest}\n")
+    result = subprocess.run(
+        [sys.executable, str(PLANNER), str(tmp_path), "--manifest", str(manifest)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=8,
+    )
+    if expected is None:
+        assert result.returncode == 1
+        assert not result.stdout
+        assert (
+            "heldout_eval_dataset_sha256 must be a lowercase SHA-256" in result.stderr
+        )
+        return
+    assert result.returncode == 0, result.stderr
+    plan = _load_plan(result.stdout)
+    commands = _commands(plan)
+    assert [step["name"] for step in commands] == [
+        "train",
+        "export_onnx",
+        "evaluate",
+        "record_evidence",
+    ]
+    options = _command_argv(commands[2])
+    assert options[options.index("--dataset-sha256") + 1] == expected
+    assert plan["heldout_eval_dataset_sha256"] == expected
+    assert validate_lite_scorer_v2_run_manifest(
+        tmp_path, manifest, require_local_inputs=True
+    ) == [
+        "benchmarks/lite_scorer_v2_run_manifest.toml: heldout_eval_dataset does not exist"
+    ]

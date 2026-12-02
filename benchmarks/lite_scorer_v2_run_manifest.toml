@@ -20,6 +20,8 @@ onnx_artifact = "MODELS/lite-scorer-v2/onnx/model_quantized.onnx"
 model_card = "MODELS/lite-scorer-v2/model_card.md"
 benchmark_claim_review = "benchmarks/lite_scorer_v2_claim_review.md"
 heldout_eval_dataset = "benchmarks/heldout/lite_scorer_v2.jsonl"
+# Set heldout_eval_dataset_sha256 to the lowercase SHA-256 of the approved
+# JSONL file after freezing its bytes.
 heldout_source_dataset = "training/data/eval"
 heldout_manifest = "benchmarks/heldout/lite_scorer_v2.manifest.toml"
 heldout_target_rows = 1000

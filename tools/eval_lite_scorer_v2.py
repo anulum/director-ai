@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import sys
@@ -57,6 +58,7 @@ class LiteScorerV2EvalResult:
     latency_sample_count: int
     latency_p50_ms: float
     latency_p95_ms: float
+    heldout_eval_dataset_sha256: str | None = None
 
 
 def _row_error(path: Path, line_number: int, message: str) -> str:
@@ -79,15 +81,21 @@ def _parse_label(value: Any) -> bool | None:
     return None
 
 
-def load_lite_scorer_v2_dataset(path: Path) -> tuple[list[EvalRow], list[str]]:
-    """Load and validate a Lite Scorer v2 held-out JSONL dataset."""
+def load_lite_scorer_v2_dataset(
+    path: Path, *, expected_sha256: str | None = None
+) -> tuple[list[EvalRow], list[str]]:
+    """Validate and parse the same bytes that were checked against the digest."""
     if not path.exists():
         return [], [f"{path}: dataset does not exist"]
+    content = path.read_bytes()
+    if (
+        expected_sha256 is not None
+        and hashlib.sha256(content).hexdigest() != expected_sha256
+    ):
+        return [], [f"{path}: dataset SHA-256 does not match --dataset-sha256"]
     rows: list[EvalRow] = []
     errors: list[str] = []
-    for line_number, line in enumerate(
-        path.read_text(encoding="utf-8").splitlines(), 1
-    ):
+    for line_number, line in enumerate(content.decode("utf-8").splitlines(), 1):
         if not line.strip():
             errors.append(_row_error(path, line_number, "blank lines are not allowed"))
             continue
@@ -245,13 +253,21 @@ def _measure_latency(
     )
 
 
+def _result_payload(result: LiteScorerV2EvalResult) -> dict[str, Any]:
+    """Keep the optional digest absent in legacy diagnostic output."""
+    payload = asdict(result)
+    if result.heldout_eval_dataset_sha256 is None:
+        del payload["heldout_eval_dataset_sha256"]
+    return payload
+
+
 def _write_result(
     path: Path,
     result: LiteScorerV2EvalResult,
     onnx_evidence: OnnxArtifactEvidence | None = None,
 ) -> None:
     """Write evaluator JSON with evidence-recorder compatibility aliases."""
-    payload = asdict(result)
+    payload = _result_payload(result)
     payload["heldout_eval_dataset"] = result.dataset
     payload["heldout_eval_rows"] = result.rows
     payload["heldout_eval_balanced_accuracy"] = result.balanced_accuracy
@@ -273,6 +289,7 @@ def evaluate_lite_scorer_v2(
     latency_sample_count: int,
     clock: Callable[[], float] = time.perf_counter,
     output: Path | None = None,
+    dataset_sha256: str | None = None,
 ) -> LiteScorerV2EvalResult:
     """Measure a scorer's balanced accuracy and inference latency.
 
@@ -291,6 +308,8 @@ def evaluate_lite_scorer_v2(
         Monotonic clock in seconds.
     output : Path or None
         Destination for the resulting JSON, when requested.
+    dataset_sha256 : str or None
+        Expected SHA-256 of the raw evaluation JSONL, when pinned.
 
     Returns
     -------
@@ -304,7 +323,7 @@ def evaluate_lite_scorer_v2(
     """
     if threshold is not None and not 0.0 <= threshold <= 1.0:
         raise ValueError("threshold must be in [0, 1]")
-    rows, errors = load_lite_scorer_v2_dataset(dataset)
+    rows, errors = load_lite_scorer_v2_dataset(dataset, expected_sha256=dataset_sha256)
     if errors:
         raise ValueError("; ".join(errors))
     labels = [row.label for row in rows]
@@ -344,6 +363,7 @@ def evaluate_lite_scorer_v2(
         latency_sample_count=latency_sample_count,
         latency_p50_ms=latency_p50_ms,
         latency_p95_ms=latency_p95_ms,
+        heldout_eval_dataset_sha256=dataset_sha256,
     )
     if output is not None:
         _write_result(output, result)
@@ -354,6 +374,9 @@ def _build_parser() -> argparse.ArgumentParser:
     """Build the evaluator command-line parser."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", required=True, type=Path)
+    parser.add_argument(
+        "--dataset-sha256", help="Require this SHA-256 of the evaluation JSONL bytes"
+    )
     parser.add_argument("--model-path", required=True)
     parser.add_argument(
         "--onnx-artifact",
@@ -399,6 +422,7 @@ def main(argv: list[str] | None = None) -> int:
             scorer=scorer,
             threshold=args.threshold,
             latency_sample_count=args.latency_sample_count,
+            dataset_sha256=args.dataset_sha256,
         )
         evidence = scorer.onnx_evidence if args.onnx_artifact is not None else None
         if (
@@ -412,7 +436,7 @@ def main(argv: list[str] | None = None) -> int:
     except (ImportError, OSError, RuntimeError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    payload = asdict(result)
+    payload = _result_payload(result)
     if evidence is not None:
         payload["onnx_binding"] = evidence
     print(json.dumps(payload, allow_nan=False, sort_keys=True))
