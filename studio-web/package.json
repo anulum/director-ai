@@ -28,6 +28,11 @@
         "react-router-dom": "7.18.5",
         "backfire-wasm": "file:../backfire-kernel/crates/backfire-wasm/pkg"
     },
+    "overrides": {
+        "@module-federation/dts-plugin@2.9.3": {
+            "ws": "8.23.1"
+        }
+    },
     "devDependencies": {
         "@eslint/js": "10.0.1",
         "@module-federation/runtime": "2.9.3",
