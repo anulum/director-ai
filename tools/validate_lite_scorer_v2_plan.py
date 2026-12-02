@@ -489,18 +489,22 @@ def _validate_evidence_packet(
     *,
     require_recorded_evidence: bool,
     run_manifest: Path | None,
+    candidate_packet: tuple[Path, str] | None,
 ) -> list[str]:
     """Check the packet and apply the run-bound release gate when requested."""
     packet_ref = data.get("evidence_packet")
     if not isinstance(packet_ref, str):
         return [f"{PLAN}: evidence_packet must be a string path"]
-    packet_path = Path(packet_ref)
-    label = packet_path
-    absolute = root / packet_path
-    if not absolute.exists():
-        return [f"{label}: missing Lite Scorer v2 evidence packet"]
+    if candidate_packet is None:
+        label = Path(packet_ref)
+        absolute = root / label
+        if not absolute.exists():
+            return [f"{label}: missing Lite Scorer v2 evidence packet"]
+        content = absolute.read_text(encoding="utf-8")
+    else:
+        label, content = candidate_packet
     try:
-        packet = tomllib.loads(absolute.read_text(encoding="utf-8"))
+        packet = tomllib.loads(content)
     except tomllib.TOMLDecodeError as exc:
         return [f"{label}: invalid TOML: {exc}"]
 
@@ -544,6 +548,7 @@ def _validate_claim_surfaces(root: Path) -> list[str]:
 
 def validate_lite_scorer_v2_plan(
     root: Path,
+    candidate_packet: tuple[Path, str] | None = None,
     *,
     require_recorded_evidence: bool = False,
     run_manifest: Path | None = None,
@@ -554,6 +559,9 @@ def validate_lite_scorer_v2_plan(
     ----------
     root:
         Repository root containing the Lite Scorer v2 plan and evidence packet.
+    candidate_packet:
+        Destination label and rendered evidence to check before publication.
+        With no candidate, read the evidence path named by the plan.
     require_recorded_evidence:
         When true, every release-relevant evidence status must be ``recorded``
         or ``validated`` and the INT8 evaluation must match the local export
@@ -580,6 +588,7 @@ def validate_lite_scorer_v2_plan(
             data,
             require_recorded_evidence=require_recorded_evidence,
             run_manifest=run_manifest,
+            candidate_packet=candidate_packet,
         )
     )
     errors.extend(_validate_claim_surfaces(root))

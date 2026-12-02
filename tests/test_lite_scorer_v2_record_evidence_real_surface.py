@@ -175,6 +175,36 @@ def _assert_companion_artefacts_checked(
     packet.write_text(original, encoding="utf-8")
 
 
+def _assert_alternate_packet_checked(
+    argv: list[str], eval_result: Path, default: Path
+) -> None:
+    """Apply policy to the requested output even when the default packet differs."""
+    original = eval_result.read_bytes()
+    previous_packet = default.read_bytes()
+    output = default.parent / "alternate" / "evidence.toml"
+    alternate = list(argv)
+    alternate[alternate.index("--output") + 1] = str(output)
+    entry = json.loads(original)
+    entry["heldout_eval_rows"] = 999
+    eval_result.write_text(json.dumps(entry), encoding="utf-8")
+    _assert_refused(alternate, "alternate/evidence.toml", "heldout_eval_rows")
+    assert not output.parent.exists()
+    assert default.read_bytes() == previous_packet
+
+    eval_result.write_bytes(original)
+    archived = default.with_name("archived-evidence.toml")
+    default.rename(archived)
+    try:
+        result = subprocess.run(
+            alternate, check=False, capture_output=True, text=True, timeout=8
+        )
+        assert result.returncode == 0, result.stderr
+        assert not default.exists()
+        assert output.read_bytes() == previous_packet
+    finally:
+        archived.rename(default)
+
+
 def _assert_non_finite_evidence_refused(
     argv: list[str], release_argv: list[str], eval_result: Path, output: Path
 ) -> None:
@@ -349,6 +379,7 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
         timeout=8,
     )
     assert release.returncode == 0, release.stderr
+    _assert_alternate_packet_checked(result.args, eval_result, output)
     _assert_companion_artefacts_checked(
         release.args,
         output,

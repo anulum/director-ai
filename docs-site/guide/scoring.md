@@ -187,8 +187,10 @@ After training a student artefact, measure it with
 `tools/record_lite_scorer_v2_evidence.py`. The evaluator calculates held-out
 balanced accuracy, threshold, and latency percentiles. The recorder hashes the
 student, teacher, ONNX, model-card, and benchmark-claim review artefacts, can
-consume the evaluator JSON output via `--eval-result`, writes the measured
-values, and re-runs the Lite Scorer v2 validator before keeping the packet.
+consume the evaluator JSON output via `--eval-result`, and validates the
+candidate against the plan before replacing the packet atomically.
+Use `--output` to choose the recording destination. The standalone validator
+reads the plan's `evidence_packet` path.
 Pass `--onnx-artifact` to measure a named, manifest-bound export. The evaluator
 records the model loaded by ONNX Runtime, and `--int8-range` checks that model
 against the selected INT8 range. Planned recording uses `--run-manifest` to

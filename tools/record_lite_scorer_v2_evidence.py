@@ -19,6 +19,8 @@ import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from stat import S_IMODE
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
@@ -36,7 +38,7 @@ SPEC.loader.exec_module(VALIDATOR_MODULE)
 DEFAULT_EVIDENCE_PACKET: Path = VALIDATOR_MODULE.DEFAULT_EVIDENCE_PACKET
 REQUIRED_STUDENTS: set[str] = VALIDATOR_MODULE.REQUIRED_STUDENTS
 validate_lite_scorer_v2_plan = cast(
-    Callable[[Path], list[str]],
+    Callable[[Path, tuple[Path, str]], list[str]],
     VALIDATOR_MODULE.validate_lite_scorer_v2_plan,
 )
 inspect_lite_scorer_v2_run_export = cast(
@@ -294,7 +296,7 @@ def _render_packet(root: Path, record: EvidenceRecord) -> str:
 
 
 def record_lite_scorer_v2_evidence(root: Path, record: EvidenceRecord) -> list[str]:
-    """Write a verified packet and restore the previous bytes if validation fails.
+    """Validate the candidate packet before installing it atomically.
 
     Parameters
     ----------
@@ -318,17 +320,26 @@ def record_lite_scorer_v2_evidence(root: Path, record: EvidenceRecord) -> list[s
     if errors:
         return errors
 
-    output = record.output if record.output.is_absolute() else root / record.output
-    output.parent.mkdir(parents=True, exist_ok=True)
-    original = output.read_text(encoding="utf-8") if output.exists() else None
-    output.write_text(_render_packet(root, record), encoding="utf-8")
-    validation_errors = validate_lite_scorer_v2_plan(root)
+    output = (root / record.output).resolve()
+    candidate = _render_packet(root, record)
+    label = Path(_display_path(root, output))
+    validation_errors = validate_lite_scorer_v2_plan(root, (label, candidate))
     if validation_errors:
-        if original is None:
-            output.unlink(missing_ok=True)
-        else:
-            output.write_text(original, encoding="utf-8")
         return validation_errors
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(
+        prefix=".lite-scorer-evidence-", dir=output.parent
+    ) as directory:
+        staged = Path(directory) / output.name
+        staged.write_text(candidate, encoding="utf-8")
+        try:
+            mode = output.stat().st_mode
+        except FileNotFoundError:
+            pass
+        else:
+            staged.chmod(S_IMODE(mode))
+        staged.replace(output)
     return []
 
 

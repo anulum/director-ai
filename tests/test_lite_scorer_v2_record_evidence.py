@@ -15,7 +15,9 @@ import importlib.util
 import json
 import sys
 import tomllib
+from dataclasses import replace
 from pathlib import Path
+from stat import S_IMODE
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORDER = ROOT / "tools" / "record_lite_scorer_v2_evidence.py"
@@ -142,6 +144,26 @@ def test_lite_scorer_v2_evidence_recorder_writes_valid_packet(
     assert packet["benchmark_claim_review_sha256"] == _sha256(claim_review)
     assert packet["heldout_eval_rows"] == 1200
     assert packet["latency_p95_ms"] == 6.8
+
+    packet_path.chmod(0o640)
+    previous = packet_path.stat()
+    previous_bytes = packet_path.read_bytes()
+    errors = record_lite_scorer_v2_evidence(
+        tmp_path, replace(record, heldout_eval_rows=999)
+    )
+    assert len(errors) == 1 and "heldout_eval_rows" in errors[0]
+    assert packet_path.read_bytes() == previous_bytes
+    kept = packet_path.stat()
+    assert (kept.st_ino, kept.st_mtime_ns) == (previous.st_ino, previous.st_mtime_ns)
+
+    errors = record_lite_scorer_v2_evidence(
+        tmp_path, replace(record, heldout_eval_rows=1300)
+    )
+    assert errors == []
+    assert tomllib.loads(packet_path.read_text())["heldout_eval_rows"] == 1300
+    renewed = packet_path.stat()
+    assert renewed.st_ino != previous.st_ino
+    assert S_IMODE(renewed.st_mode) == S_IMODE(previous.st_mode)
     assert validate_lite_scorer_v2_plan(tmp_path) == []
     assert any(
         "release evidence requires a bound INT8 evaluation" in error

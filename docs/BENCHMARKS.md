@@ -122,9 +122,11 @@ to stdout only after validation. Evaluator output and diagnostics go to stderr.
 
 `tools/record_lite_scorer_v2_evidence.py` records the evidence packet from
 local student, teacher, ONNX, model-card, benchmark-review, and evaluator JSON
-artefacts, then re-runs the Lite Scorer validator before keeping the file.
-Planned recording and release validation verify the binding against the
-export and run manifests.
+artefacts. The recorder validates the candidate against the evidence plan and
+atomically replaces the selected output. Use `--output` for a different
+recording destination. The standalone validator uses the plan's
+`evidence_packet` path. Planned recording and release validation verify the
+binding against the export and run manifests.
 `tests/test_lite_scorer_v2_record_evidence_real_surface.py` covers that CLI
 contract with temporary artefacts, hash assertions, measured evaluator fields,
 and the fail-closed missing-artefact path.
