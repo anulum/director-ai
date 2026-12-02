@@ -165,12 +165,14 @@ def build_train_argv(
     student_dir: Path,
     output_dir: Path,
 ) -> list[str]:
-    _ = data_dir
+    """Pass each materialised Vertex input explicitly to the trainer."""
     return [
         "--teacher",
         teacher_dir.as_posix(),
         "--student",
         student_dir.as_posix(),
+        "--data-dir",
+        data_dir.as_posix(),
         "--epochs",
         str(config.epochs),
         "--batch-size",
@@ -207,6 +209,7 @@ def run_vertex_training(
     upload_prefix: Callable[[Path, str], None] = upload_prefix,
     train_main: Callable[[list[str]], int] | None = None,
 ) -> dict[str, object]:
+    """Stage the configured inputs, run distillation and publish its outputs."""
     errors = validate_config(config)
     if errors:
         raise ValueError("; ".join(errors))
@@ -223,7 +226,6 @@ def run_vertex_training(
     download_prefix(config.teacher_uri, teacher_dir)
     download_prefix(config.student_uri, student_dir)
 
-    os.environ["DIRECTOR_DATA_DIR"] = data_dir.as_posix()
     selected_train_main: Callable[[list[str]], int]
     if train_main is None:
         from training.train_distillation import main as distillation_main

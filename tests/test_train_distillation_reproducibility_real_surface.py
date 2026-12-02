@@ -5,17 +5,20 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI - Distillation reproducibility real-surface tests
-"""Real subprocess coverage for the Lite Scorer v2 distillation CLI."""
+"""Real CLI and Vertex trainer coverage for Lite Scorer v2 distillation."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import random
 import runpy
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -256,6 +259,7 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
     assert forwards == {("teacher", False), ("student", True), ("student", False)}
     assert (output / "final_metrics.json").is_file()
     manifest = json.loads((output / "training_run_manifest.json").read_text())
+    assert manifest["data_dir"] == data.as_posix()
     assert manifest["train_rows"] == 4
     assert manifest["eval_rows"] == 3
     assert manifest["checkpoint_selection"] == {
@@ -326,6 +330,99 @@ def test_distillation_cli_refuses_unusable_checkpoint_data_before_loading_models
     assert not output.exists()
 
 
+def test_vertex_distillation_uses_each_runs_dataset(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Invoke the real trainer twice and observe independent dataset refusals."""
+    import numpy as np
+    import torch
+    from datasets import Dataset, DatasetDict
+
+    from training.lite_scorer_v2_vertex_runner import (
+        config_from_args,
+        parse_args,
+        run_vertex_training,
+    )
+
+    config = config_from_args(
+        parse_args(
+            [
+                "--data-uri",
+                "gs://bucket/a/data",
+                "--teacher-uri",
+                "gs://bucket/teacher",
+                "--student-uri",
+                "gs://bucket/student",
+                "--output-uri",
+                "gs://bucket/a/output",
+                "--work-dir",
+                str(tmp_path / "a-work"),
+                "--device",
+                "cpu",
+            ]
+        )
+    )
+    inputs: dict[str, Path] = {}
+    row = {
+        "premise": "colour mixing",
+        "hypothesis": "red and blue make purple",
+        "label": 0,
+        "source": "halueval_summarization",
+    }
+    for name, eval_premise in (("a", "COLOUR MIXING"), ("b", None)):
+        source = tmp_path / name
+        DatasetDict(
+            {
+                "train": Dataset.from_list([row]),
+                "eval": Dataset.from_list([{**row, "premise": eval_premise}]),
+            }
+        ).save_to_disk(source)
+        inputs[f"gs://bucket/{name}/data"] = source
+    second = replace(
+        config,
+        data_uri="gs://bucket/b/data",
+        output_uri="gs://bucket/b/output",
+        work_dir=tmp_path / "b-work",
+    )
+
+    def stage_input(uri: str, dest: Path) -> None:
+        """Copy the saved dataset while leaving model inputs empty."""
+        if uri in inputs:
+            shutil.copytree(inputs[uri], dest)
+        else:
+            dest.mkdir()
+
+    def reject_upload(_source: Path, _uri: str) -> None:
+        """Reject any attempt to publish a refused training run."""
+        pytest.fail("refused distillation attempted to upload output")
+
+    inherited_path = str(tmp_path / "unused-environment-path")
+    monkeypatch.setenv("DIRECTOR_DATA_DIR", inherited_path)
+    monkeypatch.delenv("DIRECTOR_REQUIRE_CUDA", raising=False)
+    python_state = random.getstate()
+    numpy_state = np.random.get_state()
+    try:
+        with torch.random.fork_rng(devices=range(torch.cuda.device_count())):
+            for job, expected in (
+                (config, "no checkpoint rows have premises disjoint from training"),
+                (second, "training and checkpoint premises must be nonempty text"),
+            ):
+                with pytest.raises(
+                    RuntimeError, match="training failed with exit code 1"
+                ):
+                    run_vertex_training(
+                        job, download_prefix=stage_input, upload_prefix=reject_upload
+                    )
+                assert capsys.readouterr().err.splitlines()[-1] == expected
+                assert not (job.work_dir / "student-output").exists()
+    finally:
+        random.setstate(python_state)
+        np.random.set_state(numpy_state)
+    assert os.environ["DIRECTOR_DATA_DIR"] == inherited_path
+
+
 @pytest.mark.parametrize(
     ("initial_bias", "train_label", "epoch_scores", "selected_epoch"),
     [
@@ -392,7 +489,7 @@ def test_distillation_cli_reports_the_checkpoint_it_saves(
             "eval": Dataset.from_list([{**common, "premise": "test", "label": 0}]),
         }
     ).save_to_disk(data_dir)
-    monkeypatch.setenv("DIRECTOR_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("DIRECTOR_DATA_DIR", str(tmp_path / "unused-environment-path"))
     monkeypatch.setenv("OMP_NUM_THREADS", "1")
     monkeypatch.setenv("OPENBLAS_NUM_THREADS", "1")
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
@@ -402,6 +499,8 @@ def test_distillation_cli_reports_the_checkpoint_it_saves(
         str(base),
         "--student",
         str(base),
+        "--data-dir",
+        str(data_dir),
         "--output-dir",
         str(output),
         "--device",
@@ -422,6 +521,8 @@ def test_distillation_cli_reports_the_checkpoint_it_saves(
         "0.01",
     )
     assert result.returncode == 0, result.stderr
+    manifest = json.loads((output / "training_run_manifest.json").read_text())
+    assert manifest["data_dir"] == data_dir.as_posix()
     for epoch, score in enumerate(epoch_scores, start=1):
         assert f"Epoch {epoch}: BA={score:.4f}" in result.stderr
     checkpoint = BertForSequenceClassification.from_pretrained(output)

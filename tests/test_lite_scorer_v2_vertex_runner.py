@@ -97,6 +97,7 @@ def test_vertex_runner_rejects_overlapping_output_prefixes(tmp_path: Path) -> No
 def test_vertex_runner_builds_train_argv_from_materialised_paths(
     tmp_path: Path,
 ) -> None:
+    """Forward the materialised dataset with the other per-run paths."""
     config = _config(tmp_path)
     argv = build_train_argv(
         config,
@@ -109,6 +110,7 @@ def test_vertex_runner_builds_train_argv_from_materialised_paths(
     assert argv[:2] == ["--teacher", (tmp_path / "work" / "teacher").as_posix()]
     assert "--student" in argv
     assert (tmp_path / "work" / "student-base").as_posix() in argv
+    assert argv[argv.index("--data-dir") + 1] == (tmp_path / "work" / "data").as_posix()
     assert argv[argv.index("--device") + 1] == "auto"
     assert argv[argv.index("--summ-target") + 1] == "15000"
     assert argv[argv.index("--general-target") + 1] == "15000"

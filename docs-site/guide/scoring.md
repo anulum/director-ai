@@ -244,6 +244,11 @@ evaluation split in order up to `--eval-limit` eligible examples and refuses
 an empty selection before loading either model. Independently labelled
 release evaluation still requires a separately frozen corpus.
 
+`--data-dir` selects the dataset for one trainer invocation and takes precedence
+over `DIRECTOR_DATA_DIR`. The default is `training/data`. Vertex passes its
+downloaded dataset directory for each job. The run manifest records it as
+`data_dir`.
+
 `final_metrics.json` reports the checkpoint saved for export and includes
 its one-based `selected_epoch`. Selection uses the highest checkpoint
 balanced accuracy and keeps the earliest epoch on a tie, including zero.

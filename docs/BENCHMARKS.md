@@ -139,6 +139,9 @@ normalized premises shared with the sampled training rows when selecting
 checkpoint examples. It keeps the original order of eligible examples,
 records the skipped count and ordered index digest, and refuses an empty
 selection. Use a separate labelled dataset for release qualification.
+The trainer selects its saved dataset from `--data-dir`, then
+`DIRECTOR_DATA_DIR`, then `training/data`. Vertex passes each job's
+download directory explicitly. The training manifest records the selected path.
 The training `final_metrics.json` records the metrics of the saved student
 checkpoint and names its one-based `selected_epoch`. Ties keep the earliest
 checkpoint.

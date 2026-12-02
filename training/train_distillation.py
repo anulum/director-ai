@@ -55,7 +55,7 @@ except ImportError:
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
 
-DATA_DIR = Path(os.environ.get("DIRECTOR_DATA_DIR", Path(__file__).parent / "data"))
+DEFAULT_DATA_DIR = Path(__file__).parent / "data"
 
 
 @dataclass(frozen=True)
@@ -77,6 +77,7 @@ class TrainingRunConfig:
     eval_limit: int
     num_workers: int
     device: str
+    data_dir: Path = DEFAULT_DATA_DIR
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -88,6 +89,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         default="microsoft/MiniLM-L6-H384-uncased",
         help="Student base model",
+    )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=Path(os.environ.get("DIRECTOR_DATA_DIR", DEFAULT_DATA_DIR)),
+        help="Saved dataset directory (defaults to DIRECTOR_DATA_DIR or training/data)",
     )
     parser.add_argument("--lr", type=float, default=2e-5)
     parser.add_argument("--epochs", type=int, default=5)
@@ -127,6 +134,7 @@ def config_from_args(args: argparse.Namespace) -> TrainingRunConfig:
         eval_limit=args.eval_limit,
         num_workers=args.num_workers,
         device=args.device,
+        data_dir=args.data_dir,
     )
 
 
@@ -483,7 +491,7 @@ def main(argv: list[str] | None = None) -> int:
         logger.warning("%s", device_warning)
     logger.info("Device: %s", device)
 
-    full_dataset = load_from_disk(str(DATA_DIR))
+    full_dataset = load_from_disk(str(config.data_dir))
     try:
         train_sub = build_subset(
             full_dataset["train"],
