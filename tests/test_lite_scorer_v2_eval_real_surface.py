@@ -277,6 +277,90 @@ def test_lite_scorer_v2_eval_cli_scores_dataset_and_writes_result(
     assert "public_score_claim" not in output_payload
 
 
+def test_lite_scorer_v2_cli_refuses_nan_threshold(tmp_path: Path) -> None:
+    """Reject an invalid threshold before loading a model or writing a result."""
+    dataset = tmp_path / "heldout.jsonl"
+    output = tmp_path / "result.json"
+    _write_dataset(dataset)
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(EVALUATOR),
+            "--dataset",
+            str(dataset),
+            "--model-path",
+            str(tmp_path / "unused-model"),
+            "--threshold",
+            "nan",
+            "--output",
+            str(output),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        env={**os.environ, "HF_HUB_OFFLINE": "1"},
+    )
+    assert result.returncode == 1
+    assert not result.stdout
+    assert result.stderr == "threshold must be in [0, 1]\n"
+    assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    ("invalid_scores", "diagnostic"),
+    [
+        (True, "scorer returned score outside"),
+        (False, "latency clock produced non-finite duration"),
+    ],
+)
+def test_lite_scorer_v2_eval_refuses_non_finite_measurement(
+    tmp_path: Path, invalid_scores: bool, diagnostic: str
+) -> None:
+    """Reject a malformed model score or injected clock through the real evaluator."""
+    import torch
+    from transformers import BertConfig, BertForSequenceClassification, BertTokenizer
+
+    from director_ai.core.scoring.distilled_scorer import DistilledNLIBackend
+    from tools.eval_lite_scorer_v2 import evaluate_lite_scorer_v2
+
+    dataset = tmp_path / "heldout.jsonl"
+    _write_dataset(dataset)
+    vocab = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", "alpha", "beta", "release"]
+    tokenizer = BertTokenizer(vocab={word: idx for idx, word in enumerate(vocab)})
+    config = BertConfig(
+        vocab_size=len(vocab),
+        hidden_size=8,
+        num_hidden_layers=1,
+        num_attention_heads=2,
+        intermediate_size=16,
+    )
+    config.num_labels = 2
+    with torch.random.fork_rng(devices=[]):
+        model = BertForSequenceClassification.from_pretrained(
+            None, config=config, state_dict={}
+        )
+    if invalid_scores:
+        with torch.no_grad():
+            model.classifier.bias[0] = torch.nan
+    model_dir = tmp_path / "model"
+    model.save_pretrained(model_dir)
+    tokenizer.save_pretrained(model_dir)
+    backend = DistilledNLIBackend(str(model_dir), use_onnx=False, max_length=32)
+    output = tmp_path / "result.json"
+    times = iter([0.0, float("inf")])
+    with pytest.raises(ValueError, match=diagnostic):
+        evaluate_lite_scorer_v2(
+            dataset=dataset,
+            scorer=backend,
+            threshold=0.5,
+            latency_sample_count=1,
+            clock=times.__next__,
+            output=output,
+        )
+    assert not output.exists()
+
+
 def test_lite_scorer_v2_eval_cli_reports_invalid_dataset_to_stderr(
     tmp_path: Path,
 ) -> None:

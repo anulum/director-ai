@@ -52,6 +52,13 @@ EVAL_RESULT_FIELDS = {
     "latency_p50_ms",
     "latency_p95_ms",
 }
+OPTIONAL_EVAL_NUMBERS = (
+    "balanced_accuracy",
+    "threshold",
+    "true_positive_rate",
+    "true_negative_rate",
+    "rows",
+)
 
 
 @dataclass(frozen=True)
@@ -121,7 +128,7 @@ def _validate_record_inputs(root: Path, record: EvidenceRecord) -> list[str]:
         ("heldout_eval_balanced_accuracy", record.heldout_eval_balanced_accuracy),
         ("heldout_eval_threshold", record.heldout_eval_threshold),
     ):
-        if value < 0.0 or value > 1.0:
+        if not 0.0 <= value <= 1.0:
             errors.append(f"{DEFAULT_EVIDENCE_PACKET}: {field} must be in [0, 1]")
 
     if not record.latency_backend.strip():
@@ -132,11 +139,11 @@ def _validate_record_inputs(root: Path, record: EvidenceRecord) -> list[str]:
         errors.append(
             f"{DEFAULT_EVIDENCE_PACKET}: latency_sample_count must be at least 100"
         )
-    if record.latency_p50_ms <= 0.0:
+    if not 0.0 < record.latency_p50_ms <= sys.float_info.max:
         errors.append(
             f"{DEFAULT_EVIDENCE_PACKET}: quantized_latency_status recorded requires latency_p50_ms"
         )
-    if record.latency_p95_ms <= 0.0:
+    if not 0.0 < record.latency_p95_ms <= sys.float_info.max:
         errors.append(
             f"{DEFAULT_EVIDENCE_PACKET}: quantized_latency_status recorded requires latency_p95_ms"
         )
@@ -318,8 +325,11 @@ def _load_eval_result(path: Path) -> tuple[dict[str, Any], list[str]]:
 
 
 def _number(payload: dict[str, Any], path: Path, field: str) -> tuple[float, list[str]]:
+    """Read a finite evaluator number without accepting boolean values."""
     value = payload[field]
     if isinstance(value, int | float) and not isinstance(value, bool):
+        if not -sys.float_info.max <= value <= sys.float_info.max:
+            return 0.0, [f"{path}: {field} must be finite"]
         return float(value), []
     return 0.0, [f"{path}: {field} must be numeric"]
 
@@ -346,7 +356,41 @@ def record_lite_scorer_v2_evidence_from_eval_result(
     output: Path = DEFAULT_EVIDENCE_PACKET,
     run_manifest: Path | None = None,
 ) -> list[str]:
-    """Record evaluator JSON and verify its ONNX binding against the run plan."""
+    """Record finite evaluator metrics and verify their ONNX binding.
+
+    Parameters
+    ----------
+    root : Path
+        Repository root for relative artefact and output paths.
+    eval_result : Path
+        Evaluator JSON file. Optional metric aliases and class recalls are
+        checked when present.
+    student_candidate : str
+        Candidate identifier from the scoring plan.
+    student_artifact : Path
+        Student weights used for the export.
+    teacher_artifact : Path
+        Teacher weights used for distillation.
+    onnx_artifact : Path
+        ONNX model evaluated in the result.
+    model_card : Path
+        Model card associated with the student.
+    benchmark_claim_review : Path
+        Review of the proposed claims for the recorded measurements.
+    latency_backend : str
+        Inference backend used for the timing samples.
+    latency_device : str
+        Device used for the timing samples.
+    output : Path
+        Destination for the validated evidence packet.
+    run_manifest : Path or None
+        Run manifest that the ONNX binding must match, when supplied.
+
+    Returns
+    -------
+    list of str
+        Validation errors, or an empty list when the packet was recorded.
+    """
     payload, errors = _load_eval_result(eval_result)
     if errors:
         return errors
@@ -396,6 +440,10 @@ def record_lite_scorer_v2_evidence_from_eval_result(
         + p50_errors
         + p95_errors
     )
+    for field in OPTIONAL_EVAL_NUMBERS:
+        if field in payload:
+            _, field_errors = _number(payload, eval_result, field)
+            errors.extend(field_errors)
     dataset = payload["heldout_eval_dataset"]
     if not isinstance(dataset, str) or not dataset.strip():
         errors.append(f"{eval_result}: heldout_eval_dataset must be a non-empty string")

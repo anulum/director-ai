@@ -30,6 +30,13 @@ REQUIRED_RESULT_FIELDS = {
     "latency_p95_ms",
     "latency_sample_count",
 }
+OPTIONAL_RESULT_FIELDS = {
+    "balanced_accuracy",
+    "threshold",
+    "true_positive_rate",
+    "true_negative_rate",
+    "rows",
+}
 
 
 def _load_tool(name: str, filename: str) -> Any:
@@ -138,10 +145,14 @@ def _assert_onnx_artifact_ready(root: Path, relative_path: str) -> None:
 
 
 def _validate_numeric_result(relative_path: str, payload: dict[str, Any]) -> None:
-    for field in REQUIRED_RESULT_FIELDS:
+    """Check evaluator numbers and ranges before recording a run receipt."""
+    fields = REQUIRED_RESULT_FIELDS | (OPTIONAL_RESULT_FIELDS & payload.keys())
+    for field in sorted(fields):
         value = payload[field]
         if not isinstance(value, int | float) or isinstance(value, bool):
             raise EvalError(f"{relative_path}: {field} must be numeric")
+        if not -sys.float_info.max <= value <= sys.float_info.max:
+            raise EvalError(f"{relative_path}: {field} must be finite")
     if int(payload["heldout_eval_rows"]) < 1:
         raise EvalError(f"{relative_path}: heldout_eval_rows must be positive")
     if int(payload["latency_sample_count"]) < 1:

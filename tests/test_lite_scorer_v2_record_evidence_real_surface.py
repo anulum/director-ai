@@ -123,13 +123,102 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _assert_refused(argv: list[str], diagnostic: str) -> None:
-    """Require the real command to reject its inputs with the given error."""
+def _assert_refused(argv: list[str], *diagnostics: str) -> None:
+    """Require the real command to reject its inputs with the given errors."""
     result = subprocess.run(
         argv, check=False, capture_output=True, text=True, timeout=8
     )
     assert result.returncode == 1
-    assert diagnostic in result.stderr
+    for diagnostic in diagnostics:
+        assert diagnostic in result.stderr
+
+
+def _assert_non_finite_evidence_refused(
+    argv: list[str], release_argv: list[str], eval_result: Path, output: Path
+) -> None:
+    """Exercise JSON, manual and release TOML refusal through their CLIs."""
+    original_json = eval_result.read_bytes()
+    original_packet = output.read_bytes()
+    payload = json.loads(original_json)
+    payload.update(
+        true_positive_rate=0.9,
+        true_negative_rate=0.725,
+        threshold=payload["heldout_eval_threshold"],
+        balanced_accuracy=payload["heldout_eval_balanced_accuracy"],
+        rows=payload["heldout_eval_rows"],
+    )
+    eval_result.write_text(json.dumps(payload), encoding="utf-8")
+    finite_result = subprocess.run(
+        argv, check=False, capture_output=True, text=True, timeout=8
+    )
+    assert finite_result.returncode == 0, finite_result.stderr
+    assert output.read_bytes() == original_packet
+
+    payload.update(
+        true_positive_rate=float("nan"),
+        true_negative_rate=float("inf"),
+        threshold=-float("inf"),
+        balanced_accuracy=float("nan"),
+        rows=float("inf"),
+    )
+    overflow = json.dumps(payload).replace(
+        '"true_negative_rate": Infinity', '"true_negative_rate": 1e309'
+    )
+    assert '"true_negative_rate": 1e309' in overflow
+    eval_result.write_text(overflow, encoding="utf-8")
+    _assert_refused(
+        argv,
+        "true_positive_rate must be finite",
+        "true_negative_rate must be finite",
+        "threshold must be finite",
+        "balanced_accuracy must be finite",
+        "rows must be finite",
+    )
+    assert output.read_bytes() == original_packet
+    payload = json.loads(original_json)
+    payload["heldout_eval_balanced_accuracy"] = float("nan")
+    payload["latency_p95_ms"] = float("inf")
+    eval_result.write_text(json.dumps(payload), encoding="utf-8")
+    _assert_refused(
+        argv,
+        "heldout_eval_balanced_accuracy must be finite",
+        "latency_p95_ms must be finite",
+    )
+    assert output.read_bytes() == original_packet
+    eval_result.write_bytes(original_json)
+
+    manual = list(argv)
+    for flag in ("--eval-result", "--run-manifest"):
+        index = manual.index(flag)
+        del manual[index : index + 2]
+    manual.extend(
+        [
+            "--heldout-eval-dataset=benchmarks/heldout/lite_scorer_v2.jsonl",
+            "--heldout-eval-rows=1500",
+            "--heldout-eval-balanced-accuracy=nan",
+            "--heldout-eval-threshold=0.53",
+            "--latency-sample-count=300",
+            "--latency-p50-ms=nan",
+            "--latency-p95-ms=inf",
+        ]
+    )
+    _assert_refused(
+        manual,
+        "heldout_eval_balanced_accuracy must be in [0, 1]",
+        "quantized_latency_status recorded requires latency_p50_ms",
+        "quantized_latency_status recorded requires latency_p95_ms",
+    )
+    assert output.read_bytes() == original_packet
+
+    invalid_packet = original_packet.replace(
+        b"latency_p95_ms = 5.7", b"latency_p95_ms = inf"
+    )
+    assert invalid_packet != original_packet
+    output.write_bytes(invalid_packet)
+    _assert_refused(
+        release_argv, "quantized_latency_status recorded requires latency_p95_ms"
+    )
+    output.write_bytes(original_packet)
 
 
 def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
@@ -217,6 +306,7 @@ def test_lite_scorer_v2_evidence_recorder_cli_records_eval_result(
     )
     assert release.returncode == 0, release.stderr
 
+    _assert_non_finite_evidence_refused(result.args, release.args, eval_result, output)
     packet_bytes = output.read_bytes()
     argv = result.args
     backend_pos = argv.index("--latency-backend") + 1

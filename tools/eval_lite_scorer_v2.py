@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import statistics
+import math
 import sys
 import time
 from collections.abc import Callable
@@ -188,13 +188,18 @@ def _select_threshold(
     return best[2], best[0], best[3], best[4]
 
 
+def _validate_score(score: float) -> None:
+    """Require a probability before using a backend score in a measurement."""
+    if not 0.0 <= score <= 1.0:
+        raise ValueError("scorer returned score outside [0, 1]")
+
+
 def _score_rows(rows: list[EvalRow], scorer: SupportsScore) -> list[float]:
     """Score evaluation rows and reject invalid probability outputs."""
     scores: list[float] = []
     for row in rows:
         score = float(scorer.score(row.premise, row.hypothesis))
-        if score < 0.0 or score > 1.0:
-            raise ValueError("scorer returned score outside [0, 1]")
+        _validate_score(score)
         scores.append(score)
     return scores
 
@@ -228,13 +233,14 @@ def _measure_latency(
         start = clock()
         score = float(scorer.score(row.premise, row.hypothesis))
         end = clock()
-        if score < 0.0 or score > 1.0:
-            raise ValueError("scorer returned score outside [0, 1]")
+        _validate_score(score)
         elapsed_ms = (end - start) * 1000.0
+        if not math.isfinite(elapsed_ms):
+            raise ValueError("latency clock produced non-finite duration")
         if elapsed_ms <= 0.0:
             raise ValueError("latency clock produced non-positive duration")
         timings_ms.append(round(elapsed_ms, 6))
-    return round(statistics.median(timings_ms), 6), round(
+    return round(_percentile(timings_ms, 0.5), 6), round(
         _percentile(timings_ms, 0.95), 6
     )
 
@@ -254,7 +260,8 @@ def _write_result(
         payload["onnx_binding"] = onnx_evidence
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(payload, allow_nan=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
     )
 
 
@@ -267,7 +274,36 @@ def evaluate_lite_scorer_v2(
     clock: Callable[[], float] = time.perf_counter,
     output: Path | None = None,
 ) -> LiteScorerV2EvalResult:
-    """Evaluate a scorer over a validated Lite Scorer v2 held-out dataset."""
+    """Measure a scorer's balanced accuracy and inference latency.
+
+    Parameters
+    ----------
+    dataset : Path
+        Held-out JSONL containing both supported and unsupported examples.
+    scorer : SupportsScore
+        Backend supplying finite supportedness probabilities.
+    threshold : float or None
+        Inclusive support threshold in [0, 1]. With None, select a threshold
+        from the supplied dataset.
+    latency_sample_count : int
+        Positive number of timing samples over successive rows.
+    clock : Callable[[], float]
+        Monotonic clock in seconds.
+    output : Path or None
+        Destination for the resulting JSON, when requested.
+
+    Returns
+    -------
+    LiteScorerV2EvalResult
+        Measured rates, threshold and latency percentiles.
+
+    Raises
+    ------
+    ValueError
+        If the dataset, threshold, scores or clock samples are invalid.
+    """
+    if threshold is not None and not 0.0 <= threshold <= 1.0:
+        raise ValueError("threshold must be in [0, 1]")
     rows, errors = load_lite_scorer_v2_dataset(dataset)
     if errors:
         raise ValueError("; ".join(errors))
@@ -285,8 +321,6 @@ def evaluate_lite_scorer_v2(
             scores,
         )
     else:
-        if threshold < 0.0 or threshold > 1.0:
-            raise ValueError("threshold must be in [0, 1]")
         selected_threshold = threshold
         balanced_accuracy, true_positive_rate, true_negative_rate = _balanced_accuracy(
             labels,
@@ -381,7 +415,7 @@ def main(argv: list[str] | None = None) -> int:
     payload = asdict(result)
     if evidence is not None:
         payload["onnx_binding"] = evidence
-    print(json.dumps(payload, sort_keys=True))
+    print(json.dumps(payload, allow_nan=False, sort_keys=True))
     return 0
 
 

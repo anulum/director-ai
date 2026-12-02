@@ -17,6 +17,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from tools.test_surface_policy_manifest import KNOWN_TEST_SURFACE_CLASSIFICATIONS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -100,7 +102,13 @@ def _write_onnx_artifact(root: Path) -> Path:
     return artifact
 
 
-def _write_uv_eval_shim(root: Path, *, wrong_binding: bool = False) -> Path:
+def _write_uv_eval_shim(
+    root: Path,
+    *,
+    wrong_binding: bool = False,
+    invalid_latency: bool = False,
+    optional_metrics: str = "",
+) -> Path:
     """Write a protocol-preserving uv shim that materialises eval JSON."""
     bin_dir = root / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
@@ -124,7 +132,7 @@ output.parent.mkdir(parents=True, exist_ok=True)
 artifact = pathlib.Path(sys.argv[sys.argv.index("--onnx-artifact") + 1])
 binding = json.loads((artifact.parent / "director_onnx_manifest.json").read_text())
 binding.pop("schema")
-output.write_text(json.dumps({
+result = json.dumps({
     "heldout_eval_balanced_accuracy": 0.71,
     "heldout_eval_rows": 1000,
     "heldout_eval_threshold": 0.53,
@@ -132,14 +140,21 @@ output.write_text(json.dumps({
     "latency_p95_ms": 4.8,
     "latency_sample_count": 100,
     "onnx_binding": binding,
-}) + "\\n", encoding="utf-8")
+})
+output.write_text(result[:-1] + __OPTIONAL_METRICS__ + "}\\n", encoding="utf-8")
 argv_receipt = pathlib.Path("benchmarks/results/lite_scorer_v2_eval_argv.json")
 argv_receipt.parent.mkdir(parents=True, exist_ok=True)
 argv_receipt.write_text(json.dumps(sys.argv[1:]) + "\\n", encoding="utf-8")
-""",
+""".replace("__OPTIONAL_METRICS__", repr(optional_metrics)),
         encoding="utf-8",
     )
     shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
+    if invalid_latency:
+        script = shim.read_text(encoding="utf-8")
+        shim.write_text(
+            script.replace('"latency_p95_ms": 4.8', '"latency_p95_ms": float("inf")'),
+            encoding="utf-8",
+        )
     if wrong_binding:
         script = shim.read_text(encoding="utf-8")
         shim.write_text(
@@ -185,14 +200,23 @@ def test_lite_scorer_v2_eval_runner_unit_guard_has_real_cli_companion() -> None:
     assert "tests/test_lite_scorer_v2_eval_runner_real_surface.py" in category
 
 
+@pytest.mark.parametrize(
+    "optional_metrics",
+    [
+        "",
+        ', "true_positive_rate": 0.8, "true_negative_rate": 0.62, '
+        '"threshold": 0.53, "balanced_accuracy": 0.71, "rows": 1000',
+    ],
+)
 def test_lite_scorer_v2_eval_runner_cli_records_evaluation_receipt(
     tmp_path: Path,
+    optional_metrics: str,
 ) -> None:
     """The production CLI should execute the planned evaluation command."""
     _write_training_inputs(tmp_path)
     manifest = _write_run_manifest(tmp_path)
     _write_onnx_artifact(tmp_path)
-    shim_dir = _write_uv_eval_shim(tmp_path)
+    shim_dir = _write_uv_eval_shim(tmp_path, optional_metrics=optional_metrics)
     env = os.environ.copy()
     env["PATH"] = f"{shim_dir}{os.pathsep}{env['PATH']}"
 
@@ -238,6 +262,50 @@ def test_lite_scorer_v2_eval_runner_cli_records_evaluation_receipt(
     }
     argv_receipt = tmp_path / "benchmarks" / "results" / "lite_scorer_v2_eval_argv.json"
     assert json.loads(argv_receipt.read_text(encoding="utf-8")) == expected_command[1:]
+
+
+def test_lite_scorer_v2_eval_runner_cli_refuses_non_finite_latency(
+    tmp_path: Path,
+) -> None:
+    """Refuse to issue a receipt for a child result with an infinite percentile."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    _write_onnx_artifact(tmp_path)
+    shim_dir = _write_uv_eval_shim(tmp_path, invalid_latency=True)
+    env = {**os.environ, "PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}"}
+    result = _run_eval_cli(tmp_path, manifest=manifest, env=env)
+
+    assert result.returncode == 1
+    assert not result.stdout
+    assert result.stderr.endswith("latency_p95_ms must be finite\n")
+
+
+@pytest.mark.parametrize(
+    ("field", "raw_number"),
+    [
+        ("true_positive_rate", "NaN"),
+        ("true_negative_rate", "1e309"),
+        ("threshold", "-Infinity"),
+        ("balanced_accuracy", "NaN"),
+        ("rows", "1e309"),
+    ],
+)
+def test_lite_scorer_v2_eval_runner_cli_refuses_non_finite_optional_metric(
+    tmp_path: Path, field: str, raw_number: str
+) -> None:
+    """Refuse a receipt when a provided evaluator metric is non-finite."""
+    _write_training_inputs(tmp_path)
+    manifest = _write_run_manifest(tmp_path)
+    _write_onnx_artifact(tmp_path)
+    shim_dir = _write_uv_eval_shim(
+        tmp_path, optional_metrics=f", {json.dumps(field)}: {raw_number}"
+    )
+    env = {**os.environ, "PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}"}
+    result = _run_eval_cli(tmp_path, manifest=manifest, env=env)
+
+    assert result.returncode == 1
+    assert not result.stdout
+    assert result.stderr.endswith(f"{field} must be finite\n")
 
 
 def test_lite_scorer_v2_eval_runner_cli_rejects_missing_onnx(

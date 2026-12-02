@@ -170,10 +170,11 @@ def _require_float_range(
     minimum: float,
     maximum: float | None = None,
 ) -> list[str]:
+    """Require a finite numeric evidence field within its specified range."""
     value = packet.get(field)
     if isinstance(value, int | float) and not isinstance(value, bool):
-        numeric = float(value)
-        if numeric >= minimum and (maximum is None or numeric <= maximum):
+        upper = sys.float_info.max if maximum is None else maximum
+        if minimum <= value <= upper:
             return []
     return [f"{label}: {status_key} {packet[status_key]} requires {field}"]
 
@@ -314,7 +315,7 @@ def _validate_recorded_evidence(
             and not isinstance(p50, bool)
             and isinstance(p95, int | float)
             and not isinstance(p95, bool)
-            and float(p95) < float(p50)
+            and p95 < p50
         ):
             errors.append(
                 f"{label}: latency_p95_ms must be greater than latency_p50_ms"
