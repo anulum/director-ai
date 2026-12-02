@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import importlib
 import os
 import subprocess
@@ -167,13 +168,85 @@ def test_vertex_runner_builds_train_argv_from_materialised_paths(
     assert argv[argv.index("--general-target") + 1] == "15000"
 
 
+@pytest.mark.parametrize(
+    "occupied", ["data", "student-output", "dangling-teacher", "locked"]
+)
+def test_vertex_cli_refuses_reused_or_active_workspace(
+    tmp_path: Path, occupied: str
+) -> None:
+    """Protect retained files and honor a real OS lease before contacting GCS."""
+    workspace = tmp_path / "worker"
+    workspace.mkdir()
+    prior = workspace / "prior.txt"
+    prior.write_text("keep", encoding="utf-8")
+    descriptor = None
+    if occupied == "locked":
+        descriptor = os.open(workspace, os.O_RDONLY | os.O_DIRECTORY)
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        expected = f"{workspace}: Vertex workspace is already in use"
+    else:
+        path = workspace / ("teacher" if occupied == "dangling-teacher" else occupied)
+        if occupied == "dangling-teacher":
+            path.symlink_to(tmp_path / "retired-teacher")
+        else:
+            path.mkdir()
+        expected = f"{path}: Vertex workspace path already exists"
+    before = sorted(path.name for path in workspace.iterdir())
+
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "training.lite_scorer_v2_vertex_runner",
+                "--data-uri",
+                "gs://bucket/data",
+                "--teacher-uri",
+                "gs://bucket/teacher",
+                "--student-uri",
+                "gs://bucket/student",
+                "--output-uri",
+                "gs://bucket/output",
+                "--work-dir",
+                str(workspace),
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=25,
+            cwd=ROOT,
+            env={
+                **os.environ,
+                "DIRECTOR_REQUIRE_CUDA": "0",
+                "GOOGLE_APPLICATION_CREDENTIALS": str(
+                    tmp_path / "absent-credentials.json"
+                ),
+            },
+        )
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.strip() == expected
+    assert sorted(path.name for path in workspace.iterdir()) == before
+    assert prior.read_text(encoding="utf-8") == "keep"
+    if occupied == "dangling-teacher":
+        assert (workspace / "teacher").is_symlink()
+
+
 @pytest.mark.parametrize("custom_workspace", (False, True))
 def test_vertex_runner_downloads_trains_and_uploads(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, custom_workspace: bool
 ) -> None:
     """Record and use the actual workspace for staging and upload."""
     config = _config(tmp_path)
-    if not custom_workspace:
+    if custom_workspace:
+        config.work_dir.mkdir()
+        prior = config.work_dir / "operator-note.txt"
+        prior.write_text("keep", encoding="utf-8")
+    else:
         config.work_dir = None
         monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     downloads: list[tuple[str, Path]] = []
@@ -204,6 +277,7 @@ def test_vertex_runner_downloads_trains_and_uploads(
     work_dir = Path(result["config"]["work_dir"])
     if custom_workspace:
         assert work_dir == config.work_dir
+        assert prior.read_text(encoding="utf-8") == "keep"
     else:
         assert work_dir.parent == tmp_path
     assert downloads == [

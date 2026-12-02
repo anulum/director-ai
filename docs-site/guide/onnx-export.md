@@ -91,6 +91,10 @@ The run manifest, local trainer and Vertex runner require a finite positive
 temperature and learning rate, and a mixing weight `alpha` in `(0, 1]`.
 The planner checks the values at the precision used by the trainer. Invalid
 values are refused before planning the run or loading training inputs.
+Vertex holds an exclusive lock on its local workspace until upload finishes.
+An explicit `--work-dir` can contain operator files, but its `data`,
+`teacher`, `student-base`, and `student-output` paths must be unused.
+Use a fresh workspace for a retry so the previous run's files remain available.
 
 Distillation aligns named teacher outputs to the dataset's entailment,
 neutral and contradiction order. The conventional `LABEL_0`, `LABEL_1`,

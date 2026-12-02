@@ -16,12 +16,14 @@ the export and evaluation gates.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import math
 import os
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from urllib.parse import urlparse
@@ -209,6 +211,29 @@ def build_train_argv(
     ]
 
 
+@contextmanager
+def _claim_workspace(work_dir: Path | None) -> Iterator[Path]:
+    """Hold an exclusive lease on a workspace with fresh pipeline paths."""
+    if work_dir is None:
+        work_dir = Path(tempfile.mkdtemp(prefix="director-lite-scorer-v2-"))
+    else:
+        work_dir.mkdir(parents=True, exist_ok=True)
+
+    descriptor = os.open(work_dir, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ValueError(f"{work_dir}: Vertex workspace is already in use") from exc
+        for name in ("data", "teacher", "student-base", "student-output"):
+            path = work_dir / name
+            if path.exists() or path.is_symlink():
+                raise ValueError(f"{path}: Vertex workspace path already exists")
+        yield work_dir
+    finally:
+        os.close(descriptor)
+
+
 def run_vertex_training(
     config: LiteScorerV2VertexConfig,
     *,
@@ -216,18 +241,32 @@ def run_vertex_training(
     upload_prefix: Callable[[Path, str], None] = upload_prefix,
     train_main: Callable[[list[str]], int] | None = None,
 ) -> dict[str, object]:
-    """Stage inputs in a private default workspace or a directory supplied by the caller."""
+    """Stage and train with exclusive access to a fresh local workspace."""
     errors = validate_config(config)
     if errors:
         raise ValueError("; ".join(errors))
     if os.environ.get("DIRECTOR_REQUIRE_CUDA") == "1":
         _require_cuda_runtime()
 
-    work_dir = config.work_dir
-    if work_dir is None:
-        work_dir = Path(tempfile.mkdtemp(prefix="director-lite-scorer-v2-"))
-    else:
-        work_dir.mkdir(parents=True, exist_ok=True)
+    with _claim_workspace(config.work_dir) as work_dir:
+        return _run_staged_training(
+            config,
+            work_dir,
+            download_prefix=download_prefix,
+            upload_prefix=upload_prefix,
+            train_main=train_main,
+        )
+
+
+def _run_staged_training(
+    config: LiteScorerV2VertexConfig,
+    work_dir: Path,
+    *,
+    download_prefix: Callable[[str, Path], None],
+    upload_prefix: Callable[[Path, str], None],
+    train_main: Callable[[list[str]], int] | None,
+) -> dict[str, object]:
+    """Materialize inputs, train and upload while the workspace lease is held."""
     data_dir = work_dir / "data"
     teacher_dir = work_dir / "teacher"
     student_dir = work_dir / "student-base"
@@ -295,7 +334,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--work-dir",
         type=Path,
-        help="Working directory (a new private temporary directory by default)",
+        help="Workspace with unused training paths (a private temporary directory by default)",
     )
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=32)
