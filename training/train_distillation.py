@@ -424,6 +424,11 @@ def evaluate(
     -------
     dict[str, float]
         Accuracy, balanced accuracy, macro F1 and F1 for each class.
+
+    Raises
+    ------
+    FloatingPointError
+        If a checkpoint evaluation produces non-finite logits.
     """
     student.eval()
     all_preds: list[int] = []
@@ -432,6 +437,7 @@ def evaluate(
         for batch in dataloader:
             labels = batch["label"]
             out = student(**_model_inputs(batch, "s", device))
+            _assert_finite_tensor("checkpoint evaluation logits", out.logits)
             preds = out.logits.argmax(dim=-1).cpu().numpy()
             all_preds.extend(preds.tolist())
             all_labels.extend(labels.numpy().tolist())
@@ -626,7 +632,11 @@ def main(argv: list[str] | None = None) -> int:
                     scheduler.get_last_lr()[0],
                 )
 
-        metrics = evaluate(student, eval_dl, device)
+        try:
+            metrics = evaluate(student, eval_dl, device)
+        except FloatingPointError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
         logger.info(
             "Epoch %d: BA=%.4f F1=%.4f (ent=%.4f neu=%.4f con=%.4f)",
             epoch + 1,

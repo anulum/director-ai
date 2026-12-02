@@ -106,20 +106,32 @@ def test_train_distillation_cli_rejects_reproducibility_config_before_io(
     assert not output_dir.exists()
 
 
-@pytest.mark.parametrize(("teacher_segments", "num_workers"), [(True, 0), (False, 1)])
+@pytest.mark.parametrize(
+    ("teacher_segments", "num_workers", "non_finite_logit"),
+    [
+        (True, 0, None),
+        (False, 1, None),
+        (True, 0, float("nan")),
+        (True, 0, float("inf")),
+    ],
+    ids=["teacher-segments", "student-segments", "nan-evaluation", "inf-evaluation"],
+)
 def test_distillation_cli_retains_tokenizer_model_inputs(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     request: pytest.FixtureRequest,
+    capsys: pytest.CaptureFixture[str],
     teacher_segments: bool,
     num_workers: int,
+    non_finite_logit: float | None,
 ) -> None:
-    """Exercise real CPU forwards with a live parent thread and up to one worker."""
+    """Verify real CPU model inputs and refuse non-finite checkpoint logits."""
     import numpy as np
     import torch
     from datasets import Dataset, DatasetDict
     from torch.nn.modules.module import register_module_forward_hook
     from transformers import BertConfig, BertForSequenceClassification, BertTokenizer
+    from transformers.modeling_outputs import SequenceClassifierOutput
 
     vocabulary = [
         "[PAD]",
@@ -207,6 +219,9 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
     ).save_to_disk(data)
     monkeypatch.setenv("DIRECTOR_DATA_DIR", str(data))
     output = tmp_path / "trained"
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    receipt = run_dir / "checkpoint_receipt.json"
     monkeypatch.setattr(
         sys,
         "argv",
@@ -240,11 +255,14 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
     forwards: set[tuple[str, bool]] = set()
     existing_processes = {process.pid for process in active_children()}
 
+    if non_finite_logit is not None:
+        sys.argv.extend(("--checkpoint-receipt", str(receipt)))
+
     def record_forward(
         model: torch.nn.Module,
         _args: tuple[object, ...],
         inputs: dict[str, object],
-        _output: object,
+        model_output: object,
     ) -> None:
         """Check the tensors on the actual BERT forward calls."""
         if isinstance(model, BertForSequenceClassification):
@@ -267,6 +285,15 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
                 assert torch.all((segment_ids == 1).any(dim=1))
             else:
                 assert "token_type_ids" not in inputs
+            if (
+                non_finite_logit is not None
+                and role == "student"
+                and not model.training
+            ):
+                assert isinstance(model_output, SequenceClassifierOutput)
+                logits = model_output.logits
+                assert isinstance(logits, torch.Tensor)
+                logits[0, 0] = non_finite_logit
 
     handle = register_module_forward_hook(record_forward, with_kwargs=True)
     thread_count = torch.get_num_threads()
@@ -283,7 +310,7 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
             )
             with pytest.raises(SystemExit) as exit_info:
                 runpy.run_path(str(TRAINER), run_name="__main__")
-        assert exit_info.value.code == 0
+        assert exit_info.value.code == (0 if non_finite_logit is None else 1)
         assert [
             str(w.message) for w in observed if "use of fork()" in str(w.message)
         ] == []
@@ -293,6 +320,15 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
         handle.remove()
         torch.set_num_threads(thread_count)
     assert forwards == {("teacher", False), ("student", True), ("student", False)}
+    if non_finite_logit is not None:
+        assert (
+            "checkpoint evaluation logits contains non-finite values"
+            in capsys.readouterr().err
+        )
+        assert not receipt.exists()
+        assert not (output / "model.safetensors").exists()
+        assert not (output / "final_metrics.json").exists()
+        return
     metrics = json.loads((output / "final_metrics.json").read_text())
     assert metrics["config"]["num_workers"] == num_workers
     manifest = json.loads((output / "training_run_manifest.json").read_text())

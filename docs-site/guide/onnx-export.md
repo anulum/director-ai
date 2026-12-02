@@ -78,6 +78,9 @@ The Lite Scorer v2 launcher allows one training run at a time per run-state
 directory. Checkouts under the same collection share that directory. The
 background run holds a filesystem lock until it exits, so a second launch
 refuses even while the first launch is still preparing its run metadata.
+Checkpoint evaluation rejects non-finite logits before calculating metrics.
+A run that encounters them exits with an error before issuing its
+completion receipt.
 
 The guarded Lite Scorer v2 export command prepares a separate bundle in the
 output directory's parent. It verifies the checkpoint and the export manifest
