@@ -145,6 +145,10 @@ make quality-julia-native
 | `make install-hooks` | `git config core.hooksPath .githooks` | Install local git hooks |
 | `make clean` | Remove dist/, build/, __pycache__ | Clean build artifacts |
 
+The commit message hook requires an authorship line and a single vendor-neutral
+`Seat:` trailer in the same attribution block for agent commits. The maintainer
+can omit the seat when committing by hand with `GOTM_HUMAN_COMMIT=1`.
+
 ## Native Protobuf documentation checks
 
 The Protobuf documentation tests use `protoc` 3.21.12 to inspect the source

@@ -19,12 +19,60 @@ if [ ! -f "$message_file" ]; then
   exit 1
 fi
 
-required_count="$(grep -F -x -c "$required_authorship_line" "$message_file" || true)"
-if [ "$required_count" -ne 1 ]; then
-  printf '%s\n' "ERROR: commit message must contain exactly one required authorship line:" >&2
-  printf '%s\n' "$required_authorship_line" >&2
-  exit 1
-fi
+LC_ALL=C awk -v authorship="$required_authorship_line" -v human="${GOTM_HUMAN_COMMIT:-0}" '
+{
+  sub(/[[:blank:]]+$/, "")
+}
+/^# ------------------------ >8 ------------------------$/ { after_scissors = 1; next }
+/^#/ || /^$/ { next }
+{
+  seat_line = tolower($0) ~ /^seat[[:blank:]]*:/
+  if (after_scissors) {
+    if (seat_line || $0 == authorship) {
+      attribution_after_scissors = 1
+    }
+    next
+  }
+  position++
+  if ($0 == authorship) {
+    author_count++
+    author_position = position
+  }
+  if (seat_line) {
+    seat_count++
+    seat_position = position
+    seat = $0
+    if (!sub(/^Seat: /, "", seat) ||
+        seat !~ /^[[:alnum:]][[:alnum:]_.]*$/ || length(seat) > 32 ||
+        tolower(seat) ~ /^(claude|codex|gemini|grok|kimi|gpt|openai|anthropic|qwen|copilot)([_.]|$)/) {
+      invalid_seat = 1
+    }
+  }
+}
+END {
+  if (attribution_after_scissors) {
+    print "ERROR: commit message contains attribution after the scissors line."
+    exit 1
+  }
+  if (author_count != 1) {
+    print "ERROR: commit message must contain exactly one required authorship line:"
+    print authorship
+    exit 1
+  }
+  if (seat_count > 1 || (!seat_count && human != "1")) {
+    print "ERROR: commit message must contain exactly one Seat: <id> trailer."
+    exit 1
+  }
+  if (invalid_seat) {
+    print "ERROR: commit message must use a vendor-neutral Seat identifier."
+    exit 1
+  }
+  if (seat_count && seat_position != author_position + 1 && seat_position != author_position - 1) {
+    print "ERROR: Seat trailer must be adjacent to the authorship line."
+    exit 1
+  }
+}
+' "$message_file" >&2
 
 legacy_coauthored_count="$(grep -E -c '^Co-Authored-By:' "$message_file" || true)"
 if [ "$legacy_coauthored_count" -ne 0 ]; then
