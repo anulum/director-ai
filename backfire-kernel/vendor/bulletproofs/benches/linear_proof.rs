@@ -38,8 +38,12 @@ fn create_linear_proof_helper(c: &mut Criterion) {
             let B = pedersen_gens.B_blinding;
 
             // a and b are the vectors for which we want to prove c = <a,b>
-            let a: Vec<_> = (0..*n).map(|_| bulletproofs::sample_scalar(&mut rng)).collect();
-            let b: Vec<_> = (0..*n).map(|_| bulletproofs::sample_scalar(&mut rng)).collect();
+            let a: Vec<_> = (0..*n)
+                .map(|_| bulletproofs::sample_scalar(&mut rng))
+                .collect();
+            let b: Vec<_> = (0..*n)
+                .map(|_| bulletproofs::sample_scalar(&mut rng))
+                .collect();
 
             let mut transcript = Transcript::new(b"LinearProofBenchmark");
 
@@ -113,13 +117,17 @@ fn linear_verify(c: &mut Criterion) {
             let F = pedersen_gens.B;
             let B = pedersen_gens.B_blinding;
 
-            let b: Vec<_> = (0..*n).map(|_| bulletproofs::sample_scalar(&mut rng)).collect();
+            let b: Vec<_> = (0..*n)
+                .map(|_| bulletproofs::sample_scalar(&mut rng))
+                .collect();
 
             // Generate the proof in its own scope to prevent reuse of
             // prover variables by the verifier
             let (proof, C) = {
                 // a and b are the vectors for which we want to prove c = <a,b>
-                let a: Vec<_> = (0..*n).map(|_| bulletproofs::sample_scalar(&mut rng)).collect();
+                let a: Vec<_> = (0..*n)
+                    .map(|_| bulletproofs::sample_scalar(&mut rng))
+                    .collect();
 
                 let mut transcript = Transcript::new(b"LinearProofBenchmark");
 
