@@ -6,10 +6,10 @@
     "optional_extras": 62,
     "public_api_exports": 227,
     "public_documentation_pages": 209,
-    "python_model_classes": 1231,
+    "python_model_classes": 1232,
     "python_model_source_modules": 626,
     "rust_pyo3_model_wrappers": 83,
-    "test_files": 986
+    "test_files": 989
   },
   "documentation": {
     "public_pages": [
@@ -3276,6 +3276,10 @@
         "path": "src/director_ai/core/calibration/online_calibrator.py"
       },
       {
+        "name": "OnnxArtifactEvidence",
+        "path": "src/director_ai/core/scoring/distilled_scorer.py"
+      },
+      {
         "name": "OnnxBackend",
         "path": "src/director_ai/core/scoring/backends.py"
       },
@@ -6400,6 +6404,7 @@
       "tests/test_carbon.py",
       "tests/test_causal_attribution_graph.py",
       "tests/test_causal_verifier.py",
+      "tests/test_check_added_review_markers.py",
       "tests/test_check_mojibake.py",
       "tests/test_check_pragma_justifications.py",
       "tests/test_chroma_integration.py",
@@ -6938,6 +6943,7 @@
       "tests/test_pint_replication_packet_real_surface.py",
       "tests/test_pint_seed_smoke_runner.py",
       "tests/test_pint_seed_smoke_runner_real_surface.py",
+      "tests/test_plan_lite_scorer_v2_vertex_real_surface.py",
       "tests/test_polar_deployment_smoke.py",
       "tests/test_polar_license.py",
       "tests/test_policy.py",
@@ -6947,6 +6953,7 @@
       "tests/test_pre_halt_steering.py",
       "tests/test_precommit_exposure_guard.py",
       "tests/test_preflight_helm_version_sync.py",
+      "tests/test_preflight_quality_interpreter.py",
       "tests/test_prepare_threshold_data.py",
       "tests/test_prepare_threshold_data_real_surface.py",
       "tests/test_pricing_tier_boundary_docs.py",
