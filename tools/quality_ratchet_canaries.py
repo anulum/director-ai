@@ -21,7 +21,8 @@ succession, the projection fix for Python 3.12 and later,
 ``typescript-docs`` from its first, the Node 26.13.1 security release, and
 ``python-types`` from its first, the binding of its engine to the verified
 interpreter build, and ``rust-docs`` from its first, the binding
-of the toolchain to Cargo and compiler bytes.
+of the toolchain to Cargo and compiler bytes. The Julia runner seeds authored
+and generated declarations for the first bundled-library security transition.
 """
 
 from __future__ import annotations
@@ -33,6 +34,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tools.quality_ratchet_baseline import resolve_commit
+from tools.quality_ratchet_julia_canary import julia_canary_findings
+from tools.quality_ratchet_julia_report import JULIA_DECLARATIONS
 from tools.quality_ratchet_notebook_canary import notebook_canary_findings
 from tools.quality_ratchet_rust_canary import rust_canary_findings
 from tools.quality_ratchet_rust_declarations import RUST_DOCUMENTATION_RULES
@@ -188,7 +191,22 @@ def _rust_runner(root: Path, args: argparse.Namespace) -> CanaryRun:
     return CanaryRun(RUST_DOCUMENTATION_RULES, digest, platform, engine, findings)
 
 
+def _julia_runner(root: Path, args: argparse.Namespace) -> CanaryRun:
+    """Run the Julia fixture through the same native parser and generators."""
+    profile = "julia-docs"
+    digest = fixture_digest(root, profile)
+    (fixture,) = fixture_paths(root, profile)
+    platform, engine, findings = julia_canary_findings(
+        root, args.julia, fixture, timeout=args.timeout
+    )
+    if fixture_digest(root, profile) != digest:
+        raise ValueError("Julia documentation canary fixture changed during analysis")
+    rules = tuple(sorted(f"julia-doc-{kind}" for kind in JULIA_DECLARATIONS))
+    return CanaryRun(rules, digest, platform, engine, findings)
+
+
 CANARY_RUNNERS: dict[str, CanaryRunner] = {
+    "julia-docs": _julia_runner,
     "notebook-types": _notebook_runner,
     "python-types": _typing_runner,
     "rust-docs": _rust_runner,

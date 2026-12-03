@@ -28,6 +28,12 @@ from tools.quality_ratchet_contracts import (
 )
 from tools.quality_ratchet_inventory import hash_sources, source_path
 from tools.quality_ratchet_julia_report import JULIA_REPORT_VERSION, parse_julia_report
+from tools.quality_ratchet_julia_runtime import (
+    INSPECT_WITH_VERIFIED_RUNTIME,
+    JULIA_PLATFORM,
+    VERIFIER_PATH,
+    parse_runtime_identity,
+)
 
 JULIA_CONFIGURATIONS = (
     "tools/julia_tuner/Project.toml",
@@ -38,6 +44,7 @@ JULIA_VERSION = "1.13.4"
 JULIA_GENERATORS = ("ArgParse", "Turing", "DynamicPPL")
 ENGINE_PARTS = ("Declarations.jl", "GeneratedDeclarations.jl", "inspect.jl")
 ENGINE_ROOT = Path(__file__).resolve().with_name("quality_ratchet_julia")
+RUNTIME_INPUTS = (VERIFIER_PATH, "quality_ratchet_julia_runtime.py")
 ENGINE_PATHS = frozenset(
     f"tools/quality_ratchet_julia/{path}"
     for path in (*ENGINE_PARTS, "test/generated.jl", "test/runtests.jl")
@@ -98,9 +105,9 @@ def _generator_identities(
     return identities
 
 
-def capture_julia_documentation(
-    root: Path, julia: str, *, timeout: float = 300.0
-) -> Snapshot:
+def analyse_julia_documentation(
+    root: Path, julia: str, *, timeout: float
+) -> tuple[Snapshot, str]:
     """Capture all Julia authored and generated documentation findings.
 
     Parameters
@@ -116,6 +123,8 @@ def capture_julia_documentation(
     -------
     Snapshot
         Complete native Julia documentation snapshot with original source digests.
+    str
+        Digest of the actual Julia executable that produced the verified capture.
 
     Raises
     ------
@@ -166,6 +175,7 @@ def capture_julia_documentation(
         *(identity[0] for identity in analyzer_generators.values()),
     )
     engine = hash_sources(ENGINE_ROOT, ENGINE_PARTS)
+    runtime = hash_sources(ENGINE_ROOT.parent, RUNTIME_INPUTS)
     environment = dict(os.environ)
     environment["JULIA_LOAD_PATH"] = os.pathsep.join(("@", "@stdlib"))
     environment["JULIA_PKG_OFFLINE"] = "true"
@@ -177,6 +187,12 @@ def capture_julia_documentation(
             str(binary),
             *JULIA_FLAGS,
             f"--project={ENGINE_ROOT}",
+            "-e",
+            INSPECT_WITH_VERIFIED_RUNTIME,
+            "--",
+            str(ENGINE_ROOT.parent / VERIFIER_PATH),
+            str(root / JULIA_CONFIGURATIONS[1]),
+            str(ENGINE_ROOT / "Manifest.toml"),
             str(ENGINE_ROOT / "inspect.jl"),
             str(root),
         ],
@@ -193,8 +209,9 @@ def capture_julia_documentation(
         )
     if result.stderr:
         raise ValueError("Native Julia emitted unqualified standard error output")
+    libraries, report = parse_runtime_identity(binary, result.stdout)
     findings = parse_julia_report(
-        result.stdout,
+        report,
         versions=versions,
         binary=binary_digest,
         project=tool_configs["Project.toml"],
@@ -208,6 +225,7 @@ def capture_julia_documentation(
         or hash_sources(root, JULIA_CONFIGURATIONS) != tuner_configs
         or hash_sources(ENGINE_ROOT, ANALYZER_CONFIGURATIONS) != tool_configs
         or hash_sources(ENGINE_ROOT, ENGINE_PARTS) != engine
+        or hash_sources(ENGINE_ROOT.parent, RUNTIME_INPUTS) != runtime
         or hashlib.sha256(binary.read_bytes()).hexdigest() != binary_digest
     ):
         raise ValueError(
@@ -221,7 +239,12 @@ def capture_julia_documentation(
                 "profile": "julia-docs",
                 "schema": JULIA_REPORT_VERSION,
                 "versions": versions,
-                "binary": binary_digest,
+                "artefacts": {
+                    "engine": {
+                        JULIA_PLATFORM: {"binary": binary_digest, **libraries},
+                    },
+                },
+                "runtime": runtime,
                 "engine": engine,
                 "configuration": tool_configs,
                 "flags": JULIA_FLAGS,
@@ -229,8 +252,32 @@ def capture_julia_documentation(
             sort_keys=True,
         ).encode()
     ).hexdigest()
-    return parse_snapshot(
+    snapshot = parse_snapshot(
         snapshot_payload(
             Snapshot("julia-docs", identity, source_hashes, findings, True)
         )
     )
+    return snapshot, binary_digest
+
+
+def capture_julia_documentation(
+    root: Path, julia: str, *, timeout: float = 300.0
+) -> Snapshot:
+    """Collect the native Julia snapshot for the selected Git source tree.
+
+    Parameters
+    ----------
+    root : Path
+        Repository whose Julia source and source lock are inspected.
+    julia : str
+        Path or name of the selected Julia executable.
+    timeout : float
+        Positive whole-analysis deadline in seconds.
+
+    Returns
+    -------
+    Snapshot
+        Complete, verified findings from the actual Julia process.
+    """
+    snapshot, _ = analyse_julia_documentation(root, julia, timeout=timeout)
+    return snapshot

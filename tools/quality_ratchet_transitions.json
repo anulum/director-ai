@@ -18016,6 +18016,313 @@
         "/artefacts/engine/x86_64-unknown-linux-gnu/binary": "5ad8d6250c17d0803b35366c7a00d806f44a3d66ee0c8f4ff46cff91c0abf34a",
         "/artefacts/engine/x86_64-unknown-linux-gnu/cargo": "5ad8d6250c17d0803b35366c7a00d806f44a3d66ee0c8f4ff46cff91c0abf34a"
       }
+    },
+    {
+      "authority_approval_digest": "ee03f9420a55b4975b5308bdd8c46d54b7a834116ba18dbb70c21543872991bd",
+      "canary": {
+        "enabled_rules": [
+          "julia-doc-abstract",
+          "julia-doc-argument",
+          "julia-doc-constant",
+          "julia-doc-field",
+          "julia-doc-macro",
+          "julia-doc-method",
+          "julia-doc-model_evaluator",
+          "julia-doc-model_factory",
+          "julia-doc-module",
+          "julia-doc-primitive",
+          "julia-doc-struct"
+        ],
+        "fixture_digest": "c3ea3d47a4fa9a7c9b4791035c61e333f9c125cc4c13251a257cf3f00ceb1a72",
+        "new_engine_digest": "43613f711868069fa3603cdef76d4f9c235a9f5dfe7ffd3156793d9993c7e506",
+        "new_findings": [
+          {
+            "cell": null,
+            "column": null,
+            "line": 13,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-abstract"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 27,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-argument"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 20,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-constant"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 17,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-field"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 22,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-macro"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 26,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-method"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 33,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-method"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 33,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-model_evaluator"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 33,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-model_factory"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 9,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-module"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 14,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-primitive"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 16,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-struct"
+          }
+        ],
+        "old_engine_digest": "43613f711868069fa3603cdef76d4f9c235a9f5dfe7ffd3156793d9993c7e506",
+        "old_findings": [
+          {
+            "cell": null,
+            "column": null,
+            "line": 13,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-abstract"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 27,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-argument"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 20,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-constant"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 17,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-field"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 22,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-macro"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 26,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-method"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 33,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-method"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 33,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-model_evaluator"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 33,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-model_factory"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 9,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-module"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 14,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-primitive"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 16,
+            "path": "tests/fixtures/quality_ratchet_canaries/julia-docs/canary.jl.txt",
+            "rule": "julia-doc-struct"
+          }
+        ],
+        "platform": "linux-x64"
+      },
+      "changed_fields": [
+        {
+          "new": "43613f711868069fa3603cdef76d4f9c235a9f5dfe7ffd3156793d9993c7e506",
+          "path": "/artefacts/engine/linux-x64/binary"
+        },
+        {
+          "new": "dbdecc819d4d8442246d95f0aa61ed350bebaadfee1e11b5006ffc8127bc560d",
+          "path": "/artefacts/engine/linux-x64/libcrypto.so.3"
+        },
+        {
+          "new": "1d977428a3d57ca07b091b2b8e18881119cb5822162fd345f24e94dae16e5fc2",
+          "path": "/artefacts/engine/linux-x64/libcurl.so.4"
+        },
+        {
+          "new": "65c792c0dd929c0b12894fc8d60898955e95e7b50e85c812832a8f5e6ea0c5b5",
+          "path": "/artefacts/engine/linux-x64/libssl.so.3"
+        },
+        {
+          "old": "43613f711868069fa3603cdef76d4f9c235a9f5dfe7ffd3156793d9993c7e506",
+          "path": "/binary"
+        },
+        {
+          "new": "44b8330b98a7456d899eca7c719813e744b0ae8d18b390c730ca93ff58ab2b19",
+          "old": "a47c8c0465ef7f73a618bb325c7b91049fcb46ffacb0259c0f54e5e2c52c46ea",
+          "path": "/configuration/Manifest.toml"
+        },
+        {
+          "new": "f46c31aa4c7324962bcb323fd5e7f21f341b0b5e55e62746ff86d9fa4ae13d58",
+          "path": "/runtime/julia_tuner~1verify_runtime.jl"
+        },
+        {
+          "new": "218c429604333d543f89b0c1cec27b6ee8f6f0cb9e2f468a34cb2a0463eefe3d",
+          "path": "/runtime/quality_ratchet_julia_runtime.py"
+        }
+      ],
+      "drops": [],
+      "evidence_digest": "00a6ccf67c44582a5379d12163089ef8a9e2953c58303594216f4b5c038d2e20",
+      "message_only": [],
+      "new_identity": "93d4a27584cea6d13ad18519fe8285a1dc9dd7ec3f3909e3fcac922fc796e3dc",
+      "new_preimage": {
+        "artefacts": {
+          "engine": {
+            "linux-x64": {
+              "binary": "43613f711868069fa3603cdef76d4f9c235a9f5dfe7ffd3156793d9993c7e506",
+              "libcrypto.so.3": "dbdecc819d4d8442246d95f0aa61ed350bebaadfee1e11b5006ffc8127bc560d",
+              "libcurl.so.4": "1d977428a3d57ca07b091b2b8e18881119cb5822162fd345f24e94dae16e5fc2",
+              "libssl.so.3": "65c792c0dd929c0b12894fc8d60898955e95e7b50e85c812832a8f5e6ea0c5b5"
+            }
+          }
+        },
+        "configuration": {
+          "Manifest.toml": "44b8330b98a7456d899eca7c719813e744b0ae8d18b390c730ca93ff58ab2b19",
+          "Project.toml": "d2569515ac6415f4a2fba09d5266ba2200d78bf8b05e24a59c00d63590625693"
+        },
+        "engine": {
+          "Declarations.jl": "933fc8b06a0af46e388a8d5162a1e322ef380f91fff849b63e87d8074b979ed4",
+          "GeneratedDeclarations.jl": "7c2ff451c06fb7eccee71840d9569859eb1daf188a1450c6a4c6319f933ae290",
+          "inspect.jl": "9989e65e54a178785f623aa00b2b5ac9c17718815809691828bf4caa5d7b510c"
+        },
+        "flags": [
+          "--startup-file=no",
+          "--history-file=no",
+          "--threads=1"
+        ],
+        "profile": "julia-docs",
+        "runtime": {
+          "julia_tuner/verify_runtime.jl": "f46c31aa4c7324962bcb323fd5e7f21f341b0b5e55e62746ff86d9fa4ae13d58",
+          "quality_ratchet_julia_runtime.py": "218c429604333d543f89b0c1cec27b6ee8f6f0cb9e2f468a34cb2a0463eefe3d"
+        },
+        "schema": "julia-quality-v2",
+        "versions": [
+          "1.13.4",
+          "1.2.0",
+          "0.39.10",
+          "0.36.15"
+        ]
+      },
+      "old_identity": "a2a06f40049cd090593d4baac8ebeab9a1f9f1f4803af86383699278228c38f0",
+      "old_preimage": {
+        "binary": "43613f711868069fa3603cdef76d4f9c235a9f5dfe7ffd3156793d9993c7e506",
+        "configuration": {
+          "Manifest.toml": "a47c8c0465ef7f73a618bb325c7b91049fcb46ffacb0259c0f54e5e2c52c46ea",
+          "Project.toml": "d2569515ac6415f4a2fba09d5266ba2200d78bf8b05e24a59c00d63590625693"
+        },
+        "engine": {
+          "Declarations.jl": "933fc8b06a0af46e388a8d5162a1e322ef380f91fff849b63e87d8074b979ed4",
+          "GeneratedDeclarations.jl": "7c2ff451c06fb7eccee71840d9569859eb1daf188a1450c6a4c6319f933ae290",
+          "inspect.jl": "9989e65e54a178785f623aa00b2b5ac9c17718815809691828bf4caa5d7b510c"
+        },
+        "flags": [
+          "--startup-file=no",
+          "--history-file=no",
+          "--threads=1"
+        ],
+        "profile": "julia-docs",
+        "schema": "julia-quality-v2",
+        "versions": [
+          "1.13.4",
+          "1.2.0",
+          "0.39.10",
+          "0.36.15"
+        ]
+      },
+      "packet_digest": "6afeb67570ee16f1cf9475226f34ca78fab747a47c363959a7d0dd4eaad847dd",
+      "profile": "julia-docs",
+      "reason": "security_release",
+      "rigor_approval_digest": "c9e4b480c3a71e627c464a9bcc2675c34eeafa47f47ac049390adc299b05def2",
+      "verification_records": {
+        "/artefacts/engine/linux-x64/binary": "b8b119ef201b07ae44286198b4db90810177e286e42d750a005d9304398f41e6",
+        "/artefacts/engine/linux-x64/libcrypto.so.3": "e6633e720a7ee2da16cb030f09ac518b026ee386386e97878a29469f5c123697",
+        "/artefacts/engine/linux-x64/libcurl.so.4": "031c83f0c0349c9a414cd52022b592da7c3b8496f19fd7fc804f03f1ef6f7f9e",
+        "/artefacts/engine/linux-x64/libssl.so.3": "2f84373ed77fef186a70201c18edd32204302cef625fa95c63594d91c5a3f106"
+      }
     }
   ]
 }

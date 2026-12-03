@@ -23,6 +23,7 @@ import pytest
 from tests.test_quality_ratchet_typing_cli import commit_typing_sources
 from tools.quality_ratchet_contracts import Finding, parse_snapshot
 from tools.quality_ratchet_julia_report import parse_julia_report
+from tools.quality_ratchet_julia_runtime import LIBRARIES, parse_runtime_identity
 
 ROOT = Path(__file__).resolve().parents[2]
 TUNER = Path("tools/julia_tuner")
@@ -138,6 +139,50 @@ def _cli(root: Path, binary: str, output: Path) -> subprocess.CompletedProcess[s
         check=False,
         timeout=315,
     )
+
+
+@pytest.fixture(scope="module")
+def runtime_receipt(julia_binary: str) -> bytes:
+    """Read a real shared-library receipt from the installed native runtime."""
+    result = subprocess.run(
+        [
+            julia_binary,
+            "--startup-file=no",
+            str(TUNER / "verify_runtime.jl"),
+            str(TUNER / "Manifest.toml"),
+            str(ANALYZER / "Manifest.toml"),
+        ],
+        cwd=ROOT,
+        env={**os.environ, "JULIA_LOAD_PATH": "@stdlib"},
+        capture_output=True,
+        check=True,
+        timeout=30,
+    )
+    return result.stdout
+
+
+def test_native_runtime_receipt_binds_all_loaded_libraries(
+    julia_binary: str, runtime_receipt: bytes
+) -> None:
+    """Match the runtime receipt to the files selected by the installed reader."""
+    binary = Path(julia_binary)
+    libraries, tail = parse_runtime_identity(binary, runtime_receipt)
+    directory = binary.parent.parent / "lib/julia"
+    assert libraries == {name: _sha(directory / name) for name in LIBRARIES}
+    assert tail == b""
+
+
+def test_native_runtime_receipt_refuses_missing_or_altered_evidence(
+    julia_binary: str, runtime_receipt: bytes
+) -> None:
+    """Refuse incomplete framing and a mismatched hash in an actual receipt."""
+    binary = Path(julia_binary)
+    with pytest.raises(ValueError, match="incomplete Julia runtime evidence"):
+        parse_runtime_identity(binary, runtime_receipt.rstrip(b"\n"))
+    fields = runtime_receipt.split(b"\t")
+    fields[2] = b"0" * 64
+    with pytest.raises(ValueError, match="library differs from the installation"):
+        parse_runtime_identity(binary, b"\t".join(fields))
 
 
 def test_native_report_carries_included_posterior_declarations(
