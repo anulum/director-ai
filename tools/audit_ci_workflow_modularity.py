@@ -107,7 +107,9 @@ def _audit_coordinator(
         "github.ref == 'refs/heads/main' && "
         "needs.python.outputs.timing-artifact-id != ''"
     ):
-        violations.append("Timing retention must follow the successful main test matrix")
+        violations.append(
+            "Timing retention must follow the successful main test matrix"
+        )
     return callers
 
 
