@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-AI — continuous integration
 schema_version = 1
-coordinator_sha256 = "4d8ffdf1df3da8cb53bb5ee03cd353f0932f3d6204ebb7bcf26fd42dd64ec66e"
+coordinator_sha256 = "ad0a624df1f8599d45e571f08f9206492cb6612d8dffefaefaeec47a0c83d1b7"
 job_order = ["lint", "director-lite", "paid-tiers", "typecheck", "test-timing-baseline", "test-partitions", "go-quality-parser", "gateway-go", "test", "test-timings", "floor", "test-extras", "guardrails-contract", "security", "sbom", "fuzz", "sast", "benchmark", "docker-smoke", "rust", "lean", "native-quality", "reuse", "discord-notify", "static-results", "security-results"]
 required_checks = ["Test (Python 3.11)", "Lint & Format"]
 

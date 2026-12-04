@@ -45,7 +45,8 @@ def test_main_timing_cache_waits_for_both_required_checks() -> None:
     writer = object_mapping(jobs["retain-test-timings"])
     assert writer["needs"] == ["ci-gate", "python"]
     assert writer["if"] == (
-        "success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && "
+        "always() && needs.python.result == 'success' && github.event_name == 'push' && "
+        "github.ref == 'refs/heads/main' && "
         "needs.python.outputs.timing-artifact-id != ''"
     )
     steps = writer["steps"]
@@ -197,8 +198,8 @@ def test_actual_notification_requires_native_quality_success(
         (".github/workflows/ci.yml", "needs: [ci-gate, python]", "needs: [python]"),
         (
             ".github/workflows/ci.yml",
-            "success() && github.event_name == 'push'",
-            "always() && github.event_name == 'push'",
+            "needs.python.result == 'success' && github.event_name",
+            "needs.python.result != 'failure' && github.event_name",
         ),
         (
             ".github/workflows/ci-python.yml",

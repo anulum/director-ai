@@ -103,10 +103,11 @@ def _audit_coordinator(
         )
     retention = object_mapping(callers.get("retain-test-timings", {}))
     if retention.get("needs") != ["ci-gate", "python"] or retention.get("if") != (
-        "success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && "
+        "always() && needs.python.result == 'success' && github.event_name == 'push' && "
+        "github.ref == 'refs/heads/main' && "
         "needs.python.outputs.timing-artifact-id != ''"
     ):
-        violations.append("Timing retention must follow the successful main CI gate")
+        violations.append("Timing retention must follow the successful main test matrix")
     return callers
 
 
