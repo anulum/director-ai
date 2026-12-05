@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Refresh the optional Authlib consumer's locked `joserfc` dependency from
+  1.7.7 to 1.8.0. Dependency bounds and the required complete-lock CI audit
+  remain unchanged.
 - Use Node.js 26.14.0 and its bundled npm 11.21.3 throughout CI and native
   generated TypeScript verification. Runtime selectors and the gateway
   engine agree, and the TypeScript quality profile records the runtime
