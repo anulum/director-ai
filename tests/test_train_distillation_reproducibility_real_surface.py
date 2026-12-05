@@ -159,8 +159,12 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
     import torch
     from datasets import Dataset, DatasetDict
     from torch.nn.modules.module import register_module_forward_hook
-    from transformers import BertConfig, BertForSequenceClassification, BertTokenizer
-    from transformers.modeling_outputs import SequenceClassifierOutput
+    from transformers import (
+        BertConfig,
+        BertForSequenceClassification,
+        BertTokenizer,
+        modeling_outputs,
+    )
 
     vocabulary = [
         "[PAD]",
@@ -326,7 +330,9 @@ def test_distillation_cli_retains_tokenizer_model_inputs(
                 and role == "student"
                 and not model.training
             ):
-                assert isinstance(model_output, SequenceClassifierOutput)
+                assert isinstance(
+                    model_output, modeling_outputs.SequenceClassifierOutput
+                )
                 logits = model_output.logits
                 assert isinstance(logits, torch.Tensor)
                 logits[0, 0] = non_finite_logit
