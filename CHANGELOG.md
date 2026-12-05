@@ -31,8 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Raise filelock to 4.3.3 in the root lock and in the audit, pre-commit,
   guardrails, inference, demo, GPU, Cloud Run and training profiles. The
   advisories published on 2026-12-05 are fixed from 4.3.0. The CI development
-  lock (`requirements/ci-dev.txt`) is hashed into the native typing profiles,
-  so it follows with its own recorded transition.
+  lock (`requirements/ci-dev.txt`) is hashed into the native python-types and
+  notebook-types identities, so its filelock pin moves with two recorded
+  `security_release` transitions; the typing engine, its environment and the
+  canary findings are unchanged.
 - Raise minimatch to 11.0.10 in the Studio web lock. The 11.0.9 copy, a
   development dependency of ESLint and the TypeScript ESLint parser, carries
   GHSA-3924-r96c-gp9w, which the locked Studio audit refused on 2026-12-05.

@@ -3347,7 +3347,7 @@
           "rule": "no-untyped-def"
         }
       ],
-      "identity": "c870e5296c19f1becca7c240c4edf6018407cea303958bb4c4be7641292f3f42",
+      "identity": "dc094d87c30cb3b897773156e5530d88cc0d6ebcaf43cefabe8976d48d08c945",
       "profile": "notebook-types",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
@@ -218551,7 +218551,7 @@
           "rule": "attr-defined"
         }
       ],
-      "identity": "0ba1ded83b69bdd0e56b40c2959e6f487373fe1d1498fc5b0d27ca670a6254fb",
+      "identity": "e0e879a04f24333cd49da3e7c5a476b3856e430289de9e38c06464ec8590f9dd",
       "profile": "python-types",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
