@@ -24788,6 +24788,5074 @@
       "packet_digest": "5cc1db7a1c2adc27fa3574d48fc348c1899a3f20fbaffa737cc59e8cd84f7f3d",
       "authority_approval_digest": "aaa4a166b17e55c1ef08d3b9623c6aaf47e93b2d6eb086f81dd02938f908c849",
       "rigor_approval_digest": "b2dd82a8435814e9e64c9a83ff862ce1f637f0840644a6b206200a9446f3ec8c"
+    },
+    {
+      "authority_approval_digest": "dcb846d1a632c318961ac7e9733d3abfbf27d18ee709440f1db4da0056360ec2",
+      "canary": {
+        "enabled_rules": [
+          "arg-type",
+          "assignment",
+          "attr-defined",
+          "call-arg",
+          "call-overload",
+          "comparison-overlap",
+          "dict-item",
+          "exit-return",
+          "func-returns-value",
+          "has-type",
+          "import-not-found",
+          "import-untyped",
+          "index",
+          "list-item",
+          "method-assign",
+          "misc",
+          "name-defined",
+          "no-any-return",
+          "no-redef",
+          "no-untyped-call",
+          "no-untyped-def",
+          "operator",
+          "override",
+          "return-value",
+          "str-bytes-safe",
+          "type-arg",
+          "type-var",
+          "union-attr",
+          "untyped-decorator",
+          "unused-ignore",
+          "var-annotated"
+        ],
+        "fixture_digest": "1a87f8223fa929ac498bc4e80fa1347a626b4c18e6990e0137ee770118de615d",
+        "new_engine_digest": "ff9b2ac4362b81c68622ffb1730f7138eb269177d9846399c521a44c5daffb0e",
+        "new_findings": [
+          {
+            "cell": null,
+            "column": 5,
+            "line": 47,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "arg-type"
+          },
+          {
+            "cell": null,
+            "column": 14,
+            "line": 24,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "assignment"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 31,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "attr-defined"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 46,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "call-arg"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 48,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "call-overload"
+          },
+          {
+            "cell": null,
+            "column": 12,
+            "line": 52,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "comparison-overlap"
+          },
+          {
+            "cell": null,
+            "column": 26,
+            "line": 26,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "dict-item"
+          },
+          {
+            "cell": null,
+            "column": 5,
+            "line": 125,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "exit-return"
+          },
+          {
+            "cell": null,
+            "column": 10,
+            "line": 59,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "func-returns-value"
+          },
+          {
+            "cell": null,
+            "column": 22,
+            "line": 150,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "has-type"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 21,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "import-not-found"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 22,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "import-untyped"
+          },
+          {
+            "cell": null,
+            "column": 12,
+            "line": 63,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "index"
+          },
+          {
+            "cell": null,
+            "column": 21,
+            "line": 25,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "list-item"
+          },
+          {
+            "cell": null,
+            "column": 5,
+            "line": 135,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "method-assign"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 28,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "misc"
+          },
+          {
+            "cell": null,
+            "column": 7,
+            "line": 30,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "name-defined"
+          },
+          {
+            "cell": null,
+            "column": 5,
+            "line": 71,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "no-any-return"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 108,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "no-redef"
+          },
+          {
+            "cell": null,
+            "column": 5,
+            "line": 39,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "no-untyped-call"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 34,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "no-untyped-def"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 112,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "no-untyped-def"
+          },
+          {
+            "cell": null,
+            "column": 20,
+            "line": 67,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "operator"
+          },
+          {
+            "cell": null,
+            "column": 5,
+            "line": 144,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "override"
+          },
+          {
+            "cell": null,
+            "column": 12,
+            "line": 75,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "return-value"
+          },
+          {
+            "cell": null,
+            "column": 12,
+            "line": 79,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "str-bytes-safe"
+          },
+          {
+            "cell": null,
+            "column": 25,
+            "line": 82,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "type-arg"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 101,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "type-var"
+          },
+          {
+            "cell": null,
+            "column": 12,
+            "line": 87,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "union-attr"
+          },
+          {
+            "cell": null,
+            "column": 2,
+            "line": 116,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "untyped-decorator"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 29,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "unused-ignore"
+          },
+          {
+            "cell": null,
+            "column": 5,
+            "line": 91,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "var-annotated"
+          }
+        ],
+        "old_engine_digest": "ff9b2ac4362b81c68622ffb1730f7138eb269177d9846399c521a44c5daffb0e",
+        "old_findings": [
+          {
+            "cell": null,
+            "column": 5,
+            "line": 47,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "arg-type"
+          },
+          {
+            "cell": null,
+            "column": 14,
+            "line": 24,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "assignment"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 31,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "attr-defined"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 46,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "call-arg"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 48,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "call-overload"
+          },
+          {
+            "cell": null,
+            "column": 12,
+            "line": 52,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "comparison-overlap"
+          },
+          {
+            "cell": null,
+            "column": 26,
+            "line": 26,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "dict-item"
+          },
+          {
+            "cell": null,
+            "column": 5,
+            "line": 125,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "exit-return"
+          },
+          {
+            "cell": null,
+            "column": 10,
+            "line": 59,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "func-returns-value"
+          },
+          {
+            "cell": null,
+            "column": 22,
+            "line": 150,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "has-type"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 21,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "import-not-found"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 22,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "import-untyped"
+          },
+          {
+            "cell": null,
+            "column": 12,
+            "line": 63,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "index"
+          },
+          {
+            "cell": null,
+            "column": 21,
+            "line": 25,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "list-item"
+          },
+          {
+            "cell": null,
+            "column": 5,
+            "line": 135,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "method-assign"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 28,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "misc"
+          },
+          {
+            "cell": null,
+            "column": 7,
+            "line": 30,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "name-defined"
+          },
+          {
+            "cell": null,
+            "column": 5,
+            "line": 71,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "no-any-return"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 108,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "no-redef"
+          },
+          {
+            "cell": null,
+            "column": 5,
+            "line": 39,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "no-untyped-call"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 34,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "no-untyped-def"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 112,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "no-untyped-def"
+          },
+          {
+            "cell": null,
+            "column": 20,
+            "line": 67,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "operator"
+          },
+          {
+            "cell": null,
+            "column": 5,
+            "line": 144,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "override"
+          },
+          {
+            "cell": null,
+            "column": 12,
+            "line": 75,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "return-value"
+          },
+          {
+            "cell": null,
+            "column": 12,
+            "line": 79,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "str-bytes-safe"
+          },
+          {
+            "cell": null,
+            "column": 25,
+            "line": 82,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "type-arg"
+          },
+          {
+            "cell": null,
+            "column": 1,
+            "line": 101,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "type-var"
+          },
+          {
+            "cell": null,
+            "column": 12,
+            "line": 87,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "union-attr"
+          },
+          {
+            "cell": null,
+            "column": 2,
+            "line": 116,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "untyped-decorator"
+          },
+          {
+            "cell": null,
+            "column": null,
+            "line": 29,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "unused-ignore"
+          },
+          {
+            "cell": null,
+            "column": 5,
+            "line": 91,
+            "path": "tests/fixtures/quality_ratchet_canaries/python-types/canary.py.txt",
+            "rule": "var-annotated"
+          }
+        ],
+        "platform": "linux-x64"
+      },
+      "changed_fields": [
+        {
+          "new": [
+            [
+              "Deprecated",
+              "1.3.1"
+            ],
+            [
+              "Jinja2",
+              "3.1.6"
+            ],
+            [
+              "MarkupSafe",
+              "3.0.4"
+            ],
+            [
+              "PyYAML",
+              "6.0.3"
+            ],
+            [
+              "Pygments",
+              "2.21.0"
+            ],
+            [
+              "SecretStorage",
+              "3.5.0"
+            ],
+            [
+              "annotated-doc",
+              "0.0.5"
+            ],
+            [
+              "annotated-types",
+              "0.8.0"
+            ],
+            [
+              "anyio",
+              "4.15.1"
+            ],
+            [
+              "asn1crypto",
+              "1.5.1"
+            ],
+            [
+              "backfire-kernel",
+              "0.1.3"
+            ],
+            [
+              "backports.tarfile",
+              "1.2.0"
+            ],
+            [
+              "bandit",
+              "1.9.4"
+            ],
+            [
+              "beautifulsoup4",
+              "4.15.0"
+            ],
+            [
+              "brotli",
+              "1.2.1"
+            ],
+            [
+              "build",
+              "1.6.1"
+            ],
+            [
+              "certifi",
+              "2026.10.23"
+            ],
+            [
+              "cffi",
+              "2.1.1"
+            ],
+            [
+              "cfgv",
+              "3.5.0"
+            ],
+            [
+              "charset-normalizer",
+              "3.5.2"
+            ],
+            [
+              "click",
+              "8.5.0"
+            ],
+            [
+              "coverage",
+              "7.16.2"
+            ],
+            [
+              "cryptography",
+              "50.0.2"
+            ],
+            [
+              "distlib",
+              "0.4.3"
+            ],
+            [
+              "docutils",
+              "0.23"
+            ],
+            [
+              "fastapi",
+              "0.142.2"
+            ],
+            [
+              "filelock",
+              "4.3.3"
+            ],
+            [
+              "fsspec",
+              "2026.6.0"
+            ],
+            [
+              "gradio",
+              "6.32.0"
+            ],
+            [
+              "gradio_client",
+              "2.7.2"
+            ],
+            [
+              "groovy",
+              "0.1.2"
+            ],
+            [
+              "grpcio",
+              "1.84.0"
+            ],
+            [
+              "grpcio-tools",
+              "1.81.1"
+            ],
+            [
+              "h11",
+              "0.16.0"
+            ],
+            [
+              "hf-gradio",
+              "0.4.1"
+            ],
+            [
+              "hf-xet",
+              "1.6.0"
+            ],
+            [
+              "httpcore",
+              "1.0.9"
+            ],
+            [
+              "httpx",
+              "0.28.1"
+            ],
+            [
+              "huggingface_hub",
+              "1.33.0"
+            ],
+            [
+              "hypothesis",
+              "6.168.3"
+            ],
+            [
+              "id",
+              "1.6.1"
+            ],
+            [
+              "identify",
+              "2.6.20"
+            ],
+            [
+              "idna",
+              "3.20"
+            ],
+            [
+              "importlib_metadata",
+              "9.0.1"
+            ],
+            [
+              "iniconfig",
+              "2.3.0"
+            ],
+            [
+              "jaraco.classes",
+              "3.4.0"
+            ],
+            [
+              "jaraco.context",
+              "6.1.2"
+            ],
+            [
+              "jaraco.functools",
+              "4.6.0"
+            ],
+            [
+              "jeepney",
+              "0.9.0"
+            ],
+            [
+              "keyring",
+              "25.7.0"
+            ],
+            [
+              "librt",
+              "0.16.0"
+            ],
+            [
+              "limits",
+              "5.8.0"
+            ],
+            [
+              "lxml",
+              "6.1.3"
+            ],
+            [
+              "lxml-stubs",
+              "0.5.1"
+            ],
+            [
+              "markdown-it-py",
+              "4.2.0"
+            ],
+            [
+              "maturin",
+              "1.15.0"
+            ],
+            [
+              "mdurl",
+              "0.1.2"
+            ],
+            [
+              "more-itertools",
+              "11.1.0"
+            ],
+            [
+              "mypy",
+              "1.20.2"
+            ],
+            [
+              "mypy_extensions",
+              "1.1.0"
+            ],
+            [
+              "nh3",
+              "0.3.7"
+            ],
+            [
+              "nodeenv",
+              "1.11.0"
+            ],
+            [
+              "numpy",
+              "2.4.6"
+            ],
+            [
+              "opentelemetry-api",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-sdk",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-semantic-conventions",
+              "0.66b2"
+            ],
+            [
+              "orjson",
+              "3.12.0"
+            ],
+            [
+              "packaging",
+              "26.3"
+            ],
+            [
+              "pandas",
+              "3.0.6"
+            ],
+            [
+              "pathspec",
+              "1.1.1"
+            ],
+            [
+              "pillow",
+              "13.0.0"
+            ],
+            [
+              "platformdirs",
+              "4.12.2"
+            ],
+            [
+              "pluggy",
+              "1.6.0"
+            ],
+            [
+              "pre_commit",
+              "4.6.2"
+            ],
+            [
+              "protobuf",
+              "6.33.6"
+            ],
+            [
+              "pycparser",
+              "3.0"
+            ],
+            [
+              "pydantic",
+              "2.12.5"
+            ],
+            [
+              "pydantic_core",
+              "2.41.5"
+            ],
+            [
+              "pydub",
+              "0.25.1"
+            ],
+            [
+              "pypdf",
+              "6.21.4"
+            ],
+            [
+              "pyproject_hooks",
+              "1.3.3"
+            ],
+            [
+              "pytest",
+              "9.1.1"
+            ],
+            [
+              "pytest-asyncio",
+              "1.4.0"
+            ],
+            [
+              "pytest-cov",
+              "7.1.0"
+            ],
+            [
+              "python-dateutil",
+              "2.9.0.post0"
+            ],
+            [
+              "python-discovery",
+              "1.6.1"
+            ],
+            [
+              "python-docx",
+              "1.2.0"
+            ],
+            [
+              "python-multipart",
+              "0.0.32"
+            ],
+            [
+              "pytz",
+              "2026.4"
+            ],
+            [
+              "readme_renderer",
+              "46.0"
+            ],
+            [
+              "requests",
+              "2.34.2"
+            ],
+            [
+              "requests-toolbelt",
+              "1.0.0"
+            ],
+            [
+              "rfc3986",
+              "2.0.0"
+            ],
+            [
+              "rich",
+              "14.3.4"
+            ],
+            [
+              "ruff",
+              "0.16.10"
+            ],
+            [
+              "safehttpx",
+              "0.1.7"
+            ],
+            [
+              "semantic-version",
+              "2.10.0"
+            ],
+            [
+              "setuptools",
+              "84.2.1"
+            ],
+            [
+              "shellingham",
+              "1.5.4"
+            ],
+            [
+              "six",
+              "1.17.0"
+            ],
+            [
+              "slowapi",
+              "0.1.10"
+            ],
+            [
+              "sortedcontainers",
+              "2.4.0"
+            ],
+            [
+              "soupsieve",
+              "4.1"
+            ],
+            [
+              "starlette",
+              "1.7.0"
+            ],
+            [
+              "stevedore",
+              "5.9.1"
+            ],
+            [
+              "tomlkit",
+              "0.14.0"
+            ],
+            [
+              "tqdm",
+              "4.70.1"
+            ],
+            [
+              "twine",
+              "7.0.0"
+            ],
+            [
+              "typer",
+              "0.27.2"
+            ],
+            [
+              "types-PyYAML",
+              "6.0.12.20260906"
+            ],
+            [
+              "types-grpcio",
+              "1.84.0.20261021"
+            ],
+            [
+              "types-protobuf",
+              "6.32.1.20260221"
+            ],
+            [
+              "types-requests",
+              "2.33.0.20260906"
+            ],
+            [
+              "types-setuptools",
+              "84.2.0.20261104"
+            ],
+            [
+              "typing-inspection",
+              "0.4.4"
+            ],
+            [
+              "typing_extensions",
+              "4.16.0"
+            ],
+            [
+              "urllib3",
+              "2.8.0"
+            ],
+            [
+              "uvicorn",
+              "0.54.0"
+            ],
+            [
+              "virtualenv",
+              "21.15.1"
+            ],
+            [
+              "wrapt",
+              "2.5.0"
+            ],
+            [
+              "zipp",
+              "4.1.0"
+            ]
+          ],
+          "old": [
+            [
+              "Deprecated",
+              "1.3.1"
+            ],
+            [
+              "Jinja2",
+              "3.1.6"
+            ],
+            [
+              "MarkupSafe",
+              "3.0.4"
+            ],
+            [
+              "PyYAML",
+              "6.0.3"
+            ],
+            [
+              "Pygments",
+              "2.21.0"
+            ],
+            [
+              "SecretStorage",
+              "3.5.0"
+            ],
+            [
+              "annotated-doc",
+              "0.0.5"
+            ],
+            [
+              "annotated-types",
+              "0.8.0"
+            ],
+            [
+              "anyio",
+              "4.15.1"
+            ],
+            [
+              "asn1crypto",
+              "1.5.1"
+            ],
+            [
+              "backfire-kernel",
+              "0.1.3"
+            ],
+            [
+              "backports.tarfile",
+              "1.2.0"
+            ],
+            [
+              "bandit",
+              "1.9.4"
+            ],
+            [
+              "beautifulsoup4",
+              "4.15.0"
+            ],
+            [
+              "brotli",
+              "1.2.1"
+            ],
+            [
+              "build",
+              "1.6.1"
+            ],
+            [
+              "certifi",
+              "2026.10.23"
+            ],
+            [
+              "cffi",
+              "2.1.1"
+            ],
+            [
+              "cfgv",
+              "3.5.0"
+            ],
+            [
+              "charset-normalizer",
+              "3.5.2"
+            ],
+            [
+              "click",
+              "8.5.0"
+            ],
+            [
+              "coverage",
+              "7.16.2"
+            ],
+            [
+              "cryptography",
+              "50.0.2"
+            ],
+            [
+              "distlib",
+              "0.4.3"
+            ],
+            [
+              "docutils",
+              "0.23"
+            ],
+            [
+              "fastapi",
+              "0.142.2"
+            ],
+            [
+              "filelock",
+              "4.2.4"
+            ],
+            [
+              "fsspec",
+              "2026.6.0"
+            ],
+            [
+              "gradio",
+              "6.32.0"
+            ],
+            [
+              "gradio_client",
+              "2.7.2"
+            ],
+            [
+              "groovy",
+              "0.1.2"
+            ],
+            [
+              "grpcio",
+              "1.84.0"
+            ],
+            [
+              "grpcio-tools",
+              "1.81.1"
+            ],
+            [
+              "h11",
+              "0.16.0"
+            ],
+            [
+              "hf-gradio",
+              "0.4.1"
+            ],
+            [
+              "hf-xet",
+              "1.6.0"
+            ],
+            [
+              "httpcore",
+              "1.0.9"
+            ],
+            [
+              "httpx",
+              "0.28.1"
+            ],
+            [
+              "huggingface_hub",
+              "1.33.0"
+            ],
+            [
+              "hypothesis",
+              "6.168.3"
+            ],
+            [
+              "id",
+              "1.6.1"
+            ],
+            [
+              "identify",
+              "2.6.20"
+            ],
+            [
+              "idna",
+              "3.20"
+            ],
+            [
+              "importlib_metadata",
+              "9.0.1"
+            ],
+            [
+              "iniconfig",
+              "2.3.0"
+            ],
+            [
+              "jaraco.classes",
+              "3.4.0"
+            ],
+            [
+              "jaraco.context",
+              "6.1.2"
+            ],
+            [
+              "jaraco.functools",
+              "4.6.0"
+            ],
+            [
+              "jeepney",
+              "0.9.0"
+            ],
+            [
+              "keyring",
+              "25.7.0"
+            ],
+            [
+              "librt",
+              "0.16.0"
+            ],
+            [
+              "limits",
+              "5.8.0"
+            ],
+            [
+              "lxml",
+              "6.1.3"
+            ],
+            [
+              "lxml-stubs",
+              "0.5.1"
+            ],
+            [
+              "markdown-it-py",
+              "4.2.0"
+            ],
+            [
+              "maturin",
+              "1.15.0"
+            ],
+            [
+              "mdurl",
+              "0.1.2"
+            ],
+            [
+              "more-itertools",
+              "11.1.0"
+            ],
+            [
+              "mypy",
+              "1.20.2"
+            ],
+            [
+              "mypy_extensions",
+              "1.1.0"
+            ],
+            [
+              "nh3",
+              "0.3.7"
+            ],
+            [
+              "nodeenv",
+              "1.11.0"
+            ],
+            [
+              "numpy",
+              "2.4.6"
+            ],
+            [
+              "opentelemetry-api",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-sdk",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-semantic-conventions",
+              "0.66b2"
+            ],
+            [
+              "orjson",
+              "3.12.0"
+            ],
+            [
+              "packaging",
+              "26.3"
+            ],
+            [
+              "pandas",
+              "3.0.6"
+            ],
+            [
+              "pathspec",
+              "1.1.1"
+            ],
+            [
+              "pillow",
+              "13.0.0"
+            ],
+            [
+              "platformdirs",
+              "4.12.2"
+            ],
+            [
+              "pluggy",
+              "1.6.0"
+            ],
+            [
+              "pre_commit",
+              "4.6.2"
+            ],
+            [
+              "protobuf",
+              "6.33.6"
+            ],
+            [
+              "pycparser",
+              "3.0"
+            ],
+            [
+              "pydantic",
+              "2.12.5"
+            ],
+            [
+              "pydantic_core",
+              "2.41.5"
+            ],
+            [
+              "pydub",
+              "0.25.1"
+            ],
+            [
+              "pypdf",
+              "6.21.4"
+            ],
+            [
+              "pyproject_hooks",
+              "1.3.3"
+            ],
+            [
+              "pytest",
+              "9.1.1"
+            ],
+            [
+              "pytest-asyncio",
+              "1.4.0"
+            ],
+            [
+              "pytest-cov",
+              "7.1.0"
+            ],
+            [
+              "python-dateutil",
+              "2.9.0.post0"
+            ],
+            [
+              "python-discovery",
+              "1.6.1"
+            ],
+            [
+              "python-docx",
+              "1.2.0"
+            ],
+            [
+              "python-multipart",
+              "0.0.32"
+            ],
+            [
+              "pytz",
+              "2026.4"
+            ],
+            [
+              "readme_renderer",
+              "46.0"
+            ],
+            [
+              "requests",
+              "2.34.2"
+            ],
+            [
+              "requests-toolbelt",
+              "1.0.0"
+            ],
+            [
+              "rfc3986",
+              "2.0.0"
+            ],
+            [
+              "rich",
+              "14.3.4"
+            ],
+            [
+              "ruff",
+              "0.16.10"
+            ],
+            [
+              "safehttpx",
+              "0.1.7"
+            ],
+            [
+              "semantic-version",
+              "2.10.0"
+            ],
+            [
+              "setuptools",
+              "84.2.1"
+            ],
+            [
+              "shellingham",
+              "1.5.4"
+            ],
+            [
+              "six",
+              "1.17.0"
+            ],
+            [
+              "slowapi",
+              "0.1.10"
+            ],
+            [
+              "sortedcontainers",
+              "2.4.0"
+            ],
+            [
+              "soupsieve",
+              "4.1"
+            ],
+            [
+              "starlette",
+              "1.7.0"
+            ],
+            [
+              "stevedore",
+              "5.9.1"
+            ],
+            [
+              "tomlkit",
+              "0.14.0"
+            ],
+            [
+              "tqdm",
+              "4.70.1"
+            ],
+            [
+              "twine",
+              "7.0.0"
+            ],
+            [
+              "typer",
+              "0.27.2"
+            ],
+            [
+              "types-PyYAML",
+              "6.0.12.20260906"
+            ],
+            [
+              "types-grpcio",
+              "1.84.0.20261021"
+            ],
+            [
+              "types-protobuf",
+              "6.32.1.20260221"
+            ],
+            [
+              "types-requests",
+              "2.33.0.20260906"
+            ],
+            [
+              "types-setuptools",
+              "84.2.0.20261104"
+            ],
+            [
+              "typing-inspection",
+              "0.4.4"
+            ],
+            [
+              "typing_extensions",
+              "4.16.0"
+            ],
+            [
+              "urllib3",
+              "2.8.0"
+            ],
+            [
+              "uvicorn",
+              "0.54.0"
+            ],
+            [
+              "virtualenv",
+              "21.15.1"
+            ],
+            [
+              "wrapt",
+              "2.5.0"
+            ],
+            [
+              "zipp",
+              "4.1.0"
+            ]
+          ],
+          "path": "/environment/packages"
+        }
+      ],
+      "drops": [],
+      "evidence_digest": "767c575021bd7fc83d31e5bdbefd29ba6b086126833d50d9561a8f3232a70933",
+      "message_only": [],
+      "new_identity": "5036c7208f368eda08b302e1748d8605f48a325684d6d6d301f94938e6c6e227",
+      "new_preimage": {
+        "artefacts": {
+          "engine": {
+            "linux-x64": {
+              "archive": "224ca8be2d28841e7a382a27c51e74f4ed0aabe249a79294684e782363165948",
+              "binary": "ff9b2ac4362b81c68622ffb1730f7138eb269177d9846399c521a44c5daffb0e",
+              "token": "2cabb6a81cafa84b475fc852c20b6bad45955ec0f88063720a831495215f776b",
+              "tokenize": "79aa94ebe1761811ea9b2da2ada409a8cb9abd7c6eac241d0c181a36684bb609"
+            }
+          }
+        },
+        "compiler_command": [
+          "-I",
+          "-B",
+          "-m",
+          "mypy"
+        ],
+        "configuration": "[mypy]\nexplicit_package_bases = true\nmypy_path = src\npython_version = 3.11\nstrict = true\nwarn_unused_configs = true\nignore_missing_imports = false\nignore_errors = false\nfollow_imports = normal\ndisable_error_code = \ndisallow_any_generics = true\ndisallow_subclassing_any = true\ndisallow_untyped_calls = true\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ncheck_untyped_defs = true\ndisallow_untyped_decorators = true\nwarn_redundant_casts = true\nwarn_unused_ignores = true\nwarn_return_any = true\nimplicit_reexport = false\nstrict_equality = true\nstrict_bytes = true\nextra_checks = true\n\n[mypy-director_ai.voice.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.agentic.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.retrieval.knowledge]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.config]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.containment.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.guard_control.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai,director_ai._cli_bench,director_ai._cli_serve,director_ai._cli_verify,director_ai._server_helpers,director_ai._server_models,director_ai.cli,director_ai.compliance,director_ai.compliance.*,director_ai.core,director_ai.core.*,director_ai.core.actor,director_ai.core.agent,director_ai.core._device,director_ai.core._heuristics,director_ai.core.agent_identity,director_ai.core.agent_identity.*,director_ai.core.agent_preflight,director_ai.core.agent_preflight.*,director_ai.core.answer_bom,director_ai.core.answer_bom.*,director_ai.core.attribution,director_ai.core.attribution.*,director_ai.core.autopoietic,director_ai.core.autopoietic.*,director_ai.core.backends,director_ai.core.calibration,director_ai.core.calibration.*,director_ai.core.canary,director_ai.core.canary.*,director_ai.core.causal_verifier,director_ai.core.causal_verifier.*,director_ai.core.citation_grounding,director_ai.core.citation_grounding.*,director_ai.core.consensus,director_ai.core.consensus.*,director_ai.core.continual_adversarial,director_ai.core.continual_adversarial.*,director_ai.core.customer_model_factory,director_ai.core.customer_model_factory.*,director_ai.core.cyber_physical,director_ai.core.cyber_physical.*,director_ai.core.defense_genome,director_ai.core.defense_genome.*,director_ai.core.doc_chunker,director_ai.core.doc_parser,director_ai.core.doc_registry,director_ai.core.dp_rag,director_ai.core.dp_rag.*,director_ai.core.execution_rings,director_ai.core.execution_rings.*,director_ai.core.emergence_oracle,director_ai.core.emergence_oracle.*,director_ai.core.eval_trace,director_ai.core.eval_trace.*,director_ai.core.evaluation,director_ai.core.evaluation.*,director_ai.core.exceptions,director_ai.core.evidence_firewall,director_ai.core.evidence_firewall.*,director_ai.core.evidence_packet,director_ai.core.evidence_packet.*,director_ai.core.federated_dp,director_ai.core.federated_dp.*,director_ai.core.federated_privacy,director_ai.core.federated_privacy.*,director_ai.core.financial_services,director_ai.core.financial_services.*,director_ai.core.forecasting,director_ai.core.forecasting.*,director_ai.core.formal_verification,director_ai.core.formal_verification.*,director_ai.core.fuzzing,director_ai.core.fuzzing.*,director_ai.core.ingestion,director_ai.core.ingestion.*,director_ai.core.interpretability,director_ai.core.interpretability.*,director_ai.core.irreversibility,director_ai.core.irreversibility.*,director_ai.core.knowledge,director_ai.core.knowledge_graph,director_ai.core.knowledge_graph.*,director_ai.core.labelling_cockpit,director_ai.core.labelling_cockpit.*,director_ai.core.license,director_ai.core.mandatory,director_ai.core.memory,director_ai.core.memory.*,director_ai.core.meta_guard,director_ai.core.meta_guard.*,director_ai.core.metrics,director_ai.core.multi_scale_alignment,director_ai.core.multi_scale_alignment.*,director_ai.core.multimodal_guard,director_ai.core.multimodal_guard.*,director_ai.core.neuro_symbolic,director_ai.core.neuro_symbolic.*,director_ai.core.observability,director_ai.core.observability.*,director_ai.core.ontology,director_ai.core.ontology.*,director_ai.core.otel,director_ai.core.policy,director_ai.core.policy_compiler,director_ai.core.policy_compiler.*,director_ai.core.provenance,director_ai.core.provenance.*,director_ai.core.rasp,director_ai.core.rasp.*,director_ai.core.retrieval,director_ai.core.retrieval.*,director_ai.core.risk_threshold,director_ai.core.risk_threshold.*,director_ai.core.routing,director_ai.core.routing.*,director_ai.core.runtime,director_ai.core.runtime.*,director_ai.core.safety,director_ai.core.safety.*,director_ai.core.safety_event,director_ai.core.safety_protocol,director_ai.core.scoring,director_ai.core.scoring.*,director_ai.core.secrets,director_ai.core.self_evolving,director_ai.core.self_evolving.*,director_ai.core.self_healing,director_ai.core.self_healing.*,director_ai.core.stats,director_ai.core.streaming_repair,director_ai.core.streaming_repair.*,director_ai.core.sustainability,director_ai.core.sustainability.*,director_ai.core.swarm_coherence,director_ai.core.swarm_coherence.*,director_ai.core.swarm_economics,director_ai.core.swarm_economics.*,director_ai.core.swarm_equilibrium,director_ai.core.swarm_equilibrium.*,director_ai.core.symbolic_chain,director_ai.core.symbolic_chain.*,director_ai.core.temporal_consistency,director_ai.core.temporal_consistency.*,director_ai.core.temporal_logic,director_ai.core.temporal_logic.*,director_ai.core.tenant,director_ai.core.text_overlap,director_ai.core.threat_intel,director_ai.core.threat_intel.*,director_ai.core.trajectory,director_ai.core.trajectory.*,director_ai.core.trace_safe,director_ai.core.trace_safe.*,director_ai.core.types,director_ai.core.vector_store,director_ai.core.verification,director_ai.core.verification.*,director_ai.core.zk_attestation,director_ai.core.zk_attestation.*,director_ai.enterprise,director_ai.enterprise.*,director_ai.grpc_scoring,director_ai.grpc_server,director_ai.guard,director_ai.integrations,director_ai.integrations.*,director_ai.proto,director_ai.proto.*,director_ai.agentic,director_ai.agentic.*,director_ai.ci_gate,director_ai._cli_gate,director_ai._cli_production,director_ai._cli_train,director_ai.interlock,director_ai.lite,director_ai.middleware,director_ai.middleware.*,director_ai.testing,director_ai.testing.*,director_ai.ui,director_ai.ui.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.finetune_api,director_ai.knowledge_api,director_ai.proxy,director_ai.server]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.edge.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.ml_bom.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.output_integrity.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.output_trust.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.middleware.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.ui.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.director_pb2]\nignore_errors = true\n\n[mypy-director_ai.director_pb2_grpc]\nignore_errors = true\n\n[mypy-director_ai.proto.director.v1.director_pb2,director_ai.proto.director.v1.director_pb2_grpc]\nignore_errors = true\n\n[mypy-benchmarks.*]\nignore_errors = false\ndisable_error_code = \n\n[mypy-benchmarks.wasm_overhead_bench]\nignore_errors = false\ndisable_error_code = \n\n[mypy-anthropic,asn1crypto,asn1crypto.*,azure.*,backfire_kernel,boto3,chromadb,chromadb.*,crewai,crewai.*,datasets,deepgram,detoxify,elevenlabs.*,elasticsearch,faiss,google,google.cloud,google.cloud.*,googleapiclient.*,gradio,grpc,grpc_reflection.*,guardrails.*,haystack,haystack.*,huggingface_hub,hvac,langchain_core.*,minicheck,minicheck.*,nltk.*,notion_client,onnx,onnxruntime,onnxruntime.*,open_clip,openai,opentelemetry,peft,PIL,pinecone,presidio_analyzer,psycopg2,psycopg2.*,qdrant_client,qdrant_client.*,ragatouille,redis,carla,mujoco,rclpy,rclpy.*,scpn_studio_platform,scpn_studio_platform.*,sentence_transformers,sklearn,sklearn.*,slowapi,slowapi.*,torch,torch.*,transformers,uvicorn,weasyprint,weaviate,z3]\nignore_missing_imports = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-benchmarks.halueval_eval]\nignore_errors = false\ndisable_error_code = \n\n",
+        "configuration_hashes": {
+          "pyproject.toml": "0e12000370928db7cd5f77ff6c86b88f1ab807acc130adf40f26295e4d952f4e",
+          "requirements/ci-dev.txt": "d159d38dcc48de44594c6d28304ee96978f38c442feda8c7f0b840e6751bc5f9",
+          "requirements/ci-types.txt": "bccdee4b83a695a5e8cf179da59c3016a577230c1e2ab9f51696ac10cdd96b1a",
+          "requirements/quality-protobuf.txt": "3b7654e1ed5418a201d26bde579c228f91eb7b45d6e58932737ef7e909024139"
+        },
+        "engine": [
+          "8dc2a6e043e6c2678fc4ee7d9f240af549d2684aa5d03d56325ef9ac0e4bfbef",
+          "158a499353f99020f943eed44d481b2aef883b0e2214f6447ab85db073266e6f",
+          "81472e6c348a9f60f3e86d8e9b97b0b4745773bd8a132dda73506144caa7fce5"
+        ],
+        "environment": {
+          "isolated": true,
+          "packages": [
+            [
+              "Deprecated",
+              "1.3.1"
+            ],
+            [
+              "Jinja2",
+              "3.1.6"
+            ],
+            [
+              "MarkupSafe",
+              "3.0.4"
+            ],
+            [
+              "PyYAML",
+              "6.0.3"
+            ],
+            [
+              "Pygments",
+              "2.21.0"
+            ],
+            [
+              "SecretStorage",
+              "3.5.0"
+            ],
+            [
+              "annotated-doc",
+              "0.0.5"
+            ],
+            [
+              "annotated-types",
+              "0.8.0"
+            ],
+            [
+              "anyio",
+              "4.15.1"
+            ],
+            [
+              "asn1crypto",
+              "1.5.1"
+            ],
+            [
+              "backfire-kernel",
+              "0.1.3"
+            ],
+            [
+              "backports.tarfile",
+              "1.2.0"
+            ],
+            [
+              "bandit",
+              "1.9.4"
+            ],
+            [
+              "beautifulsoup4",
+              "4.15.0"
+            ],
+            [
+              "brotli",
+              "1.2.1"
+            ],
+            [
+              "build",
+              "1.6.1"
+            ],
+            [
+              "certifi",
+              "2026.10.23"
+            ],
+            [
+              "cffi",
+              "2.1.1"
+            ],
+            [
+              "cfgv",
+              "3.5.0"
+            ],
+            [
+              "charset-normalizer",
+              "3.5.2"
+            ],
+            [
+              "click",
+              "8.5.0"
+            ],
+            [
+              "coverage",
+              "7.16.2"
+            ],
+            [
+              "cryptography",
+              "50.0.2"
+            ],
+            [
+              "distlib",
+              "0.4.3"
+            ],
+            [
+              "docutils",
+              "0.23"
+            ],
+            [
+              "fastapi",
+              "0.142.2"
+            ],
+            [
+              "filelock",
+              "4.3.3"
+            ],
+            [
+              "fsspec",
+              "2026.6.0"
+            ],
+            [
+              "gradio",
+              "6.32.0"
+            ],
+            [
+              "gradio_client",
+              "2.7.2"
+            ],
+            [
+              "groovy",
+              "0.1.2"
+            ],
+            [
+              "grpcio",
+              "1.84.0"
+            ],
+            [
+              "grpcio-tools",
+              "1.81.1"
+            ],
+            [
+              "h11",
+              "0.16.0"
+            ],
+            [
+              "hf-gradio",
+              "0.4.1"
+            ],
+            [
+              "hf-xet",
+              "1.6.0"
+            ],
+            [
+              "httpcore",
+              "1.0.9"
+            ],
+            [
+              "httpx",
+              "0.28.1"
+            ],
+            [
+              "huggingface_hub",
+              "1.33.0"
+            ],
+            [
+              "hypothesis",
+              "6.168.3"
+            ],
+            [
+              "id",
+              "1.6.1"
+            ],
+            [
+              "identify",
+              "2.6.20"
+            ],
+            [
+              "idna",
+              "3.20"
+            ],
+            [
+              "importlib_metadata",
+              "9.0.1"
+            ],
+            [
+              "iniconfig",
+              "2.3.0"
+            ],
+            [
+              "jaraco.classes",
+              "3.4.0"
+            ],
+            [
+              "jaraco.context",
+              "6.1.2"
+            ],
+            [
+              "jaraco.functools",
+              "4.6.0"
+            ],
+            [
+              "jeepney",
+              "0.9.0"
+            ],
+            [
+              "keyring",
+              "25.7.0"
+            ],
+            [
+              "librt",
+              "0.16.0"
+            ],
+            [
+              "limits",
+              "5.8.0"
+            ],
+            [
+              "lxml",
+              "6.1.3"
+            ],
+            [
+              "lxml-stubs",
+              "0.5.1"
+            ],
+            [
+              "markdown-it-py",
+              "4.2.0"
+            ],
+            [
+              "maturin",
+              "1.15.0"
+            ],
+            [
+              "mdurl",
+              "0.1.2"
+            ],
+            [
+              "more-itertools",
+              "11.1.0"
+            ],
+            [
+              "mypy",
+              "1.20.2"
+            ],
+            [
+              "mypy_extensions",
+              "1.1.0"
+            ],
+            [
+              "nh3",
+              "0.3.7"
+            ],
+            [
+              "nodeenv",
+              "1.11.0"
+            ],
+            [
+              "numpy",
+              "2.4.6"
+            ],
+            [
+              "opentelemetry-api",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-sdk",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-semantic-conventions",
+              "0.66b2"
+            ],
+            [
+              "orjson",
+              "3.12.0"
+            ],
+            [
+              "packaging",
+              "26.3"
+            ],
+            [
+              "pandas",
+              "3.0.6"
+            ],
+            [
+              "pathspec",
+              "1.1.1"
+            ],
+            [
+              "pillow",
+              "13.0.0"
+            ],
+            [
+              "platformdirs",
+              "4.12.2"
+            ],
+            [
+              "pluggy",
+              "1.6.0"
+            ],
+            [
+              "pre_commit",
+              "4.6.2"
+            ],
+            [
+              "protobuf",
+              "6.33.6"
+            ],
+            [
+              "pycparser",
+              "3.0"
+            ],
+            [
+              "pydantic",
+              "2.12.5"
+            ],
+            [
+              "pydantic_core",
+              "2.41.5"
+            ],
+            [
+              "pydub",
+              "0.25.1"
+            ],
+            [
+              "pypdf",
+              "6.21.4"
+            ],
+            [
+              "pyproject_hooks",
+              "1.3.3"
+            ],
+            [
+              "pytest",
+              "9.1.1"
+            ],
+            [
+              "pytest-asyncio",
+              "1.4.0"
+            ],
+            [
+              "pytest-cov",
+              "7.1.0"
+            ],
+            [
+              "python-dateutil",
+              "2.9.0.post0"
+            ],
+            [
+              "python-discovery",
+              "1.6.1"
+            ],
+            [
+              "python-docx",
+              "1.2.0"
+            ],
+            [
+              "python-multipart",
+              "0.0.32"
+            ],
+            [
+              "pytz",
+              "2026.4"
+            ],
+            [
+              "readme_renderer",
+              "46.0"
+            ],
+            [
+              "requests",
+              "2.34.2"
+            ],
+            [
+              "requests-toolbelt",
+              "1.0.0"
+            ],
+            [
+              "rfc3986",
+              "2.0.0"
+            ],
+            [
+              "rich",
+              "14.3.4"
+            ],
+            [
+              "ruff",
+              "0.16.10"
+            ],
+            [
+              "safehttpx",
+              "0.1.7"
+            ],
+            [
+              "semantic-version",
+              "2.10.0"
+            ],
+            [
+              "setuptools",
+              "84.2.1"
+            ],
+            [
+              "shellingham",
+              "1.5.4"
+            ],
+            [
+              "six",
+              "1.17.0"
+            ],
+            [
+              "slowapi",
+              "0.1.10"
+            ],
+            [
+              "sortedcontainers",
+              "2.4.0"
+            ],
+            [
+              "soupsieve",
+              "4.1"
+            ],
+            [
+              "starlette",
+              "1.7.0"
+            ],
+            [
+              "stevedore",
+              "5.9.1"
+            ],
+            [
+              "tomlkit",
+              "0.14.0"
+            ],
+            [
+              "tqdm",
+              "4.70.1"
+            ],
+            [
+              "twine",
+              "7.0.0"
+            ],
+            [
+              "typer",
+              "0.27.2"
+            ],
+            [
+              "types-PyYAML",
+              "6.0.12.20260906"
+            ],
+            [
+              "types-grpcio",
+              "1.84.0.20261021"
+            ],
+            [
+              "types-protobuf",
+              "6.32.1.20260221"
+            ],
+            [
+              "types-requests",
+              "2.33.0.20260906"
+            ],
+            [
+              "types-setuptools",
+              "84.2.0.20261104"
+            ],
+            [
+              "typing-inspection",
+              "0.4.4"
+            ],
+            [
+              "typing_extensions",
+              "4.16.0"
+            ],
+            [
+              "urllib3",
+              "2.8.0"
+            ],
+            [
+              "uvicorn",
+              "0.54.0"
+            ],
+            [
+              "virtualenv",
+              "21.15.1"
+            ],
+            [
+              "wrapt",
+              "2.5.0"
+            ],
+            [
+              "zipp",
+              "4.1.0"
+            ]
+          ],
+          "python": [
+            3,
+            11,
+            17
+          ],
+          "search_path": [
+            [
+              "repository",
+              "."
+            ],
+            [
+              "repository",
+              "src"
+            ],
+            [
+              "repository",
+              "packages"
+            ],
+            [
+              "environment",
+              "lib/python3.11/site-packages"
+            ],
+            [
+              "environment",
+              "lib/python3.11/site-packages"
+            ]
+          ]
+        },
+        "flags": [
+          "--strict",
+          "--python-version=3.11",
+          "--no-incremental",
+          "--output=json",
+          "--no-error-summary",
+          "--no-color-output"
+        ],
+        "generated_modules": [
+          "director_ai.director_pb2",
+          "director_ai.director_pb2_grpc",
+          "director_ai.proto.director.v1.director_pb2",
+          "director_ai.proto.director.v1.director_pb2_grpc"
+        ],
+        "generated_paths": [
+          "src/director_ai/director_pb2.py",
+          "src/director_ai/director_pb2_grpc.py",
+          "src/director_ai/proto/director/v1/director_pb2.py",
+          "src/director_ai/proto/director/v1/director_pb2_grpc.py",
+          "src/director_ai/proto/director/v1/director_pb2.pyi"
+        ],
+        "import_roots": [
+          "src",
+          "packages"
+        ],
+        "profile": "python-types",
+        "snapshot_schema": "quality-ratchet.snapshot.v2",
+        "source_roots": [
+          "src",
+          "tests",
+          "packages",
+          "tools",
+          "scripts",
+          "benchmarks",
+          "examples",
+          "notebooks",
+          "training",
+          "demo",
+          "discord-bot",
+          "gpu_deploy",
+          "director_guard",
+          "formal",
+          "docs"
+        ]
+      },
+      "old_identity": "e0e879a04f24333cd49da3e7c5a476b3856e430289de9e38c06464ec8590f9dd",
+      "old_preimage": {
+        "artefacts": {
+          "engine": {
+            "linux-x64": {
+              "archive": "224ca8be2d28841e7a382a27c51e74f4ed0aabe249a79294684e782363165948",
+              "binary": "ff9b2ac4362b81c68622ffb1730f7138eb269177d9846399c521a44c5daffb0e",
+              "token": "2cabb6a81cafa84b475fc852c20b6bad45955ec0f88063720a831495215f776b",
+              "tokenize": "79aa94ebe1761811ea9b2da2ada409a8cb9abd7c6eac241d0c181a36684bb609"
+            }
+          }
+        },
+        "compiler_command": [
+          "-I",
+          "-B",
+          "-m",
+          "mypy"
+        ],
+        "configuration": "[mypy]\nexplicit_package_bases = true\nmypy_path = src\npython_version = 3.11\nstrict = true\nwarn_unused_configs = true\nignore_missing_imports = false\nignore_errors = false\nfollow_imports = normal\ndisable_error_code = \ndisallow_any_generics = true\ndisallow_subclassing_any = true\ndisallow_untyped_calls = true\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ncheck_untyped_defs = true\ndisallow_untyped_decorators = true\nwarn_redundant_casts = true\nwarn_unused_ignores = true\nwarn_return_any = true\nimplicit_reexport = false\nstrict_equality = true\nstrict_bytes = true\nextra_checks = true\n\n[mypy-director_ai.voice.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.agentic.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.retrieval.knowledge]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.config]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.containment.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.guard_control.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai,director_ai._cli_bench,director_ai._cli_serve,director_ai._cli_verify,director_ai._server_helpers,director_ai._server_models,director_ai.cli,director_ai.compliance,director_ai.compliance.*,director_ai.core,director_ai.core.*,director_ai.core.actor,director_ai.core.agent,director_ai.core._device,director_ai.core._heuristics,director_ai.core.agent_identity,director_ai.core.agent_identity.*,director_ai.core.agent_preflight,director_ai.core.agent_preflight.*,director_ai.core.answer_bom,director_ai.core.answer_bom.*,director_ai.core.attribution,director_ai.core.attribution.*,director_ai.core.autopoietic,director_ai.core.autopoietic.*,director_ai.core.backends,director_ai.core.calibration,director_ai.core.calibration.*,director_ai.core.canary,director_ai.core.canary.*,director_ai.core.causal_verifier,director_ai.core.causal_verifier.*,director_ai.core.citation_grounding,director_ai.core.citation_grounding.*,director_ai.core.consensus,director_ai.core.consensus.*,director_ai.core.continual_adversarial,director_ai.core.continual_adversarial.*,director_ai.core.customer_model_factory,director_ai.core.customer_model_factory.*,director_ai.core.cyber_physical,director_ai.core.cyber_physical.*,director_ai.core.defense_genome,director_ai.core.defense_genome.*,director_ai.core.doc_chunker,director_ai.core.doc_parser,director_ai.core.doc_registry,director_ai.core.dp_rag,director_ai.core.dp_rag.*,director_ai.core.execution_rings,director_ai.core.execution_rings.*,director_ai.core.emergence_oracle,director_ai.core.emergence_oracle.*,director_ai.core.eval_trace,director_ai.core.eval_trace.*,director_ai.core.evaluation,director_ai.core.evaluation.*,director_ai.core.exceptions,director_ai.core.evidence_firewall,director_ai.core.evidence_firewall.*,director_ai.core.evidence_packet,director_ai.core.evidence_packet.*,director_ai.core.federated_dp,director_ai.core.federated_dp.*,director_ai.core.federated_privacy,director_ai.core.federated_privacy.*,director_ai.core.financial_services,director_ai.core.financial_services.*,director_ai.core.forecasting,director_ai.core.forecasting.*,director_ai.core.formal_verification,director_ai.core.formal_verification.*,director_ai.core.fuzzing,director_ai.core.fuzzing.*,director_ai.core.ingestion,director_ai.core.ingestion.*,director_ai.core.interpretability,director_ai.core.interpretability.*,director_ai.core.irreversibility,director_ai.core.irreversibility.*,director_ai.core.knowledge,director_ai.core.knowledge_graph,director_ai.core.knowledge_graph.*,director_ai.core.labelling_cockpit,director_ai.core.labelling_cockpit.*,director_ai.core.license,director_ai.core.mandatory,director_ai.core.memory,director_ai.core.memory.*,director_ai.core.meta_guard,director_ai.core.meta_guard.*,director_ai.core.metrics,director_ai.core.multi_scale_alignment,director_ai.core.multi_scale_alignment.*,director_ai.core.multimodal_guard,director_ai.core.multimodal_guard.*,director_ai.core.neuro_symbolic,director_ai.core.neuro_symbolic.*,director_ai.core.observability,director_ai.core.observability.*,director_ai.core.ontology,director_ai.core.ontology.*,director_ai.core.otel,director_ai.core.policy,director_ai.core.policy_compiler,director_ai.core.policy_compiler.*,director_ai.core.provenance,director_ai.core.provenance.*,director_ai.core.rasp,director_ai.core.rasp.*,director_ai.core.retrieval,director_ai.core.retrieval.*,director_ai.core.risk_threshold,director_ai.core.risk_threshold.*,director_ai.core.routing,director_ai.core.routing.*,director_ai.core.runtime,director_ai.core.runtime.*,director_ai.core.safety,director_ai.core.safety.*,director_ai.core.safety_event,director_ai.core.safety_protocol,director_ai.core.scoring,director_ai.core.scoring.*,director_ai.core.secrets,director_ai.core.self_evolving,director_ai.core.self_evolving.*,director_ai.core.self_healing,director_ai.core.self_healing.*,director_ai.core.stats,director_ai.core.streaming_repair,director_ai.core.streaming_repair.*,director_ai.core.sustainability,director_ai.core.sustainability.*,director_ai.core.swarm_coherence,director_ai.core.swarm_coherence.*,director_ai.core.swarm_economics,director_ai.core.swarm_economics.*,director_ai.core.swarm_equilibrium,director_ai.core.swarm_equilibrium.*,director_ai.core.symbolic_chain,director_ai.core.symbolic_chain.*,director_ai.core.temporal_consistency,director_ai.core.temporal_consistency.*,director_ai.core.temporal_logic,director_ai.core.temporal_logic.*,director_ai.core.tenant,director_ai.core.text_overlap,director_ai.core.threat_intel,director_ai.core.threat_intel.*,director_ai.core.trajectory,director_ai.core.trajectory.*,director_ai.core.trace_safe,director_ai.core.trace_safe.*,director_ai.core.types,director_ai.core.vector_store,director_ai.core.verification,director_ai.core.verification.*,director_ai.core.zk_attestation,director_ai.core.zk_attestation.*,director_ai.enterprise,director_ai.enterprise.*,director_ai.grpc_scoring,director_ai.grpc_server,director_ai.guard,director_ai.integrations,director_ai.integrations.*,director_ai.proto,director_ai.proto.*,director_ai.agentic,director_ai.agentic.*,director_ai.ci_gate,director_ai._cli_gate,director_ai._cli_production,director_ai._cli_train,director_ai.interlock,director_ai.lite,director_ai.middleware,director_ai.middleware.*,director_ai.testing,director_ai.testing.*,director_ai.ui,director_ai.ui.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.finetune_api,director_ai.knowledge_api,director_ai.proxy,director_ai.server]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.edge.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.ml_bom.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.output_integrity.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.output_trust.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.middleware.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.ui.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.director_pb2]\nignore_errors = true\n\n[mypy-director_ai.director_pb2_grpc]\nignore_errors = true\n\n[mypy-director_ai.proto.director.v1.director_pb2,director_ai.proto.director.v1.director_pb2_grpc]\nignore_errors = true\n\n[mypy-benchmarks.*]\nignore_errors = false\ndisable_error_code = \n\n[mypy-benchmarks.wasm_overhead_bench]\nignore_errors = false\ndisable_error_code = \n\n[mypy-anthropic,asn1crypto,asn1crypto.*,azure.*,backfire_kernel,boto3,chromadb,chromadb.*,crewai,crewai.*,datasets,deepgram,detoxify,elevenlabs.*,elasticsearch,faiss,google,google.cloud,google.cloud.*,googleapiclient.*,gradio,grpc,grpc_reflection.*,guardrails.*,haystack,haystack.*,huggingface_hub,hvac,langchain_core.*,minicheck,minicheck.*,nltk.*,notion_client,onnx,onnxruntime,onnxruntime.*,open_clip,openai,opentelemetry,peft,PIL,pinecone,presidio_analyzer,psycopg2,psycopg2.*,qdrant_client,qdrant_client.*,ragatouille,redis,carla,mujoco,rclpy,rclpy.*,scpn_studio_platform,scpn_studio_platform.*,sentence_transformers,sklearn,sklearn.*,slowapi,slowapi.*,torch,torch.*,transformers,uvicorn,weasyprint,weaviate,z3]\nignore_missing_imports = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-benchmarks.halueval_eval]\nignore_errors = false\ndisable_error_code = \n\n",
+        "configuration_hashes": {
+          "pyproject.toml": "0e12000370928db7cd5f77ff6c86b88f1ab807acc130adf40f26295e4d952f4e",
+          "requirements/ci-dev.txt": "d159d38dcc48de44594c6d28304ee96978f38c442feda8c7f0b840e6751bc5f9",
+          "requirements/ci-types.txt": "bccdee4b83a695a5e8cf179da59c3016a577230c1e2ab9f51696ac10cdd96b1a",
+          "requirements/quality-protobuf.txt": "3b7654e1ed5418a201d26bde579c228f91eb7b45d6e58932737ef7e909024139"
+        },
+        "engine": [
+          "8dc2a6e043e6c2678fc4ee7d9f240af549d2684aa5d03d56325ef9ac0e4bfbef",
+          "158a499353f99020f943eed44d481b2aef883b0e2214f6447ab85db073266e6f",
+          "81472e6c348a9f60f3e86d8e9b97b0b4745773bd8a132dda73506144caa7fce5"
+        ],
+        "environment": {
+          "isolated": true,
+          "packages": [
+            [
+              "Deprecated",
+              "1.3.1"
+            ],
+            [
+              "Jinja2",
+              "3.1.6"
+            ],
+            [
+              "MarkupSafe",
+              "3.0.4"
+            ],
+            [
+              "PyYAML",
+              "6.0.3"
+            ],
+            [
+              "Pygments",
+              "2.21.0"
+            ],
+            [
+              "SecretStorage",
+              "3.5.0"
+            ],
+            [
+              "annotated-doc",
+              "0.0.5"
+            ],
+            [
+              "annotated-types",
+              "0.8.0"
+            ],
+            [
+              "anyio",
+              "4.15.1"
+            ],
+            [
+              "asn1crypto",
+              "1.5.1"
+            ],
+            [
+              "backfire-kernel",
+              "0.1.3"
+            ],
+            [
+              "backports.tarfile",
+              "1.2.0"
+            ],
+            [
+              "bandit",
+              "1.9.4"
+            ],
+            [
+              "beautifulsoup4",
+              "4.15.0"
+            ],
+            [
+              "brotli",
+              "1.2.1"
+            ],
+            [
+              "build",
+              "1.6.1"
+            ],
+            [
+              "certifi",
+              "2026.10.23"
+            ],
+            [
+              "cffi",
+              "2.1.1"
+            ],
+            [
+              "cfgv",
+              "3.5.0"
+            ],
+            [
+              "charset-normalizer",
+              "3.5.2"
+            ],
+            [
+              "click",
+              "8.5.0"
+            ],
+            [
+              "coverage",
+              "7.16.2"
+            ],
+            [
+              "cryptography",
+              "50.0.2"
+            ],
+            [
+              "distlib",
+              "0.4.3"
+            ],
+            [
+              "docutils",
+              "0.23"
+            ],
+            [
+              "fastapi",
+              "0.142.2"
+            ],
+            [
+              "filelock",
+              "4.2.4"
+            ],
+            [
+              "fsspec",
+              "2026.6.0"
+            ],
+            [
+              "gradio",
+              "6.32.0"
+            ],
+            [
+              "gradio_client",
+              "2.7.2"
+            ],
+            [
+              "groovy",
+              "0.1.2"
+            ],
+            [
+              "grpcio",
+              "1.84.0"
+            ],
+            [
+              "grpcio-tools",
+              "1.81.1"
+            ],
+            [
+              "h11",
+              "0.16.0"
+            ],
+            [
+              "hf-gradio",
+              "0.4.1"
+            ],
+            [
+              "hf-xet",
+              "1.6.0"
+            ],
+            [
+              "httpcore",
+              "1.0.9"
+            ],
+            [
+              "httpx",
+              "0.28.1"
+            ],
+            [
+              "huggingface_hub",
+              "1.33.0"
+            ],
+            [
+              "hypothesis",
+              "6.168.3"
+            ],
+            [
+              "id",
+              "1.6.1"
+            ],
+            [
+              "identify",
+              "2.6.20"
+            ],
+            [
+              "idna",
+              "3.20"
+            ],
+            [
+              "importlib_metadata",
+              "9.0.1"
+            ],
+            [
+              "iniconfig",
+              "2.3.0"
+            ],
+            [
+              "jaraco.classes",
+              "3.4.0"
+            ],
+            [
+              "jaraco.context",
+              "6.1.2"
+            ],
+            [
+              "jaraco.functools",
+              "4.6.0"
+            ],
+            [
+              "jeepney",
+              "0.9.0"
+            ],
+            [
+              "keyring",
+              "25.7.0"
+            ],
+            [
+              "librt",
+              "0.16.0"
+            ],
+            [
+              "limits",
+              "5.8.0"
+            ],
+            [
+              "lxml",
+              "6.1.3"
+            ],
+            [
+              "lxml-stubs",
+              "0.5.1"
+            ],
+            [
+              "markdown-it-py",
+              "4.2.0"
+            ],
+            [
+              "maturin",
+              "1.15.0"
+            ],
+            [
+              "mdurl",
+              "0.1.2"
+            ],
+            [
+              "more-itertools",
+              "11.1.0"
+            ],
+            [
+              "mypy",
+              "1.20.2"
+            ],
+            [
+              "mypy_extensions",
+              "1.1.0"
+            ],
+            [
+              "nh3",
+              "0.3.7"
+            ],
+            [
+              "nodeenv",
+              "1.11.0"
+            ],
+            [
+              "numpy",
+              "2.4.6"
+            ],
+            [
+              "opentelemetry-api",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-sdk",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-semantic-conventions",
+              "0.66b2"
+            ],
+            [
+              "orjson",
+              "3.12.0"
+            ],
+            [
+              "packaging",
+              "26.3"
+            ],
+            [
+              "pandas",
+              "3.0.6"
+            ],
+            [
+              "pathspec",
+              "1.1.1"
+            ],
+            [
+              "pillow",
+              "13.0.0"
+            ],
+            [
+              "platformdirs",
+              "4.12.2"
+            ],
+            [
+              "pluggy",
+              "1.6.0"
+            ],
+            [
+              "pre_commit",
+              "4.6.2"
+            ],
+            [
+              "protobuf",
+              "6.33.6"
+            ],
+            [
+              "pycparser",
+              "3.0"
+            ],
+            [
+              "pydantic",
+              "2.12.5"
+            ],
+            [
+              "pydantic_core",
+              "2.41.5"
+            ],
+            [
+              "pydub",
+              "0.25.1"
+            ],
+            [
+              "pypdf",
+              "6.21.4"
+            ],
+            [
+              "pyproject_hooks",
+              "1.3.3"
+            ],
+            [
+              "pytest",
+              "9.1.1"
+            ],
+            [
+              "pytest-asyncio",
+              "1.4.0"
+            ],
+            [
+              "pytest-cov",
+              "7.1.0"
+            ],
+            [
+              "python-dateutil",
+              "2.9.0.post0"
+            ],
+            [
+              "python-discovery",
+              "1.6.1"
+            ],
+            [
+              "python-docx",
+              "1.2.0"
+            ],
+            [
+              "python-multipart",
+              "0.0.32"
+            ],
+            [
+              "pytz",
+              "2026.4"
+            ],
+            [
+              "readme_renderer",
+              "46.0"
+            ],
+            [
+              "requests",
+              "2.34.2"
+            ],
+            [
+              "requests-toolbelt",
+              "1.0.0"
+            ],
+            [
+              "rfc3986",
+              "2.0.0"
+            ],
+            [
+              "rich",
+              "14.3.4"
+            ],
+            [
+              "ruff",
+              "0.16.10"
+            ],
+            [
+              "safehttpx",
+              "0.1.7"
+            ],
+            [
+              "semantic-version",
+              "2.10.0"
+            ],
+            [
+              "setuptools",
+              "84.2.1"
+            ],
+            [
+              "shellingham",
+              "1.5.4"
+            ],
+            [
+              "six",
+              "1.17.0"
+            ],
+            [
+              "slowapi",
+              "0.1.10"
+            ],
+            [
+              "sortedcontainers",
+              "2.4.0"
+            ],
+            [
+              "soupsieve",
+              "4.1"
+            ],
+            [
+              "starlette",
+              "1.7.0"
+            ],
+            [
+              "stevedore",
+              "5.9.1"
+            ],
+            [
+              "tomlkit",
+              "0.14.0"
+            ],
+            [
+              "tqdm",
+              "4.70.1"
+            ],
+            [
+              "twine",
+              "7.0.0"
+            ],
+            [
+              "typer",
+              "0.27.2"
+            ],
+            [
+              "types-PyYAML",
+              "6.0.12.20260906"
+            ],
+            [
+              "types-grpcio",
+              "1.84.0.20261021"
+            ],
+            [
+              "types-protobuf",
+              "6.32.1.20260221"
+            ],
+            [
+              "types-requests",
+              "2.33.0.20260906"
+            ],
+            [
+              "types-setuptools",
+              "84.2.0.20261104"
+            ],
+            [
+              "typing-inspection",
+              "0.4.4"
+            ],
+            [
+              "typing_extensions",
+              "4.16.0"
+            ],
+            [
+              "urllib3",
+              "2.8.0"
+            ],
+            [
+              "uvicorn",
+              "0.54.0"
+            ],
+            [
+              "virtualenv",
+              "21.15.1"
+            ],
+            [
+              "wrapt",
+              "2.5.0"
+            ],
+            [
+              "zipp",
+              "4.1.0"
+            ]
+          ],
+          "python": [
+            3,
+            11,
+            17
+          ],
+          "search_path": [
+            [
+              "repository",
+              "."
+            ],
+            [
+              "repository",
+              "src"
+            ],
+            [
+              "repository",
+              "packages"
+            ],
+            [
+              "environment",
+              "lib/python3.11/site-packages"
+            ],
+            [
+              "environment",
+              "lib/python3.11/site-packages"
+            ]
+          ]
+        },
+        "flags": [
+          "--strict",
+          "--python-version=3.11",
+          "--no-incremental",
+          "--output=json",
+          "--no-error-summary",
+          "--no-color-output"
+        ],
+        "generated_modules": [
+          "director_ai.director_pb2",
+          "director_ai.director_pb2_grpc",
+          "director_ai.proto.director.v1.director_pb2",
+          "director_ai.proto.director.v1.director_pb2_grpc"
+        ],
+        "generated_paths": [
+          "src/director_ai/director_pb2.py",
+          "src/director_ai/director_pb2_grpc.py",
+          "src/director_ai/proto/director/v1/director_pb2.py",
+          "src/director_ai/proto/director/v1/director_pb2_grpc.py",
+          "src/director_ai/proto/director/v1/director_pb2.pyi"
+        ],
+        "import_roots": [
+          "src",
+          "packages"
+        ],
+        "profile": "python-types",
+        "snapshot_schema": "quality-ratchet.snapshot.v2",
+        "source_roots": [
+          "src",
+          "tests",
+          "packages",
+          "tools",
+          "scripts",
+          "benchmarks",
+          "examples",
+          "notebooks",
+          "training",
+          "demo",
+          "discord-bot",
+          "gpu_deploy",
+          "director_guard",
+          "formal",
+          "docs"
+        ]
+      },
+      "packet_digest": "19715c0d3931b0a352f4948fc56a6fd423dc214b30a3f6ccda0e59cc1d131899",
+      "profile": "python-types",
+      "reason": "security_release",
+      "rigor_approval_digest": "290f64507b0eaf75df5c7f47f297abbebba11b85bce54fd40a2f738219b45af4",
+      "verification_records": {}
+    },
+    {
+      "authority_approval_digest": "dcb846d1a632c318961ac7e9733d3abfbf27d18ee709440f1db4da0056360ec2",
+      "canary": {
+        "enabled_rules": [
+          "assignment",
+          "attr-defined",
+          "call-arg",
+          "call-overload",
+          "import-not-found",
+          "import-untyped",
+          "no-any-return",
+          "no-untyped-call",
+          "no-untyped-def",
+          "notebook-refused-python-syntax",
+          "notebook-refused-shell-escape",
+          "notebook-shell-escape",
+          "notebook-top-level-await",
+          "operator",
+          "type-arg",
+          "union-attr",
+          "var-annotated"
+        ],
+        "fixture_digest": "d1fc9f13f8b9bf6c2b57dfd492c29194d17a7fc90a3855427879b763dad7c479",
+        "new_engine_digest": "ff9b2ac4362b81c68622ffb1730f7138eb269177d9846399c521a44c5daffb0e",
+        "new_findings": [
+          {
+            "cell": 2,
+            "column": 31,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "assignment"
+          },
+          {
+            "cell": 16,
+            "column": 22,
+            "line": 3,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "assignment"
+          },
+          {
+            "cell": 5,
+            "column": 21,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "attr-defined"
+          },
+          {
+            "cell": 10,
+            "column": 12,
+            "line": 5,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "call-arg"
+          },
+          {
+            "cell": 13,
+            "column": 11,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "call-overload"
+          },
+          {
+            "cell": 8,
+            "column": 1,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "import-not-found"
+          },
+          {
+            "cell": 9,
+            "column": 1,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "import-untyped"
+          },
+          {
+            "cell": 11,
+            "column": 5,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "no-any-return"
+          },
+          {
+            "cell": 4,
+            "column": 5,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "no-untyped-call"
+          },
+          {
+            "cell": 3,
+            "column": 1,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "no-untyped-def"
+          },
+          {
+            "cell": 2,
+            "column": null,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "notebook-shell-escape"
+          },
+          {
+            "cell": 15,
+            "column": null,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "notebook-top-level-await"
+          },
+          {
+            "cell": 7,
+            "column": 17,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "operator"
+          },
+          {
+            "cell": 6,
+            "column": 27,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "type-arg"
+          },
+          {
+            "cell": 12,
+            "column": 12,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "union-attr"
+          },
+          {
+            "cell": 14,
+            "column": 1,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "var-annotated"
+          },
+          {
+            "cell": 1,
+            "column": null,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/refused-assigned-escape.ipynb.json",
+            "rule": "notebook-refused-python-syntax"
+          },
+          {
+            "cell": 1,
+            "column": null,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/refused-double-escape.ipynb.json",
+            "rule": "notebook-refused-shell-escape"
+          },
+          {
+            "cell": 1,
+            "column": null,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/refused-escape.ipynb.json",
+            "rule": "notebook-refused-shell-escape"
+          }
+        ],
+        "old_engine_digest": "ff9b2ac4362b81c68622ffb1730f7138eb269177d9846399c521a44c5daffb0e",
+        "old_findings": [
+          {
+            "cell": 2,
+            "column": 31,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "assignment"
+          },
+          {
+            "cell": 16,
+            "column": 22,
+            "line": 3,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "assignment"
+          },
+          {
+            "cell": 5,
+            "column": 21,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "attr-defined"
+          },
+          {
+            "cell": 10,
+            "column": 12,
+            "line": 5,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "call-arg"
+          },
+          {
+            "cell": 13,
+            "column": 11,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "call-overload"
+          },
+          {
+            "cell": 8,
+            "column": 1,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "import-not-found"
+          },
+          {
+            "cell": 9,
+            "column": 1,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "import-untyped"
+          },
+          {
+            "cell": 11,
+            "column": 5,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "no-any-return"
+          },
+          {
+            "cell": 4,
+            "column": 5,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "no-untyped-call"
+          },
+          {
+            "cell": 3,
+            "column": 1,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "no-untyped-def"
+          },
+          {
+            "cell": 2,
+            "column": null,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "notebook-shell-escape"
+          },
+          {
+            "cell": 15,
+            "column": null,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "notebook-top-level-await"
+          },
+          {
+            "cell": 7,
+            "column": 17,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "operator"
+          },
+          {
+            "cell": 6,
+            "column": 27,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "type-arg"
+          },
+          {
+            "cell": 12,
+            "column": 12,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "union-attr"
+          },
+          {
+            "cell": 14,
+            "column": 1,
+            "line": 1,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/canary.ipynb.json",
+            "rule": "var-annotated"
+          },
+          {
+            "cell": 1,
+            "column": null,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/refused-assigned-escape.ipynb.json",
+            "rule": "notebook-refused-python-syntax"
+          },
+          {
+            "cell": 1,
+            "column": null,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/refused-double-escape.ipynb.json",
+            "rule": "notebook-refused-shell-escape"
+          },
+          {
+            "cell": 1,
+            "column": null,
+            "line": 2,
+            "path": "tests/fixtures/quality_ratchet_canaries/notebook-types/refused-escape.ipynb.json",
+            "rule": "notebook-refused-shell-escape"
+          }
+        ],
+        "platform": "linux-x64"
+      },
+      "changed_fields": [
+        {
+          "new": [
+            [
+              "Deprecated",
+              "1.3.1"
+            ],
+            [
+              "Jinja2",
+              "3.1.6"
+            ],
+            [
+              "MarkupSafe",
+              "3.0.4"
+            ],
+            [
+              "PyYAML",
+              "6.0.3"
+            ],
+            [
+              "Pygments",
+              "2.21.0"
+            ],
+            [
+              "SecretStorage",
+              "3.5.0"
+            ],
+            [
+              "annotated-doc",
+              "0.0.5"
+            ],
+            [
+              "annotated-types",
+              "0.8.0"
+            ],
+            [
+              "anyio",
+              "4.15.1"
+            ],
+            [
+              "asn1crypto",
+              "1.5.1"
+            ],
+            [
+              "backfire-kernel",
+              "0.1.3"
+            ],
+            [
+              "backports.tarfile",
+              "1.2.0"
+            ],
+            [
+              "bandit",
+              "1.9.4"
+            ],
+            [
+              "beautifulsoup4",
+              "4.15.0"
+            ],
+            [
+              "brotli",
+              "1.2.1"
+            ],
+            [
+              "build",
+              "1.6.1"
+            ],
+            [
+              "certifi",
+              "2026.10.23"
+            ],
+            [
+              "cffi",
+              "2.1.1"
+            ],
+            [
+              "cfgv",
+              "3.5.0"
+            ],
+            [
+              "charset-normalizer",
+              "3.5.2"
+            ],
+            [
+              "click",
+              "8.5.0"
+            ],
+            [
+              "coverage",
+              "7.16.2"
+            ],
+            [
+              "cryptography",
+              "50.0.2"
+            ],
+            [
+              "distlib",
+              "0.4.3"
+            ],
+            [
+              "docutils",
+              "0.23"
+            ],
+            [
+              "fastapi",
+              "0.142.2"
+            ],
+            [
+              "filelock",
+              "4.3.3"
+            ],
+            [
+              "fsspec",
+              "2026.6.0"
+            ],
+            [
+              "gradio",
+              "6.32.0"
+            ],
+            [
+              "gradio_client",
+              "2.7.2"
+            ],
+            [
+              "groovy",
+              "0.1.2"
+            ],
+            [
+              "grpcio",
+              "1.84.0"
+            ],
+            [
+              "grpcio-tools",
+              "1.81.1"
+            ],
+            [
+              "h11",
+              "0.16.0"
+            ],
+            [
+              "hf-gradio",
+              "0.4.1"
+            ],
+            [
+              "hf-xet",
+              "1.6.0"
+            ],
+            [
+              "httpcore",
+              "1.0.9"
+            ],
+            [
+              "httpx",
+              "0.28.1"
+            ],
+            [
+              "huggingface_hub",
+              "1.33.0"
+            ],
+            [
+              "hypothesis",
+              "6.168.3"
+            ],
+            [
+              "id",
+              "1.6.1"
+            ],
+            [
+              "identify",
+              "2.6.20"
+            ],
+            [
+              "idna",
+              "3.20"
+            ],
+            [
+              "importlib_metadata",
+              "9.0.1"
+            ],
+            [
+              "iniconfig",
+              "2.3.0"
+            ],
+            [
+              "jaraco.classes",
+              "3.4.0"
+            ],
+            [
+              "jaraco.context",
+              "6.1.2"
+            ],
+            [
+              "jaraco.functools",
+              "4.6.0"
+            ],
+            [
+              "jeepney",
+              "0.9.0"
+            ],
+            [
+              "keyring",
+              "25.7.0"
+            ],
+            [
+              "librt",
+              "0.16.0"
+            ],
+            [
+              "limits",
+              "5.8.0"
+            ],
+            [
+              "lxml",
+              "6.1.3"
+            ],
+            [
+              "lxml-stubs",
+              "0.5.1"
+            ],
+            [
+              "markdown-it-py",
+              "4.2.0"
+            ],
+            [
+              "maturin",
+              "1.15.0"
+            ],
+            [
+              "mdurl",
+              "0.1.2"
+            ],
+            [
+              "more-itertools",
+              "11.1.0"
+            ],
+            [
+              "mypy",
+              "1.20.2"
+            ],
+            [
+              "mypy_extensions",
+              "1.1.0"
+            ],
+            [
+              "nh3",
+              "0.3.7"
+            ],
+            [
+              "nodeenv",
+              "1.11.0"
+            ],
+            [
+              "numpy",
+              "2.4.6"
+            ],
+            [
+              "opentelemetry-api",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-sdk",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-semantic-conventions",
+              "0.66b2"
+            ],
+            [
+              "orjson",
+              "3.12.0"
+            ],
+            [
+              "packaging",
+              "26.3"
+            ],
+            [
+              "pandas",
+              "3.0.6"
+            ],
+            [
+              "pathspec",
+              "1.1.1"
+            ],
+            [
+              "pillow",
+              "13.0.0"
+            ],
+            [
+              "platformdirs",
+              "4.12.2"
+            ],
+            [
+              "pluggy",
+              "1.6.0"
+            ],
+            [
+              "pre_commit",
+              "4.6.2"
+            ],
+            [
+              "protobuf",
+              "6.33.6"
+            ],
+            [
+              "pycparser",
+              "3.0"
+            ],
+            [
+              "pydantic",
+              "2.12.5"
+            ],
+            [
+              "pydantic_core",
+              "2.41.5"
+            ],
+            [
+              "pydub",
+              "0.25.1"
+            ],
+            [
+              "pypdf",
+              "6.21.4"
+            ],
+            [
+              "pyproject_hooks",
+              "1.3.3"
+            ],
+            [
+              "pytest",
+              "9.1.1"
+            ],
+            [
+              "pytest-asyncio",
+              "1.4.0"
+            ],
+            [
+              "pytest-cov",
+              "7.1.0"
+            ],
+            [
+              "python-dateutil",
+              "2.9.0.post0"
+            ],
+            [
+              "python-discovery",
+              "1.6.1"
+            ],
+            [
+              "python-docx",
+              "1.2.0"
+            ],
+            [
+              "python-multipart",
+              "0.0.32"
+            ],
+            [
+              "pytz",
+              "2026.4"
+            ],
+            [
+              "readme_renderer",
+              "46.0"
+            ],
+            [
+              "requests",
+              "2.34.2"
+            ],
+            [
+              "requests-toolbelt",
+              "1.0.0"
+            ],
+            [
+              "rfc3986",
+              "2.0.0"
+            ],
+            [
+              "rich",
+              "14.3.4"
+            ],
+            [
+              "ruff",
+              "0.16.10"
+            ],
+            [
+              "safehttpx",
+              "0.1.7"
+            ],
+            [
+              "semantic-version",
+              "2.10.0"
+            ],
+            [
+              "setuptools",
+              "84.2.1"
+            ],
+            [
+              "shellingham",
+              "1.5.4"
+            ],
+            [
+              "six",
+              "1.17.0"
+            ],
+            [
+              "slowapi",
+              "0.1.10"
+            ],
+            [
+              "sortedcontainers",
+              "2.4.0"
+            ],
+            [
+              "soupsieve",
+              "4.1"
+            ],
+            [
+              "starlette",
+              "1.7.0"
+            ],
+            [
+              "stevedore",
+              "5.9.1"
+            ],
+            [
+              "tomlkit",
+              "0.14.0"
+            ],
+            [
+              "tqdm",
+              "4.70.1"
+            ],
+            [
+              "twine",
+              "7.0.0"
+            ],
+            [
+              "typer",
+              "0.27.2"
+            ],
+            [
+              "types-PyYAML",
+              "6.0.12.20260906"
+            ],
+            [
+              "types-grpcio",
+              "1.84.0.20261021"
+            ],
+            [
+              "types-protobuf",
+              "6.32.1.20260221"
+            ],
+            [
+              "types-requests",
+              "2.33.0.20260906"
+            ],
+            [
+              "types-setuptools",
+              "84.2.0.20261104"
+            ],
+            [
+              "typing-inspection",
+              "0.4.4"
+            ],
+            [
+              "typing_extensions",
+              "4.16.0"
+            ],
+            [
+              "urllib3",
+              "2.8.0"
+            ],
+            [
+              "uvicorn",
+              "0.54.0"
+            ],
+            [
+              "virtualenv",
+              "21.15.1"
+            ],
+            [
+              "wrapt",
+              "2.5.0"
+            ],
+            [
+              "zipp",
+              "4.1.0"
+            ]
+          ],
+          "old": [
+            [
+              "Deprecated",
+              "1.3.1"
+            ],
+            [
+              "Jinja2",
+              "3.1.6"
+            ],
+            [
+              "MarkupSafe",
+              "3.0.4"
+            ],
+            [
+              "PyYAML",
+              "6.0.3"
+            ],
+            [
+              "Pygments",
+              "2.21.0"
+            ],
+            [
+              "SecretStorage",
+              "3.5.0"
+            ],
+            [
+              "annotated-doc",
+              "0.0.5"
+            ],
+            [
+              "annotated-types",
+              "0.8.0"
+            ],
+            [
+              "anyio",
+              "4.15.1"
+            ],
+            [
+              "asn1crypto",
+              "1.5.1"
+            ],
+            [
+              "backfire-kernel",
+              "0.1.3"
+            ],
+            [
+              "backports.tarfile",
+              "1.2.0"
+            ],
+            [
+              "bandit",
+              "1.9.4"
+            ],
+            [
+              "beautifulsoup4",
+              "4.15.0"
+            ],
+            [
+              "brotli",
+              "1.2.1"
+            ],
+            [
+              "build",
+              "1.6.1"
+            ],
+            [
+              "certifi",
+              "2026.10.23"
+            ],
+            [
+              "cffi",
+              "2.1.1"
+            ],
+            [
+              "cfgv",
+              "3.5.0"
+            ],
+            [
+              "charset-normalizer",
+              "3.5.2"
+            ],
+            [
+              "click",
+              "8.5.0"
+            ],
+            [
+              "coverage",
+              "7.16.2"
+            ],
+            [
+              "cryptography",
+              "50.0.2"
+            ],
+            [
+              "distlib",
+              "0.4.3"
+            ],
+            [
+              "docutils",
+              "0.23"
+            ],
+            [
+              "fastapi",
+              "0.142.2"
+            ],
+            [
+              "filelock",
+              "4.2.4"
+            ],
+            [
+              "fsspec",
+              "2026.6.0"
+            ],
+            [
+              "gradio",
+              "6.32.0"
+            ],
+            [
+              "gradio_client",
+              "2.7.2"
+            ],
+            [
+              "groovy",
+              "0.1.2"
+            ],
+            [
+              "grpcio",
+              "1.84.0"
+            ],
+            [
+              "grpcio-tools",
+              "1.81.1"
+            ],
+            [
+              "h11",
+              "0.16.0"
+            ],
+            [
+              "hf-gradio",
+              "0.4.1"
+            ],
+            [
+              "hf-xet",
+              "1.6.0"
+            ],
+            [
+              "httpcore",
+              "1.0.9"
+            ],
+            [
+              "httpx",
+              "0.28.1"
+            ],
+            [
+              "huggingface_hub",
+              "1.33.0"
+            ],
+            [
+              "hypothesis",
+              "6.168.3"
+            ],
+            [
+              "id",
+              "1.6.1"
+            ],
+            [
+              "identify",
+              "2.6.20"
+            ],
+            [
+              "idna",
+              "3.20"
+            ],
+            [
+              "importlib_metadata",
+              "9.0.1"
+            ],
+            [
+              "iniconfig",
+              "2.3.0"
+            ],
+            [
+              "jaraco.classes",
+              "3.4.0"
+            ],
+            [
+              "jaraco.context",
+              "6.1.2"
+            ],
+            [
+              "jaraco.functools",
+              "4.6.0"
+            ],
+            [
+              "jeepney",
+              "0.9.0"
+            ],
+            [
+              "keyring",
+              "25.7.0"
+            ],
+            [
+              "librt",
+              "0.16.0"
+            ],
+            [
+              "limits",
+              "5.8.0"
+            ],
+            [
+              "lxml",
+              "6.1.3"
+            ],
+            [
+              "lxml-stubs",
+              "0.5.1"
+            ],
+            [
+              "markdown-it-py",
+              "4.2.0"
+            ],
+            [
+              "maturin",
+              "1.15.0"
+            ],
+            [
+              "mdurl",
+              "0.1.2"
+            ],
+            [
+              "more-itertools",
+              "11.1.0"
+            ],
+            [
+              "mypy",
+              "1.20.2"
+            ],
+            [
+              "mypy_extensions",
+              "1.1.0"
+            ],
+            [
+              "nh3",
+              "0.3.7"
+            ],
+            [
+              "nodeenv",
+              "1.11.0"
+            ],
+            [
+              "numpy",
+              "2.4.6"
+            ],
+            [
+              "opentelemetry-api",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-sdk",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-semantic-conventions",
+              "0.66b2"
+            ],
+            [
+              "orjson",
+              "3.12.0"
+            ],
+            [
+              "packaging",
+              "26.3"
+            ],
+            [
+              "pandas",
+              "3.0.6"
+            ],
+            [
+              "pathspec",
+              "1.1.1"
+            ],
+            [
+              "pillow",
+              "13.0.0"
+            ],
+            [
+              "platformdirs",
+              "4.12.2"
+            ],
+            [
+              "pluggy",
+              "1.6.0"
+            ],
+            [
+              "pre_commit",
+              "4.6.2"
+            ],
+            [
+              "protobuf",
+              "6.33.6"
+            ],
+            [
+              "pycparser",
+              "3.0"
+            ],
+            [
+              "pydantic",
+              "2.12.5"
+            ],
+            [
+              "pydantic_core",
+              "2.41.5"
+            ],
+            [
+              "pydub",
+              "0.25.1"
+            ],
+            [
+              "pypdf",
+              "6.21.4"
+            ],
+            [
+              "pyproject_hooks",
+              "1.3.3"
+            ],
+            [
+              "pytest",
+              "9.1.1"
+            ],
+            [
+              "pytest-asyncio",
+              "1.4.0"
+            ],
+            [
+              "pytest-cov",
+              "7.1.0"
+            ],
+            [
+              "python-dateutil",
+              "2.9.0.post0"
+            ],
+            [
+              "python-discovery",
+              "1.6.1"
+            ],
+            [
+              "python-docx",
+              "1.2.0"
+            ],
+            [
+              "python-multipart",
+              "0.0.32"
+            ],
+            [
+              "pytz",
+              "2026.4"
+            ],
+            [
+              "readme_renderer",
+              "46.0"
+            ],
+            [
+              "requests",
+              "2.34.2"
+            ],
+            [
+              "requests-toolbelt",
+              "1.0.0"
+            ],
+            [
+              "rfc3986",
+              "2.0.0"
+            ],
+            [
+              "rich",
+              "14.3.4"
+            ],
+            [
+              "ruff",
+              "0.16.10"
+            ],
+            [
+              "safehttpx",
+              "0.1.7"
+            ],
+            [
+              "semantic-version",
+              "2.10.0"
+            ],
+            [
+              "setuptools",
+              "84.2.1"
+            ],
+            [
+              "shellingham",
+              "1.5.4"
+            ],
+            [
+              "six",
+              "1.17.0"
+            ],
+            [
+              "slowapi",
+              "0.1.10"
+            ],
+            [
+              "sortedcontainers",
+              "2.4.0"
+            ],
+            [
+              "soupsieve",
+              "4.1"
+            ],
+            [
+              "starlette",
+              "1.7.0"
+            ],
+            [
+              "stevedore",
+              "5.9.1"
+            ],
+            [
+              "tomlkit",
+              "0.14.0"
+            ],
+            [
+              "tqdm",
+              "4.70.1"
+            ],
+            [
+              "twine",
+              "7.0.0"
+            ],
+            [
+              "typer",
+              "0.27.2"
+            ],
+            [
+              "types-PyYAML",
+              "6.0.12.20260906"
+            ],
+            [
+              "types-grpcio",
+              "1.84.0.20261021"
+            ],
+            [
+              "types-protobuf",
+              "6.32.1.20260221"
+            ],
+            [
+              "types-requests",
+              "2.33.0.20260906"
+            ],
+            [
+              "types-setuptools",
+              "84.2.0.20261104"
+            ],
+            [
+              "typing-inspection",
+              "0.4.4"
+            ],
+            [
+              "typing_extensions",
+              "4.16.0"
+            ],
+            [
+              "urllib3",
+              "2.8.0"
+            ],
+            [
+              "uvicorn",
+              "0.54.0"
+            ],
+            [
+              "virtualenv",
+              "21.15.1"
+            ],
+            [
+              "wrapt",
+              "2.5.0"
+            ],
+            [
+              "zipp",
+              "4.1.0"
+            ]
+          ],
+          "path": "/environment/packages"
+        }
+      ],
+      "drops": [],
+      "evidence_digest": "767c575021bd7fc83d31e5bdbefd29ba6b086126833d50d9561a8f3232a70933",
+      "message_only": [],
+      "new_identity": "a419ea1db3749116ff65943640d264feaf9b36af26273727ce9d41b94668f551",
+      "new_preimage": {
+        "artefacts": {
+          "engine": {
+            "linux-x64": {
+              "archive": "224ca8be2d28841e7a382a27c51e74f4ed0aabe249a79294684e782363165948",
+              "binary": "ff9b2ac4362b81c68622ffb1730f7138eb269177d9846399c521a44c5daffb0e",
+              "token": "2cabb6a81cafa84b475fc852c20b6bad45955ec0f88063720a831495215f776b",
+              "tokenize": "79aa94ebe1761811ea9b2da2ada409a8cb9abd7c6eac241d0c181a36684bb609"
+            }
+          }
+        },
+        "compiler_command": [
+          "-I",
+          "-B",
+          "-m",
+          "mypy"
+        ],
+        "configuration": "[mypy]\nexplicit_package_bases = true\nmypy_path = src\npython_version = 3.11\nstrict = true\nwarn_unused_configs = true\nignore_missing_imports = false\nignore_errors = false\nfollow_imports = normal\ndisable_error_code = \ndisallow_any_generics = true\ndisallow_subclassing_any = true\ndisallow_untyped_calls = true\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ncheck_untyped_defs = true\ndisallow_untyped_decorators = true\nwarn_redundant_casts = true\nwarn_unused_ignores = true\nwarn_return_any = true\nimplicit_reexport = false\nstrict_equality = true\nstrict_bytes = true\nextra_checks = true\n\n[mypy-director_ai.voice.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.agentic.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.retrieval.knowledge]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.config]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.containment.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.guard_control.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai,director_ai._cli_bench,director_ai._cli_serve,director_ai._cli_verify,director_ai._server_helpers,director_ai._server_models,director_ai.cli,director_ai.compliance,director_ai.compliance.*,director_ai.core,director_ai.core.*,director_ai.core.actor,director_ai.core.agent,director_ai.core._device,director_ai.core._heuristics,director_ai.core.agent_identity,director_ai.core.agent_identity.*,director_ai.core.agent_preflight,director_ai.core.agent_preflight.*,director_ai.core.answer_bom,director_ai.core.answer_bom.*,director_ai.core.attribution,director_ai.core.attribution.*,director_ai.core.autopoietic,director_ai.core.autopoietic.*,director_ai.core.backends,director_ai.core.calibration,director_ai.core.calibration.*,director_ai.core.canary,director_ai.core.canary.*,director_ai.core.causal_verifier,director_ai.core.causal_verifier.*,director_ai.core.citation_grounding,director_ai.core.citation_grounding.*,director_ai.core.consensus,director_ai.core.consensus.*,director_ai.core.continual_adversarial,director_ai.core.continual_adversarial.*,director_ai.core.customer_model_factory,director_ai.core.customer_model_factory.*,director_ai.core.cyber_physical,director_ai.core.cyber_physical.*,director_ai.core.defense_genome,director_ai.core.defense_genome.*,director_ai.core.doc_chunker,director_ai.core.doc_parser,director_ai.core.doc_registry,director_ai.core.dp_rag,director_ai.core.dp_rag.*,director_ai.core.execution_rings,director_ai.core.execution_rings.*,director_ai.core.emergence_oracle,director_ai.core.emergence_oracle.*,director_ai.core.eval_trace,director_ai.core.eval_trace.*,director_ai.core.evaluation,director_ai.core.evaluation.*,director_ai.core.exceptions,director_ai.core.evidence_firewall,director_ai.core.evidence_firewall.*,director_ai.core.evidence_packet,director_ai.core.evidence_packet.*,director_ai.core.federated_dp,director_ai.core.federated_dp.*,director_ai.core.federated_privacy,director_ai.core.federated_privacy.*,director_ai.core.financial_services,director_ai.core.financial_services.*,director_ai.core.forecasting,director_ai.core.forecasting.*,director_ai.core.formal_verification,director_ai.core.formal_verification.*,director_ai.core.fuzzing,director_ai.core.fuzzing.*,director_ai.core.ingestion,director_ai.core.ingestion.*,director_ai.core.interpretability,director_ai.core.interpretability.*,director_ai.core.irreversibility,director_ai.core.irreversibility.*,director_ai.core.knowledge,director_ai.core.knowledge_graph,director_ai.core.knowledge_graph.*,director_ai.core.labelling_cockpit,director_ai.core.labelling_cockpit.*,director_ai.core.license,director_ai.core.mandatory,director_ai.core.memory,director_ai.core.memory.*,director_ai.core.meta_guard,director_ai.core.meta_guard.*,director_ai.core.metrics,director_ai.core.multi_scale_alignment,director_ai.core.multi_scale_alignment.*,director_ai.core.multimodal_guard,director_ai.core.multimodal_guard.*,director_ai.core.neuro_symbolic,director_ai.core.neuro_symbolic.*,director_ai.core.observability,director_ai.core.observability.*,director_ai.core.ontology,director_ai.core.ontology.*,director_ai.core.otel,director_ai.core.policy,director_ai.core.policy_compiler,director_ai.core.policy_compiler.*,director_ai.core.provenance,director_ai.core.provenance.*,director_ai.core.rasp,director_ai.core.rasp.*,director_ai.core.retrieval,director_ai.core.retrieval.*,director_ai.core.risk_threshold,director_ai.core.risk_threshold.*,director_ai.core.routing,director_ai.core.routing.*,director_ai.core.runtime,director_ai.core.runtime.*,director_ai.core.safety,director_ai.core.safety.*,director_ai.core.safety_event,director_ai.core.safety_protocol,director_ai.core.scoring,director_ai.core.scoring.*,director_ai.core.secrets,director_ai.core.self_evolving,director_ai.core.self_evolving.*,director_ai.core.self_healing,director_ai.core.self_healing.*,director_ai.core.stats,director_ai.core.streaming_repair,director_ai.core.streaming_repair.*,director_ai.core.sustainability,director_ai.core.sustainability.*,director_ai.core.swarm_coherence,director_ai.core.swarm_coherence.*,director_ai.core.swarm_economics,director_ai.core.swarm_economics.*,director_ai.core.swarm_equilibrium,director_ai.core.swarm_equilibrium.*,director_ai.core.symbolic_chain,director_ai.core.symbolic_chain.*,director_ai.core.temporal_consistency,director_ai.core.temporal_consistency.*,director_ai.core.temporal_logic,director_ai.core.temporal_logic.*,director_ai.core.tenant,director_ai.core.text_overlap,director_ai.core.threat_intel,director_ai.core.threat_intel.*,director_ai.core.trajectory,director_ai.core.trajectory.*,director_ai.core.trace_safe,director_ai.core.trace_safe.*,director_ai.core.types,director_ai.core.vector_store,director_ai.core.verification,director_ai.core.verification.*,director_ai.core.zk_attestation,director_ai.core.zk_attestation.*,director_ai.enterprise,director_ai.enterprise.*,director_ai.grpc_scoring,director_ai.grpc_server,director_ai.guard,director_ai.integrations,director_ai.integrations.*,director_ai.proto,director_ai.proto.*,director_ai.agentic,director_ai.agentic.*,director_ai.ci_gate,director_ai._cli_gate,director_ai._cli_production,director_ai._cli_train,director_ai.interlock,director_ai.lite,director_ai.middleware,director_ai.middleware.*,director_ai.testing,director_ai.testing.*,director_ai.ui,director_ai.ui.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.finetune_api,director_ai.knowledge_api,director_ai.proxy,director_ai.server]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.edge.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.ml_bom.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.output_integrity.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.output_trust.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.middleware.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.ui.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.director_pb2]\nignore_errors = true\n\n[mypy-director_ai.director_pb2_grpc]\nignore_errors = true\n\n[mypy-director_ai.proto.director.v1.director_pb2,director_ai.proto.director.v1.director_pb2_grpc]\nignore_errors = true\n\n[mypy-benchmarks.*]\nignore_errors = false\ndisable_error_code = \n\n[mypy-benchmarks.wasm_overhead_bench]\nignore_errors = false\ndisable_error_code = \n\n[mypy-anthropic,asn1crypto,asn1crypto.*,azure.*,backfire_kernel,boto3,chromadb,chromadb.*,crewai,crewai.*,datasets,deepgram,detoxify,elevenlabs.*,elasticsearch,faiss,google,google.cloud,google.cloud.*,googleapiclient.*,gradio,grpc,grpc_reflection.*,guardrails.*,haystack,haystack.*,huggingface_hub,hvac,langchain_core.*,minicheck,minicheck.*,nltk.*,notion_client,onnx,onnxruntime,onnxruntime.*,open_clip,openai,opentelemetry,peft,PIL,pinecone,presidio_analyzer,psycopg2,psycopg2.*,qdrant_client,qdrant_client.*,ragatouille,redis,carla,mujoco,rclpy,rclpy.*,scpn_studio_platform,scpn_studio_platform.*,sentence_transformers,sklearn,sklearn.*,slowapi,slowapi.*,torch,torch.*,transformers,uvicorn,weasyprint,weaviate,z3]\nignore_missing_imports = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-benchmarks.halueval_eval]\nignore_errors = false\ndisable_error_code = \n\n",
+        "configuration_hashes": {
+          "pyproject.toml": "0e12000370928db7cd5f77ff6c86b88f1ab807acc130adf40f26295e4d952f4e",
+          "requirements/ci-dev.txt": "d159d38dcc48de44594c6d28304ee96978f38c442feda8c7f0b840e6751bc5f9",
+          "requirements/ci-types.txt": "bccdee4b83a695a5e8cf179da59c3016a577230c1e2ab9f51696ac10cdd96b1a"
+        },
+        "engine": [
+          "8afc67e1bacc441c6d35b26762d34fe79f6c221ace94f3fd11743879601785c6",
+          "dabf56774f97cafbb2388fc3da94715f591f18d48b65b7fccb984f744aba2b94",
+          "158a499353f99020f943eed44d481b2aef883b0e2214f6447ab85db073266e6f",
+          "8dc2a6e043e6c2678fc4ee7d9f240af549d2684aa5d03d56325ef9ac0e4bfbef",
+          "81472e6c348a9f60f3e86d8e9b97b0b4745773bd8a132dda73506144caa7fce5"
+        ],
+        "environment": {
+          "isolated": true,
+          "packages": [
+            [
+              "Deprecated",
+              "1.3.1"
+            ],
+            [
+              "Jinja2",
+              "3.1.6"
+            ],
+            [
+              "MarkupSafe",
+              "3.0.4"
+            ],
+            [
+              "PyYAML",
+              "6.0.3"
+            ],
+            [
+              "Pygments",
+              "2.21.0"
+            ],
+            [
+              "SecretStorage",
+              "3.5.0"
+            ],
+            [
+              "annotated-doc",
+              "0.0.5"
+            ],
+            [
+              "annotated-types",
+              "0.8.0"
+            ],
+            [
+              "anyio",
+              "4.15.1"
+            ],
+            [
+              "asn1crypto",
+              "1.5.1"
+            ],
+            [
+              "backfire-kernel",
+              "0.1.3"
+            ],
+            [
+              "backports.tarfile",
+              "1.2.0"
+            ],
+            [
+              "bandit",
+              "1.9.4"
+            ],
+            [
+              "beautifulsoup4",
+              "4.15.0"
+            ],
+            [
+              "brotli",
+              "1.2.1"
+            ],
+            [
+              "build",
+              "1.6.1"
+            ],
+            [
+              "certifi",
+              "2026.10.23"
+            ],
+            [
+              "cffi",
+              "2.1.1"
+            ],
+            [
+              "cfgv",
+              "3.5.0"
+            ],
+            [
+              "charset-normalizer",
+              "3.5.2"
+            ],
+            [
+              "click",
+              "8.5.0"
+            ],
+            [
+              "coverage",
+              "7.16.2"
+            ],
+            [
+              "cryptography",
+              "50.0.2"
+            ],
+            [
+              "distlib",
+              "0.4.3"
+            ],
+            [
+              "docutils",
+              "0.23"
+            ],
+            [
+              "fastapi",
+              "0.142.2"
+            ],
+            [
+              "filelock",
+              "4.3.3"
+            ],
+            [
+              "fsspec",
+              "2026.6.0"
+            ],
+            [
+              "gradio",
+              "6.32.0"
+            ],
+            [
+              "gradio_client",
+              "2.7.2"
+            ],
+            [
+              "groovy",
+              "0.1.2"
+            ],
+            [
+              "grpcio",
+              "1.84.0"
+            ],
+            [
+              "grpcio-tools",
+              "1.81.1"
+            ],
+            [
+              "h11",
+              "0.16.0"
+            ],
+            [
+              "hf-gradio",
+              "0.4.1"
+            ],
+            [
+              "hf-xet",
+              "1.6.0"
+            ],
+            [
+              "httpcore",
+              "1.0.9"
+            ],
+            [
+              "httpx",
+              "0.28.1"
+            ],
+            [
+              "huggingface_hub",
+              "1.33.0"
+            ],
+            [
+              "hypothesis",
+              "6.168.3"
+            ],
+            [
+              "id",
+              "1.6.1"
+            ],
+            [
+              "identify",
+              "2.6.20"
+            ],
+            [
+              "idna",
+              "3.20"
+            ],
+            [
+              "importlib_metadata",
+              "9.0.1"
+            ],
+            [
+              "iniconfig",
+              "2.3.0"
+            ],
+            [
+              "jaraco.classes",
+              "3.4.0"
+            ],
+            [
+              "jaraco.context",
+              "6.1.2"
+            ],
+            [
+              "jaraco.functools",
+              "4.6.0"
+            ],
+            [
+              "jeepney",
+              "0.9.0"
+            ],
+            [
+              "keyring",
+              "25.7.0"
+            ],
+            [
+              "librt",
+              "0.16.0"
+            ],
+            [
+              "limits",
+              "5.8.0"
+            ],
+            [
+              "lxml",
+              "6.1.3"
+            ],
+            [
+              "lxml-stubs",
+              "0.5.1"
+            ],
+            [
+              "markdown-it-py",
+              "4.2.0"
+            ],
+            [
+              "maturin",
+              "1.15.0"
+            ],
+            [
+              "mdurl",
+              "0.1.2"
+            ],
+            [
+              "more-itertools",
+              "11.1.0"
+            ],
+            [
+              "mypy",
+              "1.20.2"
+            ],
+            [
+              "mypy_extensions",
+              "1.1.0"
+            ],
+            [
+              "nh3",
+              "0.3.7"
+            ],
+            [
+              "nodeenv",
+              "1.11.0"
+            ],
+            [
+              "numpy",
+              "2.4.6"
+            ],
+            [
+              "opentelemetry-api",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-sdk",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-semantic-conventions",
+              "0.66b2"
+            ],
+            [
+              "orjson",
+              "3.12.0"
+            ],
+            [
+              "packaging",
+              "26.3"
+            ],
+            [
+              "pandas",
+              "3.0.6"
+            ],
+            [
+              "pathspec",
+              "1.1.1"
+            ],
+            [
+              "pillow",
+              "13.0.0"
+            ],
+            [
+              "platformdirs",
+              "4.12.2"
+            ],
+            [
+              "pluggy",
+              "1.6.0"
+            ],
+            [
+              "pre_commit",
+              "4.6.2"
+            ],
+            [
+              "protobuf",
+              "6.33.6"
+            ],
+            [
+              "pycparser",
+              "3.0"
+            ],
+            [
+              "pydantic",
+              "2.12.5"
+            ],
+            [
+              "pydantic_core",
+              "2.41.5"
+            ],
+            [
+              "pydub",
+              "0.25.1"
+            ],
+            [
+              "pypdf",
+              "6.21.4"
+            ],
+            [
+              "pyproject_hooks",
+              "1.3.3"
+            ],
+            [
+              "pytest",
+              "9.1.1"
+            ],
+            [
+              "pytest-asyncio",
+              "1.4.0"
+            ],
+            [
+              "pytest-cov",
+              "7.1.0"
+            ],
+            [
+              "python-dateutil",
+              "2.9.0.post0"
+            ],
+            [
+              "python-discovery",
+              "1.6.1"
+            ],
+            [
+              "python-docx",
+              "1.2.0"
+            ],
+            [
+              "python-multipart",
+              "0.0.32"
+            ],
+            [
+              "pytz",
+              "2026.4"
+            ],
+            [
+              "readme_renderer",
+              "46.0"
+            ],
+            [
+              "requests",
+              "2.34.2"
+            ],
+            [
+              "requests-toolbelt",
+              "1.0.0"
+            ],
+            [
+              "rfc3986",
+              "2.0.0"
+            ],
+            [
+              "rich",
+              "14.3.4"
+            ],
+            [
+              "ruff",
+              "0.16.10"
+            ],
+            [
+              "safehttpx",
+              "0.1.7"
+            ],
+            [
+              "semantic-version",
+              "2.10.0"
+            ],
+            [
+              "setuptools",
+              "84.2.1"
+            ],
+            [
+              "shellingham",
+              "1.5.4"
+            ],
+            [
+              "six",
+              "1.17.0"
+            ],
+            [
+              "slowapi",
+              "0.1.10"
+            ],
+            [
+              "sortedcontainers",
+              "2.4.0"
+            ],
+            [
+              "soupsieve",
+              "4.1"
+            ],
+            [
+              "starlette",
+              "1.7.0"
+            ],
+            [
+              "stevedore",
+              "5.9.1"
+            ],
+            [
+              "tomlkit",
+              "0.14.0"
+            ],
+            [
+              "tqdm",
+              "4.70.1"
+            ],
+            [
+              "twine",
+              "7.0.0"
+            ],
+            [
+              "typer",
+              "0.27.2"
+            ],
+            [
+              "types-PyYAML",
+              "6.0.12.20260906"
+            ],
+            [
+              "types-grpcio",
+              "1.84.0.20261021"
+            ],
+            [
+              "types-protobuf",
+              "6.32.1.20260221"
+            ],
+            [
+              "types-requests",
+              "2.33.0.20260906"
+            ],
+            [
+              "types-setuptools",
+              "84.2.0.20261104"
+            ],
+            [
+              "typing-inspection",
+              "0.4.4"
+            ],
+            [
+              "typing_extensions",
+              "4.16.0"
+            ],
+            [
+              "urllib3",
+              "2.8.0"
+            ],
+            [
+              "uvicorn",
+              "0.54.0"
+            ],
+            [
+              "virtualenv",
+              "21.15.1"
+            ],
+            [
+              "wrapt",
+              "2.5.0"
+            ],
+            [
+              "zipp",
+              "4.1.0"
+            ]
+          ],
+          "python": [
+            3,
+            11,
+            17
+          ],
+          "search_path": [
+            [
+              "repository",
+              "."
+            ],
+            [
+              "repository",
+              "src"
+            ],
+            [
+              "repository",
+              "packages"
+            ],
+            [
+              "environment",
+              "lib/python3.11/site-packages"
+            ],
+            [
+              "environment",
+              "lib/python3.11/site-packages"
+            ]
+          ]
+        },
+        "flags": [
+          "--strict",
+          "--python-version=3.11",
+          "--no-incremental",
+          "--output=json",
+          "--no-error-summary",
+          "--no-color-output"
+        ],
+        "profile": "notebook-types",
+        "projection_runtime": [
+          3,
+          11,
+          17
+        ]
+      },
+      "old_identity": "dc094d87c30cb3b897773156e5530d88cc0d6ebcaf43cefabe8976d48d08c945",
+      "old_preimage": {
+        "artefacts": {
+          "engine": {
+            "linux-x64": {
+              "archive": "224ca8be2d28841e7a382a27c51e74f4ed0aabe249a79294684e782363165948",
+              "binary": "ff9b2ac4362b81c68622ffb1730f7138eb269177d9846399c521a44c5daffb0e",
+              "token": "2cabb6a81cafa84b475fc852c20b6bad45955ec0f88063720a831495215f776b",
+              "tokenize": "79aa94ebe1761811ea9b2da2ada409a8cb9abd7c6eac241d0c181a36684bb609"
+            }
+          }
+        },
+        "compiler_command": [
+          "-I",
+          "-B",
+          "-m",
+          "mypy"
+        ],
+        "configuration": "[mypy]\nexplicit_package_bases = true\nmypy_path = src\npython_version = 3.11\nstrict = true\nwarn_unused_configs = true\nignore_missing_imports = false\nignore_errors = false\nfollow_imports = normal\ndisable_error_code = \ndisallow_any_generics = true\ndisallow_subclassing_any = true\ndisallow_untyped_calls = true\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ncheck_untyped_defs = true\ndisallow_untyped_decorators = true\nwarn_redundant_casts = true\nwarn_unused_ignores = true\nwarn_return_any = true\nimplicit_reexport = false\nstrict_equality = true\nstrict_bytes = true\nextra_checks = true\n\n[mypy-director_ai.voice.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.agentic.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.retrieval.knowledge]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.config]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.containment.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.guard_control.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai,director_ai._cli_bench,director_ai._cli_serve,director_ai._cli_verify,director_ai._server_helpers,director_ai._server_models,director_ai.cli,director_ai.compliance,director_ai.compliance.*,director_ai.core,director_ai.core.*,director_ai.core.actor,director_ai.core.agent,director_ai.core._device,director_ai.core._heuristics,director_ai.core.agent_identity,director_ai.core.agent_identity.*,director_ai.core.agent_preflight,director_ai.core.agent_preflight.*,director_ai.core.answer_bom,director_ai.core.answer_bom.*,director_ai.core.attribution,director_ai.core.attribution.*,director_ai.core.autopoietic,director_ai.core.autopoietic.*,director_ai.core.backends,director_ai.core.calibration,director_ai.core.calibration.*,director_ai.core.canary,director_ai.core.canary.*,director_ai.core.causal_verifier,director_ai.core.causal_verifier.*,director_ai.core.citation_grounding,director_ai.core.citation_grounding.*,director_ai.core.consensus,director_ai.core.consensus.*,director_ai.core.continual_adversarial,director_ai.core.continual_adversarial.*,director_ai.core.customer_model_factory,director_ai.core.customer_model_factory.*,director_ai.core.cyber_physical,director_ai.core.cyber_physical.*,director_ai.core.defense_genome,director_ai.core.defense_genome.*,director_ai.core.doc_chunker,director_ai.core.doc_parser,director_ai.core.doc_registry,director_ai.core.dp_rag,director_ai.core.dp_rag.*,director_ai.core.execution_rings,director_ai.core.execution_rings.*,director_ai.core.emergence_oracle,director_ai.core.emergence_oracle.*,director_ai.core.eval_trace,director_ai.core.eval_trace.*,director_ai.core.evaluation,director_ai.core.evaluation.*,director_ai.core.exceptions,director_ai.core.evidence_firewall,director_ai.core.evidence_firewall.*,director_ai.core.evidence_packet,director_ai.core.evidence_packet.*,director_ai.core.federated_dp,director_ai.core.federated_dp.*,director_ai.core.federated_privacy,director_ai.core.federated_privacy.*,director_ai.core.financial_services,director_ai.core.financial_services.*,director_ai.core.forecasting,director_ai.core.forecasting.*,director_ai.core.formal_verification,director_ai.core.formal_verification.*,director_ai.core.fuzzing,director_ai.core.fuzzing.*,director_ai.core.ingestion,director_ai.core.ingestion.*,director_ai.core.interpretability,director_ai.core.interpretability.*,director_ai.core.irreversibility,director_ai.core.irreversibility.*,director_ai.core.knowledge,director_ai.core.knowledge_graph,director_ai.core.knowledge_graph.*,director_ai.core.labelling_cockpit,director_ai.core.labelling_cockpit.*,director_ai.core.license,director_ai.core.mandatory,director_ai.core.memory,director_ai.core.memory.*,director_ai.core.meta_guard,director_ai.core.meta_guard.*,director_ai.core.metrics,director_ai.core.multi_scale_alignment,director_ai.core.multi_scale_alignment.*,director_ai.core.multimodal_guard,director_ai.core.multimodal_guard.*,director_ai.core.neuro_symbolic,director_ai.core.neuro_symbolic.*,director_ai.core.observability,director_ai.core.observability.*,director_ai.core.ontology,director_ai.core.ontology.*,director_ai.core.otel,director_ai.core.policy,director_ai.core.policy_compiler,director_ai.core.policy_compiler.*,director_ai.core.provenance,director_ai.core.provenance.*,director_ai.core.rasp,director_ai.core.rasp.*,director_ai.core.retrieval,director_ai.core.retrieval.*,director_ai.core.risk_threshold,director_ai.core.risk_threshold.*,director_ai.core.routing,director_ai.core.routing.*,director_ai.core.runtime,director_ai.core.runtime.*,director_ai.core.safety,director_ai.core.safety.*,director_ai.core.safety_event,director_ai.core.safety_protocol,director_ai.core.scoring,director_ai.core.scoring.*,director_ai.core.secrets,director_ai.core.self_evolving,director_ai.core.self_evolving.*,director_ai.core.self_healing,director_ai.core.self_healing.*,director_ai.core.stats,director_ai.core.streaming_repair,director_ai.core.streaming_repair.*,director_ai.core.sustainability,director_ai.core.sustainability.*,director_ai.core.swarm_coherence,director_ai.core.swarm_coherence.*,director_ai.core.swarm_economics,director_ai.core.swarm_economics.*,director_ai.core.swarm_equilibrium,director_ai.core.swarm_equilibrium.*,director_ai.core.symbolic_chain,director_ai.core.symbolic_chain.*,director_ai.core.temporal_consistency,director_ai.core.temporal_consistency.*,director_ai.core.temporal_logic,director_ai.core.temporal_logic.*,director_ai.core.tenant,director_ai.core.text_overlap,director_ai.core.threat_intel,director_ai.core.threat_intel.*,director_ai.core.trajectory,director_ai.core.trajectory.*,director_ai.core.trace_safe,director_ai.core.trace_safe.*,director_ai.core.types,director_ai.core.vector_store,director_ai.core.verification,director_ai.core.verification.*,director_ai.core.zk_attestation,director_ai.core.zk_attestation.*,director_ai.enterprise,director_ai.enterprise.*,director_ai.grpc_scoring,director_ai.grpc_server,director_ai.guard,director_ai.integrations,director_ai.integrations.*,director_ai.proto,director_ai.proto.*,director_ai.agentic,director_ai.agentic.*,director_ai.ci_gate,director_ai._cli_gate,director_ai._cli_production,director_ai._cli_train,director_ai.interlock,director_ai.lite,director_ai.middleware,director_ai.middleware.*,director_ai.testing,director_ai.testing.*,director_ai.ui,director_ai.ui.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.finetune_api,director_ai.knowledge_api,director_ai.proxy,director_ai.server]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.edge.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.ml_bom.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.output_integrity.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.core.output_trust.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.middleware.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.ui.*]\ndisallow_untyped_defs = true\ndisallow_incomplete_defs = true\ndisallow_untyped_calls = true\ndisallow_untyped_decorators = true\ndisallow_any_generics = true\nwarn_return_any = true\nno_implicit_reexport = true\nstrict_equality = true\nwarn_unused_ignores = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-director_ai.director_pb2]\nignore_errors = true\n\n[mypy-director_ai.director_pb2_grpc]\nignore_errors = true\n\n[mypy-director_ai.proto.director.v1.director_pb2,director_ai.proto.director.v1.director_pb2_grpc]\nignore_errors = true\n\n[mypy-benchmarks.*]\nignore_errors = false\ndisable_error_code = \n\n[mypy-benchmarks.wasm_overhead_bench]\nignore_errors = false\ndisable_error_code = \n\n[mypy-anthropic,asn1crypto,asn1crypto.*,azure.*,backfire_kernel,boto3,chromadb,chromadb.*,crewai,crewai.*,datasets,deepgram,detoxify,elevenlabs.*,elasticsearch,faiss,google,google.cloud,google.cloud.*,googleapiclient.*,gradio,grpc,grpc_reflection.*,guardrails.*,haystack,haystack.*,huggingface_hub,hvac,langchain_core.*,minicheck,minicheck.*,nltk.*,notion_client,onnx,onnxruntime,onnxruntime.*,open_clip,openai,opentelemetry,peft,PIL,pinecone,presidio_analyzer,psycopg2,psycopg2.*,qdrant_client,qdrant_client.*,ragatouille,redis,carla,mujoco,rclpy,rclpy.*,scpn_studio_platform,scpn_studio_platform.*,sentence_transformers,sklearn,sklearn.*,slowapi,slowapi.*,torch,torch.*,transformers,uvicorn,weasyprint,weaviate,z3]\nignore_missing_imports = true\nignore_errors = false\ndisable_error_code = \n\n[mypy-benchmarks.halueval_eval]\nignore_errors = false\ndisable_error_code = \n\n",
+        "configuration_hashes": {
+          "pyproject.toml": "0e12000370928db7cd5f77ff6c86b88f1ab807acc130adf40f26295e4d952f4e",
+          "requirements/ci-dev.txt": "d159d38dcc48de44594c6d28304ee96978f38c442feda8c7f0b840e6751bc5f9",
+          "requirements/ci-types.txt": "bccdee4b83a695a5e8cf179da59c3016a577230c1e2ab9f51696ac10cdd96b1a"
+        },
+        "engine": [
+          "8afc67e1bacc441c6d35b26762d34fe79f6c221ace94f3fd11743879601785c6",
+          "dabf56774f97cafbb2388fc3da94715f591f18d48b65b7fccb984f744aba2b94",
+          "158a499353f99020f943eed44d481b2aef883b0e2214f6447ab85db073266e6f",
+          "8dc2a6e043e6c2678fc4ee7d9f240af549d2684aa5d03d56325ef9ac0e4bfbef",
+          "81472e6c348a9f60f3e86d8e9b97b0b4745773bd8a132dda73506144caa7fce5"
+        ],
+        "environment": {
+          "isolated": true,
+          "packages": [
+            [
+              "Deprecated",
+              "1.3.1"
+            ],
+            [
+              "Jinja2",
+              "3.1.6"
+            ],
+            [
+              "MarkupSafe",
+              "3.0.4"
+            ],
+            [
+              "PyYAML",
+              "6.0.3"
+            ],
+            [
+              "Pygments",
+              "2.21.0"
+            ],
+            [
+              "SecretStorage",
+              "3.5.0"
+            ],
+            [
+              "annotated-doc",
+              "0.0.5"
+            ],
+            [
+              "annotated-types",
+              "0.8.0"
+            ],
+            [
+              "anyio",
+              "4.15.1"
+            ],
+            [
+              "asn1crypto",
+              "1.5.1"
+            ],
+            [
+              "backfire-kernel",
+              "0.1.3"
+            ],
+            [
+              "backports.tarfile",
+              "1.2.0"
+            ],
+            [
+              "bandit",
+              "1.9.4"
+            ],
+            [
+              "beautifulsoup4",
+              "4.15.0"
+            ],
+            [
+              "brotli",
+              "1.2.1"
+            ],
+            [
+              "build",
+              "1.6.1"
+            ],
+            [
+              "certifi",
+              "2026.10.23"
+            ],
+            [
+              "cffi",
+              "2.1.1"
+            ],
+            [
+              "cfgv",
+              "3.5.0"
+            ],
+            [
+              "charset-normalizer",
+              "3.5.2"
+            ],
+            [
+              "click",
+              "8.5.0"
+            ],
+            [
+              "coverage",
+              "7.16.2"
+            ],
+            [
+              "cryptography",
+              "50.0.2"
+            ],
+            [
+              "distlib",
+              "0.4.3"
+            ],
+            [
+              "docutils",
+              "0.23"
+            ],
+            [
+              "fastapi",
+              "0.142.2"
+            ],
+            [
+              "filelock",
+              "4.2.4"
+            ],
+            [
+              "fsspec",
+              "2026.6.0"
+            ],
+            [
+              "gradio",
+              "6.32.0"
+            ],
+            [
+              "gradio_client",
+              "2.7.2"
+            ],
+            [
+              "groovy",
+              "0.1.2"
+            ],
+            [
+              "grpcio",
+              "1.84.0"
+            ],
+            [
+              "grpcio-tools",
+              "1.81.1"
+            ],
+            [
+              "h11",
+              "0.16.0"
+            ],
+            [
+              "hf-gradio",
+              "0.4.1"
+            ],
+            [
+              "hf-xet",
+              "1.6.0"
+            ],
+            [
+              "httpcore",
+              "1.0.9"
+            ],
+            [
+              "httpx",
+              "0.28.1"
+            ],
+            [
+              "huggingface_hub",
+              "1.33.0"
+            ],
+            [
+              "hypothesis",
+              "6.168.3"
+            ],
+            [
+              "id",
+              "1.6.1"
+            ],
+            [
+              "identify",
+              "2.6.20"
+            ],
+            [
+              "idna",
+              "3.20"
+            ],
+            [
+              "importlib_metadata",
+              "9.0.1"
+            ],
+            [
+              "iniconfig",
+              "2.3.0"
+            ],
+            [
+              "jaraco.classes",
+              "3.4.0"
+            ],
+            [
+              "jaraco.context",
+              "6.1.2"
+            ],
+            [
+              "jaraco.functools",
+              "4.6.0"
+            ],
+            [
+              "jeepney",
+              "0.9.0"
+            ],
+            [
+              "keyring",
+              "25.7.0"
+            ],
+            [
+              "librt",
+              "0.16.0"
+            ],
+            [
+              "limits",
+              "5.8.0"
+            ],
+            [
+              "lxml",
+              "6.1.3"
+            ],
+            [
+              "lxml-stubs",
+              "0.5.1"
+            ],
+            [
+              "markdown-it-py",
+              "4.2.0"
+            ],
+            [
+              "maturin",
+              "1.15.0"
+            ],
+            [
+              "mdurl",
+              "0.1.2"
+            ],
+            [
+              "more-itertools",
+              "11.1.0"
+            ],
+            [
+              "mypy",
+              "1.20.2"
+            ],
+            [
+              "mypy_extensions",
+              "1.1.0"
+            ],
+            [
+              "nh3",
+              "0.3.7"
+            ],
+            [
+              "nodeenv",
+              "1.11.0"
+            ],
+            [
+              "numpy",
+              "2.4.6"
+            ],
+            [
+              "opentelemetry-api",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-sdk",
+              "1.45.2"
+            ],
+            [
+              "opentelemetry-semantic-conventions",
+              "0.66b2"
+            ],
+            [
+              "orjson",
+              "3.12.0"
+            ],
+            [
+              "packaging",
+              "26.3"
+            ],
+            [
+              "pandas",
+              "3.0.6"
+            ],
+            [
+              "pathspec",
+              "1.1.1"
+            ],
+            [
+              "pillow",
+              "13.0.0"
+            ],
+            [
+              "platformdirs",
+              "4.12.2"
+            ],
+            [
+              "pluggy",
+              "1.6.0"
+            ],
+            [
+              "pre_commit",
+              "4.6.2"
+            ],
+            [
+              "protobuf",
+              "6.33.6"
+            ],
+            [
+              "pycparser",
+              "3.0"
+            ],
+            [
+              "pydantic",
+              "2.12.5"
+            ],
+            [
+              "pydantic_core",
+              "2.41.5"
+            ],
+            [
+              "pydub",
+              "0.25.1"
+            ],
+            [
+              "pypdf",
+              "6.21.4"
+            ],
+            [
+              "pyproject_hooks",
+              "1.3.3"
+            ],
+            [
+              "pytest",
+              "9.1.1"
+            ],
+            [
+              "pytest-asyncio",
+              "1.4.0"
+            ],
+            [
+              "pytest-cov",
+              "7.1.0"
+            ],
+            [
+              "python-dateutil",
+              "2.9.0.post0"
+            ],
+            [
+              "python-discovery",
+              "1.6.1"
+            ],
+            [
+              "python-docx",
+              "1.2.0"
+            ],
+            [
+              "python-multipart",
+              "0.0.32"
+            ],
+            [
+              "pytz",
+              "2026.4"
+            ],
+            [
+              "readme_renderer",
+              "46.0"
+            ],
+            [
+              "requests",
+              "2.34.2"
+            ],
+            [
+              "requests-toolbelt",
+              "1.0.0"
+            ],
+            [
+              "rfc3986",
+              "2.0.0"
+            ],
+            [
+              "rich",
+              "14.3.4"
+            ],
+            [
+              "ruff",
+              "0.16.10"
+            ],
+            [
+              "safehttpx",
+              "0.1.7"
+            ],
+            [
+              "semantic-version",
+              "2.10.0"
+            ],
+            [
+              "setuptools",
+              "84.2.1"
+            ],
+            [
+              "shellingham",
+              "1.5.4"
+            ],
+            [
+              "six",
+              "1.17.0"
+            ],
+            [
+              "slowapi",
+              "0.1.10"
+            ],
+            [
+              "sortedcontainers",
+              "2.4.0"
+            ],
+            [
+              "soupsieve",
+              "4.1"
+            ],
+            [
+              "starlette",
+              "1.7.0"
+            ],
+            [
+              "stevedore",
+              "5.9.1"
+            ],
+            [
+              "tomlkit",
+              "0.14.0"
+            ],
+            [
+              "tqdm",
+              "4.70.1"
+            ],
+            [
+              "twine",
+              "7.0.0"
+            ],
+            [
+              "typer",
+              "0.27.2"
+            ],
+            [
+              "types-PyYAML",
+              "6.0.12.20260906"
+            ],
+            [
+              "types-grpcio",
+              "1.84.0.20261021"
+            ],
+            [
+              "types-protobuf",
+              "6.32.1.20260221"
+            ],
+            [
+              "types-requests",
+              "2.33.0.20260906"
+            ],
+            [
+              "types-setuptools",
+              "84.2.0.20261104"
+            ],
+            [
+              "typing-inspection",
+              "0.4.4"
+            ],
+            [
+              "typing_extensions",
+              "4.16.0"
+            ],
+            [
+              "urllib3",
+              "2.8.0"
+            ],
+            [
+              "uvicorn",
+              "0.54.0"
+            ],
+            [
+              "virtualenv",
+              "21.15.1"
+            ],
+            [
+              "wrapt",
+              "2.5.0"
+            ],
+            [
+              "zipp",
+              "4.1.0"
+            ]
+          ],
+          "python": [
+            3,
+            11,
+            17
+          ],
+          "search_path": [
+            [
+              "repository",
+              "."
+            ],
+            [
+              "repository",
+              "src"
+            ],
+            [
+              "repository",
+              "packages"
+            ],
+            [
+              "environment",
+              "lib/python3.11/site-packages"
+            ],
+            [
+              "environment",
+              "lib/python3.11/site-packages"
+            ]
+          ]
+        },
+        "flags": [
+          "--strict",
+          "--python-version=3.11",
+          "--no-incremental",
+          "--output=json",
+          "--no-error-summary",
+          "--no-color-output"
+        ],
+        "profile": "notebook-types",
+        "projection_runtime": [
+          3,
+          11,
+          17
+        ]
+      },
+      "packet_digest": "19715c0d3931b0a352f4948fc56a6fd423dc214b30a3f6ccda0e59cc1d131899",
+      "profile": "notebook-types",
+      "reason": "security_release",
+      "rigor_approval_digest": "290f64507b0eaf75df5c7f47f297abbebba11b85bce54fd40a2f738219b45af4",
+      "verification_records": {}
     }
   ]
 }
