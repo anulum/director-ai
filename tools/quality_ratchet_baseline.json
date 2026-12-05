@@ -228198,7 +228198,7 @@
           "rule": "declaration-documentation"
         }
       ],
-      "identity": "2fdc78b1692b160844614481fe09be6a76b84026aba4bb904cf72dc75dfb506e",
+      "identity": "2a60e9ff63fa3c57b0b9745129664dbfff0f0808872f373afef1c24b40acf2c8",
       "profile": "rust-docs",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
