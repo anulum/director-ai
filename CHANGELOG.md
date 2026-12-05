@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   advisories published on 2026-12-05 are fixed from 4.3.0. The CI development
   lock (`requirements/ci-dev.txt`) is hashed into the native typing profiles,
   so it follows with its own recorded transition.
+- Raise minimatch to 11.0.10 in the Studio web lock. The 11.0.9 copy, a
+  development dependency of ESLint and the TypeScript ESLint parser, carries
+  GHSA-3924-r96c-gp9w, which the locked Studio audit refused on 2026-12-05.
+  Every requirer already accepts the 11.0 series, so no override is needed.
 
 ## [4.0.0] - 2026-11-29
 
