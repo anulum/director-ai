@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Use Node.js 26.14.0 and its bundled npm 11.21.3 throughout CI and native
+  generated TypeScript verification. Runtime selectors and the gateway
+  engine agree, and the TypeScript quality profile records the runtime
+  succession without resetting its existing allowances.
 - The README ends with the PROTOSCIENCE logo above the ANULUM "aaa" mark and
   the Fortis Studio logo, at fixed heights, before the text and data mining
   reservation; the earlier block showed only the ANULUM company logo and Fortis

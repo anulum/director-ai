@@ -30,11 +30,11 @@ from pathlib import Path
 
 NODE_ARTEFACTS: dict[str, dict[str, str]] = {
     "linux-x64": {
-        "binary": "d931c649850ffa7155b8ceffb400dc916ef325866e509cc52ae36e33e8fbb9a9",
-        "tarball": "5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864",
+        "binary": "60d8c15fd5297c82b93afb606a1031a05abff9d2b7d00dc7db1a280198a774bb",
+        "tarball": "9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1",
     },
 }
-"""Expected Node 26.13.1 binary and release tarball digests by platform."""
+"""Expected Node 26.14.0 binary and release tarball digests by platform."""
 
 _PROBE = "process.stdout.write(JSON.stringify([process.platform, process.arch, process.execPath]))"
 

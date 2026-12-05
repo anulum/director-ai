@@ -28,7 +28,7 @@ from tools.quality_ratchet_contracts import (
 from tools.quality_ratchet_inventory import hash_sources, source_candidate, source_path
 from tools.quality_ratchet_node_engine import NODE_ARTEFACTS, node_engine
 
-NODE_VERSION = "26.13.1"
+NODE_VERSION = "26.14.0"
 TYPESCRIPT_VERSION = "6.0.3"
 TYPESCRIPT_ROOTS = (
     "gateway",

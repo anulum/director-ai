@@ -52,7 +52,8 @@ in progress or provide an independent execution-authority boundary.
 
 ## Contributor checks
 
-Use Node.js 26.13.1, matching the repository CI toolchain. From the repository
+Use Node.js 26.14.0 and its bundled npm 11.21.3, matching the repository CI
+toolchain. From the repository
 root, run:
 
 ```bash

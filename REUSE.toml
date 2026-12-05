@@ -235,3 +235,10 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "1998-2026 Miroslav Šotek"
 SPDX-License-Identifier = "LicenseRef-Owner-Supplied-Emblem"
+
+# --- Native JavaScript runtime selectors ---
+
+[[annotations]]
+path = [".nvmrc", ".node-version"]
+SPDX-FileCopyrightText = "1998-2026 Miroslav Šotek <protoscience@anulum.li>"
+SPDX-License-Identifier = "Apache-2.0"

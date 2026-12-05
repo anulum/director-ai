@@ -24581,6 +24581,213 @@
       "packet_digest": "6102c166904c92fb18caf89c30288c18ed711b1452e62d8f461d0ce2be39becd",
       "authority_approval_digest": "686755126076c2c8f9aaf8f81db6d1a97cd5ba29365d9509bf38aa2306f55f79",
       "rigor_approval_digest": "417a617b866582b922ac295f80b577be956a515860e57cf6ccf9dd61e81e9713"
+    },
+    {
+      "canary": {
+        "enabled_rules": [
+          "declaration-documentation",
+          "source-directive"
+        ],
+        "fixture_digest": "ed5103637b0ccfb64fc36bdd075fb789a80db24ea355a26683fefede50060729",
+        "new_engine_digest": "60d8c15fd5297c82b93afb606a1031a05abff9d2b7d00dc7db1a280198a774bb",
+        "new_findings": [
+          {
+            "cell": null,
+            "column": 1,
+            "line": 9,
+            "path": "tests/fixtures/quality_ratchet_canaries/typescript-docs/canary.ts",
+            "rule": "declaration-documentation"
+          },
+          {
+            "cell": null,
+            "column": 3,
+            "line": 10,
+            "path": "tests/fixtures/quality_ratchet_canaries/typescript-docs/canary.ts",
+            "rule": "source-directive"
+          }
+        ],
+        "old_engine_digest": "d931c649850ffa7155b8ceffb400dc916ef325866e509cc52ae36e33e8fbb9a9",
+        "old_findings": [
+          {
+            "cell": null,
+            "column": 1,
+            "line": 9,
+            "path": "tests/fixtures/quality_ratchet_canaries/typescript-docs/canary.ts",
+            "rule": "declaration-documentation"
+          },
+          {
+            "cell": null,
+            "column": 3,
+            "line": 10,
+            "path": "tests/fixtures/quality_ratchet_canaries/typescript-docs/canary.ts",
+            "rule": "source-directive"
+          }
+        ],
+        "platform": "linux-x64"
+      },
+      "changed_fields": [
+        {
+          "new": "60d8c15fd5297c82b93afb606a1031a05abff9d2b7d00dc7db1a280198a774bb",
+          "old": "d931c649850ffa7155b8ceffb400dc916ef325866e509cc52ae36e33e8fbb9a9",
+          "path": "/artefacts/engine/linux-x64/binary"
+        },
+        {
+          "new": "9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1",
+          "old": "5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864",
+          "path": "/artefacts/engine/linux-x64/tarball"
+        },
+        {
+          "new": "05e74b3f21ca07618d4620b446f6bed3280c4fbb7aa1cf322190e5cf91ea35c0",
+          "old": "d9751e7b3e4220a98d137d52ffda956a50ea4f2f2c6972dfbe2db5e3ec1c40b0",
+          "path": "/engine/tools~1quality_ratchet_node_engine.py"
+        },
+        {
+          "new": "002adb8fceb71bbbb4b5fbecbff5a6d44071fe94fbb5dffd4157966e341fecf6",
+          "old": "04d9cf55842562052a4d6ce59231683f612b01820c0a0749c41b0819c45058a4",
+          "path": "/engine/tools~1quality_ratchet_typescript.py"
+        },
+        {
+          "new": "26.14.0",
+          "old": "26.13.1",
+          "path": "/native/node"
+        }
+      ],
+      "drops": [],
+      "evidence_digest": "3e9e5ede0a2fa504f51babb46d71f63bec0811460a6b2864324553ade7b11a36",
+      "message_only": [],
+      "new_identity": "6714288795661526411c265843c09f116af14369eb10c9f0b9fedb4a206c6e76",
+      "new_preimage": {
+        "artefacts": {
+          "engine": {
+            "linux-x64": {
+              "binary": "60d8c15fd5297c82b93afb606a1031a05abff9d2b7d00dc7db1a280198a774bb",
+              "tarball": "9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1"
+            }
+          }
+        },
+        "engine": {
+          "packages/vercel-ai/package-lock.json": "24fed051f4cd84a23edefecd89b0f01af4f6a89556936f73e97ece47a7b9a06f",
+          "packages/vercel-ai/package.json": "7adadf26c085c18f2db90191b5e4ed1331b9557c628ed5a369ec130404a65132",
+          "packages/vercel-ai/tools/quality-ratchet.mjs": "35c7a0cfaaa461b91f5d6d402cb6c9e88c1c1f6874d2b2eca9b9de7a09896bb5",
+          "tools/ci_workflow_inventory.py": "b0e3ed16f82b31c66d59503b8a21a271173c01f983a8e5530f12b54010028ff7",
+          "tools/quality_ratchet_contracts.py": "c1c9ac9025c5b6a6a59d6810dcedff5b060c38bae0b1932a2ceccb3d28c2c916",
+          "tools/quality_ratchet_inventory.py": "1bd7b88153cd5d233265277a187e68ea61c618cc6287992d4def4d0ba7c16495",
+          "tools/quality_ratchet_node_engine.py": "05e74b3f21ca07618d4620b446f6bed3280c4fbb7aa1cf322190e5cf91ea35c0",
+          "tools/quality_ratchet_typescript.py": "002adb8fceb71bbbb4b5fbecbff5a6d44071fe94fbb5dffd4157966e341fecf6"
+        },
+        "excluded": [
+          "tests/fixtures/quality_ratchet_canaries/"
+        ],
+        "native": {
+          "compilerOptions": {
+            "allowJs": true,
+            "jsx": 1,
+            "noEmit": true,
+            "noLib": true,
+            "noResolve": true,
+            "target": 99
+          },
+          "node": "26.14.0",
+          "profile": "typescript-docs",
+          "typescript": "6.0.3"
+        },
+        "profile": "typescript-docs",
+        "roots": [
+          "gateway",
+          "packages",
+          "studio-web",
+          "tools",
+          "scripts",
+          "benchmarks",
+          "examples",
+          "notebooks",
+          "training",
+          "demo",
+          "docs"
+        ],
+        "schema": "quality-ratchet.snapshot.v2",
+        "suffixes": [
+          ".cjs",
+          ".cts",
+          ".js",
+          ".jsx",
+          ".mjs",
+          ".mts",
+          ".ts",
+          ".tsx"
+        ]
+      },
+      "old_identity": "ecdee649664305bf164c3c15e8302e3165c8b65c6be474cc902626b4f18273e2",
+      "old_preimage": {
+        "artefacts": {
+          "engine": {
+            "linux-x64": {
+              "binary": "d931c649850ffa7155b8ceffb400dc916ef325866e509cc52ae36e33e8fbb9a9",
+              "tarball": "5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864"
+            }
+          }
+        },
+        "engine": {
+          "packages/vercel-ai/package-lock.json": "24fed051f4cd84a23edefecd89b0f01af4f6a89556936f73e97ece47a7b9a06f",
+          "packages/vercel-ai/package.json": "7adadf26c085c18f2db90191b5e4ed1331b9557c628ed5a369ec130404a65132",
+          "packages/vercel-ai/tools/quality-ratchet.mjs": "35c7a0cfaaa461b91f5d6d402cb6c9e88c1c1f6874d2b2eca9b9de7a09896bb5",
+          "tools/ci_workflow_inventory.py": "b0e3ed16f82b31c66d59503b8a21a271173c01f983a8e5530f12b54010028ff7",
+          "tools/quality_ratchet_contracts.py": "c1c9ac9025c5b6a6a59d6810dcedff5b060c38bae0b1932a2ceccb3d28c2c916",
+          "tools/quality_ratchet_inventory.py": "1bd7b88153cd5d233265277a187e68ea61c618cc6287992d4def4d0ba7c16495",
+          "tools/quality_ratchet_node_engine.py": "d9751e7b3e4220a98d137d52ffda956a50ea4f2f2c6972dfbe2db5e3ec1c40b0",
+          "tools/quality_ratchet_typescript.py": "04d9cf55842562052a4d6ce59231683f612b01820c0a0749c41b0819c45058a4"
+        },
+        "excluded": [
+          "tests/fixtures/quality_ratchet_canaries/"
+        ],
+        "native": {
+          "compilerOptions": {
+            "allowJs": true,
+            "jsx": 1,
+            "noEmit": true,
+            "noLib": true,
+            "noResolve": true,
+            "target": 99
+          },
+          "node": "26.13.1",
+          "profile": "typescript-docs",
+          "typescript": "6.0.3"
+        },
+        "profile": "typescript-docs",
+        "roots": [
+          "gateway",
+          "packages",
+          "studio-web",
+          "tools",
+          "scripts",
+          "benchmarks",
+          "examples",
+          "notebooks",
+          "training",
+          "demo",
+          "docs"
+        ],
+        "schema": "quality-ratchet.snapshot.v2",
+        "suffixes": [
+          ".cjs",
+          ".cts",
+          ".js",
+          ".jsx",
+          ".mjs",
+          ".mts",
+          ".ts",
+          ".tsx"
+        ]
+      },
+      "profile": "typescript-docs",
+      "reason": "compatibility_release",
+      "verification_records": {
+        "/artefacts/engine/linux-x64/binary": "1125072e0c68d3842e47b01f926540dedb407fca304eb8f05b64c14915e5063d",
+        "/artefacts/engine/linux-x64/tarball": "1125072e0c68d3842e47b01f926540dedb407fca304eb8f05b64c14915e5063d"
+      },
+      "packet_digest": "5cc1db7a1c2adc27fa3574d48fc348c1899a3f20fbaffa737cc59e8cd84f7f3d",
+      "authority_approval_digest": "aaa4a166b17e55c1ef08d3b9623c6aaf47e93b2d6eb086f81dd02938f908c849",
+      "rigor_approval_digest": "b2dd82a8435814e9e64c9a83ff862ce1f637f0840644a6b206200a9446f3ec8c"
     }
   ]
 }

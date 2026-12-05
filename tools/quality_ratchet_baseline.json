@@ -228268,7 +228268,7 @@
       "advisories": [],
       "complete": true,
       "findings": [],
-      "identity": "ecdee649664305bf164c3c15e8302e3165c8b65c6be474cc902626b4f18273e2",
+      "identity": "6714288795661526411c265843c09f116af14369eb10c9f0b9fedb4a206c6e76",
       "profile": "typescript-docs",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
