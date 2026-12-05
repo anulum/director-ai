@@ -24,7 +24,13 @@ INSPECT_WITH_VERIFIED_RUNTIME = (
     "empty!(ARGS); push!(ARGS, root); include(inspector)"
 )
 
-LIBRARIES = ("libssl.so.3", "libcrypto.so.3", "libcurl.so.4")
+LIBRARIES = (
+    "libssl.so.3",
+    "libcrypto.so.3",
+    "libcurl.so.4",
+    "libpcre2-8.so.0",
+    "libz.so.1",
+)
 
 
 def parse_runtime_identity(binary: Path, report: bytes) -> tuple[dict[str, str], bytes]:
@@ -53,13 +59,13 @@ def parse_runtime_identity(binary: Path, report: bytes) -> tuple[dict[str, str],
     fields = head.decode("utf-8").split("\t")
     if (
         not separator
-        or len(fields) != 6
-        or fields[:2] != ["julia-runtime-v1", JULIA_PLATFORM]
+        or len(fields) != len(LIBRARIES) + 3
+        or fields[:2] != ["julia-runtime-v2", JULIA_PLATFORM]
     ):
         raise ValueError("Invalid or incomplete Julia runtime evidence")
     directory = (binary.parent.parent / "lib/julia").resolve(strict=True)
     identity: dict[str, str] = {}
-    for name, digest in zip(LIBRARIES, fields[2:5], strict=True):
+    for name, digest in zip(LIBRARIES, fields[2:-1], strict=True):
         path = (directory / name).resolve(strict=True)
         if path.parent != directory or hashlib.sha256(
             path.read_bytes()

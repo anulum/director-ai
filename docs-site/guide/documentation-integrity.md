@@ -38,7 +38,8 @@ Focused targets are available as `docs-rust`, `docs-go`, `docs-typescript`,
 `docs-julia`, `docs-lean`, and `docs-protobuf`.
 
 The Julia CI jobs use `tools/install_julia.sh` to install a checksum-verified
-runtime and match the loaded OpenSSL and LibCURL versions to both project locks.
+runtime and match the loaded OpenSSL, LibCURL, PCRE2 and zlib versions to both
+project locks.
 The native declaration profile records the loaded library digests. See the
 repository's contributor guide for the local Linux x86-64 setup.
 

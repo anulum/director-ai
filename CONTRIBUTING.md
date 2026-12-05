@@ -112,8 +112,9 @@ The required Rust job also audits the reader's own Cargo lock.
 
 ## Native Julia documentation checks
 
-The Linux x86-64 glibc CI jobs use Julia 1.13.4 with verified OpenSSL 3.5.10
-and LibCURL 8.23.0 release artefacts. The installer checks all archive checksums,
+The Linux x86-64 glibc CI jobs use Julia 1.13.4 with verified OpenSSL 3.5.10,
+LibCURL 8.23.0, PCRE2 10.49.1 and Zlib 1.4.2 release artefacts. The installer
+checks all archive checksums,
 then compares the loaded libraries against both project locks before publishing the
 runtime path. Run the same setup from the repository root for the required
 quality profile. The native job checks authored declarations and the output of
