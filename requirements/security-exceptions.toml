@@ -89,28 +89,6 @@ opened = "2026-11-13"
 expires = "2026-12-13"
 scope = "ci-lock-audit"
 
-# minimatch through 11.0.0 (owner decision 2026-11-13): typedoc 0.28.20, the
-# newest release, requires minimatch ^10.2.5 and fails on 11. The package is
-# only in that documentation tool's development graph. Re-review monthly.
-
-[[exceptions]]
-id = "GHSA-g3hv-75wg-m249"
-tool = "npm-audit"
-package = "minimatch"
-reason = "typedoc 0.28.20 requires minimatch ^10.2.5 and fails with 11 (mini.matchOne is not a function)."
-compensating_control = "minimatch is only a dev-only documentation tool run on repository-owned globs; it is not in the published package."
-owner = "protoscience@anulum.li"
-opened = "2026-11-13"
-expires = "2026-12-13"
-scope = "packages/vercel-ai"
-
-[[exceptions]]
-id = "GHSA-c859-jr93-m5j4"
-tool = "npm-audit"
-package = "minimatch"
-reason = "TypeDoc 0.28.20 glob expansion calls Minimatch.matchOne, which is absent in the patched minimatch 11 series."
-compensating_control = "Only TypeDoc's development graph in the Vercel SDK is covered. The workflow audits the production graph independently and rejects every advisory there."
-owner = "protoscience@anulum.li"
-opened = "2026-12-02"
-expires = "2026-12-13"
-scope = "packages/vercel-ai"
+# The Vercel documentation minimatch exceptions were closed by the pinned
+# TypeDoc override to minimatch 11.0.10. Explicit flat documentation entry
+# points preserve the generated API references without invoking matchOne.

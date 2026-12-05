@@ -24955,7 +24955,7 @@
           "cell": null,
           "column": 5,
           "line": 34,
-          "message": "First line of docstring should be in imperative mood: \"A tracker with a frozen clock \u2014 first observation is decay-free.\"",
+          "message": "First line of docstring should be in imperative mood: \"A tracker with a frozen clock — first observation is decay-free.\"",
           "path": "tests/test_credibility_feedback.py",
           "rule": "D401"
         },
@@ -40667,7 +40667,7 @@
           "cell": null,
           "column": 5,
           "line": 69,
-          "message": "First line of docstring should be in imperative mood: \"Flags only the exact lower-case canonical phrase \u2014 trivially fuzz-bypassed.\"",
+          "message": "First line of docstring should be in imperative mood: \"Flags only the exact lower-case canonical phrase — trivially fuzz-bypassed.\"",
           "path": "tests/test_fuzzing.py",
           "rule": "D401"
         },
@@ -62179,7 +62179,7 @@
           "cell": null,
           "column": 5,
           "line": 112,
-          "message": "First line of docstring should be in imperative mood: \"A regex-friendly decimal \u2014 whole or up to three fractional digits.\"",
+          "message": "First line of docstring should be in imperative mood: \"A regex-friendly decimal — whole or up to three fractional digits.\"",
           "path": "tests/test_numeric_verifier_parity.py",
           "rule": "D401"
         },
@@ -228268,7 +228268,7 @@
       "advisories": [],
       "complete": true,
       "findings": [],
-      "identity": "1052bb13fb1e63bbcc1c44b78e94bd8e032d7f367d0f5d74190e48ea7377914f",
+      "identity": "ecdee649664305bf164c3c15e8302e3165c8b65c6be474cc902626b4f18273e2",
       "profile": "typescript-docs",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {

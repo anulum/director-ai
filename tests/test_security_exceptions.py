@@ -929,7 +929,12 @@ def test_npm_audit_cli_prints_the_whole_refusal_and_accepts_a_covered_report(
     monkeypatch.chdir(_ROOT / "packages/vercel-ai")
     register = tmp_path / "register.toml"
     register.write_text(
-        _COMMITTED_REGISTER.read_text(encoding="utf-8"), encoding="utf-8"
+        'schema_version = "director.security_exceptions.v1"\n\n[[exceptions]]\n'
+        + "\n".join(
+            f"{key} = {json.dumps(value)}" for key, value in _npm_entry().items()
+        )
+        + "\n",
+        encoding="utf-8",
     )
     refused = tmp_path / "refused.json"
     refused.write_text("{", encoding="utf-8")
@@ -1034,48 +1039,22 @@ def test_vercel_middleware_step_uses_the_npm_audit_checker() -> None:
     assert "npm audit --audit-level=low" not in run
     assert "npm audit --audit-level=low" in str(gateway["run"])
     assert "--npm-audit" not in str(gateway["run"])
+
+
+def test_vercel_minimatch_advisories_are_closed() -> None:
+    """Reject both retired documentation advisories in every former grant scope."""
     payload = tomllib.loads(_COMMITTED_REGISTER.read_text(encoding="utf-8"))
-    assert (
-        checker.check_npm_audit(
-            _npm_report(
-                {
-                    "typedoc": {"via": ["minimatch"]},
-                    "minimatch": {"via": [_minimatch_via()]},
-                }
-            ),
-            payload,
-            _NPM_TODAY,
-            scope="packages/vercel-ai",
-        )
-        == []
-    )
-    assert checker.check_npm_audit(
-        _npm_report({"minimatch": {"via": [_minimatch_via()]}}),
-        payload,
-        date(2026, 12, 14),
-        scope="packages/vercel-ai",
-    ) == [checker.npm_audit_expired(_NPM_ADVISORY)]
-
-
-def test_vercel_minimatch_exception_refuses_other_scope_and_expires() -> None:
-    """The Vercel development grant remains valid through December 13."""
-    advisory = "GHSA-c859-jr93-m5j4"
-    report = _npm_report(
-        {
-            "minimatch": {
-                "via": [_minimatch_via(f"https://github.com/advisories/{advisory}")]
+    for advisory in ("GHSA-g3hv-75wg-m249", "GHSA-c859-jr93-m5j4"):
+        report = _npm_report(
+            {
+                "typedoc": {"via": ["minimatch"]},
+                "minimatch": {
+                    "via": [_minimatch_via(f"https://github.com/advisories/{advisory}")]
+                },
             }
-        }
-    )
-    payload = tomllib.loads(_COMMITTED_REGISTER.read_text(encoding="utf-8"))
-    expiry = date(2026, 12, 13)
-    assert (
-        checker.check_npm_audit(report, payload, expiry, scope="packages/vercel-ai")
-        == []
-    )
-    assert checker.check_npm_audit(report, payload, expiry, scope="studio-web") == [
-        checker.npm_audit_unregistered(advisory)
-    ]
-    assert checker.check_npm_audit(
-        report, payload, date(2026, 12, 14), scope="packages/vercel-ai"
-    ) == [checker.npm_audit_expired(advisory)]
+        )
+        for scope in ("packages/vercel-ai", "studio-web"):
+            for today in (_NPM_TODAY, date(2026, 12, 13), date(2026, 12, 14)):
+                assert checker.check_npm_audit(report, payload, today, scope=scope) == [
+                    checker.npm_audit_unregistered(advisory)
+                ]

@@ -12,6 +12,7 @@
     "tools/**/*.mjs",
     "test/**/*.mjs",
     "../../../benchmarks/wasm_overhead_node.mjs",
-    "../../../benchmarks/wasm_overhead_node.test.mjs"
+    "../../../benchmarks/wasm_overhead_node.test.mjs",
+    "../../../benchmarks/docs/streaming.d.mts"
   ]
 }

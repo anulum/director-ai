@@ -604,6 +604,7 @@ def test_gateway_native_profile_and_complete_lock_audit_are_required() -> None:
         "test/**/*.mjs",
         "../../../benchmarks/wasm_overhead_node.mjs",
         "../../../benchmarks/wasm_overhead_node.test.mjs",
+        "../../../benchmarks/docs/streaming.d.mts",
     ]
     metadata = object_mapping(json.loads((package / "package.json").read_text()))
     scripts = object_mapping(metadata["scripts"])

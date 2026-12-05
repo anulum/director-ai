@@ -61,7 +61,7 @@ jobs:
           npm --prefix gateway/go/bench run prepare:types
           npm --prefix gateway/go/bench run check
           npm --prefix gateway/go/bench run docs
-          packages/vercel-ai/node_modules/.bin/typedoc --tsconfig gateway/go/bench/tsconfig.tools.json --entryPoints benchmarks/wasm_overhead_node.mjs --out build/streaming-comparison/api-docs --name 'Streaming runtime comparison' --readme benchmarks/README.md --treatWarningsAsErrors --treatValidationWarningsAsErrors --validation.notDocumented --validation.invalidLink --validation.notExported
+          packages/vercel-ai/node_modules/.bin/typedoc --tsconfig gateway/go/bench/tsconfig.tools.json --entryPoints benchmarks/docs/streaming.d.mts --out build/streaming-comparison/api-docs --name 'Streaming runtime comparison' --readme benchmarks/README.md --treatWarningsAsErrors --treatValidationWarningsAsErrors --validation.notDocumented --validation.invalidLink --validation.notExported
           npm --prefix gateway/go/bench run test:wasm
           ruff format --check benchmarks/wasm_overhead_bench.py tests/test_wasm_overhead_bench.py tests/test_wasm_ci_contracts.py tests/test_tools/test_ci_workflow_inventory.py
           ruff check benchmarks/wasm_overhead_bench.py tests/test_wasm_overhead_bench.py tests/test_wasm_ci_contracts.py tests/test_tools/test_ci_workflow_inventory.py
