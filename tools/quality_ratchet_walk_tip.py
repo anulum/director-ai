@@ -27,6 +27,7 @@ from tools.quality_ratchet_contracts import Snapshot
 from tools.quality_ratchet_succession import (
     CONFIGURATION_REASON,
     DEPENDENCY_FLOOR_REASON,
+    RELEASE_CONFIGURATION_REASON,
     TRANSITIONS_PATH,
     TYPING_POLICY_REASON,
     Transition,
@@ -146,6 +147,7 @@ def range_canary_refusals(
                 CONFIGURATION_REASON,
                 TYPING_POLICY_REASON,
                 DEPENDENCY_FLOOR_REASON,
+                RELEASE_CONFIGURATION_REASON,
             )
         ):
             continue

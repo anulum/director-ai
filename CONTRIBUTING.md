@@ -228,6 +228,13 @@ must agree with the parent. The commit walk verifies the baseline and the
 usual native checks compare actual findings. The transition also refuses
 added Python suppression markers.
 
+The `release_configuration` reason records the reviewed 4.0.0 package version
+and Backfire dependency changes. Both approval records are required.
+The commit walk and the tip check verify the old configuration bytes against
+a trusted Git ancestor and the new bytes against the active profile identity.
+They verify the allowed manifest and lockfile differences separately. The
+native comparison still requires zero findings on each modified source file.
+
 The native typing profiles use isolated Python interpreters and the repository's
 configured import roots. Profile identity includes the compiler's resolved
 Python package search paths.

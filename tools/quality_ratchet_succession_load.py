@@ -31,9 +31,11 @@ from tools.quality_ratchet_configuration_check import tip_configuration_refusals
 from tools.quality_ratchet_contracts import Snapshot, decode_quality_json
 from tools.quality_ratchet_dependency_floor import tip_dependency_floor_refusals
 from tools.quality_ratchet_inventory import source_candidate
+from tools.quality_ratchet_release_configuration import release_configuration_refusals
 from tools.quality_ratchet_succession import (
     CONFIGURATION_REASON,
     DEPENDENCY_FLOOR_REASON,
+    RELEASE_CONFIGURATION_REASON,
     TRANSITIONS_PATH,
     TYPING_POLICY_REASON,
     Transition,
@@ -141,6 +143,7 @@ def canary_refusals(
     configuration: list[Transition] = []
     typing: list[Transition] = []
     floor_packets: set[str] = set()
+    release: list[Transition] = []
     for profile, snapshot in sorted(actual.items()):
         original = trusted.get(profile)
         if original is None or original.identity == snapshot.identity:
@@ -158,6 +161,9 @@ def canary_refusals(
             continue
         if transition.reason == DEPENDENCY_FLOOR_REASON:
             floor_packets.add(transition.packet_digest)
+            continue
+        if transition.reason == RELEASE_CONFIGURATION_REASON:
+            release.append(transition)
             continue
         try:
             run = run_profile_canaries(root, args, profile)
@@ -201,6 +207,12 @@ def canary_refusals(
         refusals.update(
             tip_dependency_floor_refusals(
                 root, resolve_commit(root, args.base_ref), floor_entries
+            )
+        )
+    if release:
+        refusals.update(
+            release_configuration_refusals(
+                root, resolve_commit(root, args.base_ref), release, None
             )
         )
     return tuple(sorted(refusals))

@@ -46,7 +46,10 @@ from tools.quality_ratchet_baseline import (
     parse_baseline,
     resolve_commit,
 )
-from tools.quality_ratchet_configuration_check import commit_configuration_refusals
+from tools.quality_ratchet_configuration_check import (
+    changed_paths,
+    commit_configuration_refusals,
+)
 from tools.quality_ratchet_dependency_floor import commit_dependency_floor_refusals
 from tools.quality_ratchet_gate import (
     POLICY_PATH,
@@ -62,9 +65,11 @@ from tools.quality_ratchet_historical import (
     require_entries_append_only,
     verify_decision_digests,
 )
+from tools.quality_ratchet_release_configuration import release_configuration_refusals
 from tools.quality_ratchet_succession import (
     CONFIGURATION_REASON,
     DEPENDENCY_FLOOR_REASON,
+    RELEASE_CONFIGURATION_REASON,
     TRANSITIONS_PATH,
     TYPING_POLICY_REASON,
     Transition,
@@ -350,6 +355,18 @@ def check_step(
                         previous.profiles,
                         candidate.profiles,
                     )
+                )
+            release = [
+                entry
+                for entry in transitions[inherited:]
+                if entry.reason == RELEASE_CONFIGURATION_REASON
+            ]
+            if release and parent is not None:
+                changes = changed_paths(root, parent, commit)
+                if changes != {BASELINE_PATH: "M", TRANSITIONS_PATH: "M"}:
+                    refusals.add("Release configuration records must land separately")
+                refusals.update(
+                    release_configuration_refusals(root, parent, release, commit)
                 )
     except (KeyError, ValueError) as error:
         name = f"missing {error}" if isinstance(error, KeyError) else str(error)

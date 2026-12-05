@@ -44,6 +44,9 @@ holds the closed rules, and both approvals are always required.
 """
 DEPENDENCY_FLOOR_REASON = "dependency_floor_transition"
 """The closed transition for the reviewed stable Transformers floor."""
+RELEASE_CONFIGURATION_REASON = "release_configuration"
+"""The closed transition for the reviewed release version and Rust dependency."""
+
 REASONS = frozenset(
     {
         "security_release",
@@ -53,6 +56,7 @@ REASONS = frozenset(
         CONFIGURATION_REASON,
         TYPING_POLICY_REASON,
         DEPENDENCY_FLOOR_REASON,
+        RELEASE_CONFIGURATION_REASON,
     }
 )
 PREIMAGE_PROFILES = frozenset(
@@ -101,6 +105,7 @@ ENTRY_MEMBERS = frozenset(
 CONFIGURATION_MEMBERS = ENTRY_MEMBERS | {"configuration_paths"}
 """The members of a configuration entry, which records its changed TOML paths."""
 TYPING_POLICY_MEMBERS = CONFIGURATION_MEMBERS | {"typing_packages"}
+RELEASE_CONFIGURATION_MEMBERS = CONFIGURATION_MEMBERS | {"configuration_base"}
 """The members of a typing-policy entry, which also maps packages to distributions."""
 KEY_MEMBERS = frozenset({"path", "rule", "line", "column", "cell"})
 CANARY_MEMBERS = frozenset(
@@ -259,6 +264,8 @@ class Transition:
     typing_packages : dict[str, str]
         For a typing-policy change, each added top-level package mapped to
         the distribution that provides it; empty for every other reason.
+    configuration_base : str
+        The reviewed Git ancestor containing the original release inputs.
     """
 
     profile: str
@@ -278,6 +285,7 @@ class Transition:
     rigor_approval_digest: str | None
     configuration_paths: dict[str, tuple[str, ...]] = field(default_factory=dict)
     typing_packages: dict[str, str] = field(default_factory=dict)
+    configuration_base: str = ""
 
 
 def preimage_identity(preimage: dict[str, object]) -> str:

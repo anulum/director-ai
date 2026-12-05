@@ -23,6 +23,7 @@ earlier configuration entry of the same file, never on a pointer's first use.
 from __future__ import annotations
 
 from tools.ci_workflow_inventory import object_mapping
+from tools.quality_ratchet_baseline import parse_commit_id
 from tools.quality_ratchet_configuration import (
     CONFIGURATION_FIELDS,
     NON_INFLUENCING,
@@ -35,6 +36,10 @@ from tools.quality_ratchet_contracts import (
     sha256_digest,
 )
 from tools.quality_ratchet_dependency_floor import FLOOR_POINTERS, FLOOR_PROFILES
+from tools.quality_ratchet_release_configuration import (
+    release_configuration_paths,
+    release_identity_files,
+)
 from tools.quality_ratchet_succession import (
     ABSENT,
     ARTEFACTS_POINTER,
@@ -47,6 +52,8 @@ from tools.quality_ratchet_succession import (
     KEY_MEMBERS,
     PREIMAGE_PROFILES,
     REASONS,
+    RELEASE_CONFIGURATION_MEMBERS,
+    RELEASE_CONFIGURATION_REASON,
     TRANSITIONS_SCHEMA,
     TYPING_POLICY_MEMBERS,
     TYPING_POLICY_REASON,
@@ -471,6 +478,58 @@ def _dependency_floor_transition(
     )
 
 
+def _release_configuration_transition(
+    item: dict[str, object],
+    profile: str,
+    identities: tuple[str, str],
+    preimages: tuple[dict[str, object], dict[str, object]],
+    changes: tuple[FieldChange, ...],
+) -> Transition:
+    if any(
+        item[key] != expected
+        for key, expected in (
+            ("canary", None),
+            ("verification_records", {}),
+            ("drops", []),
+            ("message_only", []),
+        )
+    ):
+        raise ValueError(
+            "A release configuration transition cannot declare finding exceptions"
+        )
+    paths = release_configuration_paths(profile)
+    if object_mapping(item["configuration_paths"]) != {
+        name: list(pointers) for name, pointers in paths.items()
+    }:
+        raise ValueError(
+            "The release configuration paths do not match the reviewed scope"
+        )
+    if {change.path for change in changes} != set(release_identity_files(profile)):
+        raise ValueError("The release changes an unreviewed profile identity field")
+    for change in changes:
+        sha256_digest(change.old)
+        sha256_digest(change.new)
+    anchor = parse_commit_id(item["configuration_base"])
+    packet, authority, rigor = _approvals(item, optional_rigor=False)
+    return Transition(
+        profile,
+        RELEASE_CONFIGURATION_REASON,
+        *identities,
+        *preimages,
+        changes,
+        {},
+        sha256_digest(item["evidence_digest"]),
+        (),
+        (),
+        None,
+        packet,
+        authority,
+        rigor,
+        paths,
+        configuration_base=anchor,
+    )
+
+
 def parse_transition(value: object) -> Transition:
     """Validate one transition entry completely.
 
@@ -497,8 +556,11 @@ def parse_transition(value: object) -> Transition:
     configuration = item.get("reason") == CONFIGURATION_REASON
     typing = item.get("reason") == TYPING_POLICY_REASON
     dependency_floor = item.get("reason") == DEPENDENCY_FLOOR_REASON
+    release_configuration = item.get("reason") == RELEASE_CONFIGURATION_REASON
     members = (
-        CONFIGURATION_MEMBERS
+        RELEASE_CONFIGURATION_MEMBERS
+        if release_configuration
+        else CONFIGURATION_MEMBERS
         if configuration or dependency_floor
         else TYPING_POLICY_MEMBERS
         if typing
@@ -530,6 +592,10 @@ def parse_transition(value: object) -> Transition:
         )
     if dependency_floor:
         return _dependency_floor_transition(
+            item, profile, (old_identity, new_identity), (old, new), changes
+        )
+    if release_configuration:
+        return _release_configuration_transition(
             item, profile, (old_identity, new_identity), (old, new), changes
         )
     records = {
@@ -603,6 +669,6 @@ def parse_transitions(data: bytes) -> tuple[Transition, ...]:
                 "A configuration path used for the first time needs the statistics "
                 "approval"
             )
-        if entry.reason != DEPENDENCY_FLOOR_REASON:
+        if entry.reason not in (DEPENDENCY_FLOOR_REASON, RELEASE_CONFIGURATION_REASON):
             used |= recorded
     return entries
