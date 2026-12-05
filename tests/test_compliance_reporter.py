@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -17,13 +18,14 @@ from director_ai.compliance import annex_iv as annex_iv_module
 from director_ai.compliance.audit_log import AuditEntry, AuditLog
 from director_ai.compliance.reporter import (
     AnnexIVTechnicalDocumentationContext,
+    Article15Report,
     Article15TemplateContext,
     ComplianceReporter,
     _wilson_ci,
 )
 
 
-def _annex_iv_context(**overrides) -> AnnexIVTechnicalDocumentationContext:
+def _annex_iv_context(**overrides: str) -> AnnexIVTechnicalDocumentationContext:
     values = {
         "provider_name": "Example Provider GmbH",
         "system_version": "2026.07",
@@ -51,14 +53,14 @@ def _annex_iv_context(**overrides) -> AnnexIVTechnicalDocumentationContext:
 
 
 def _entry(
-    model="gpt-4o",
-    score=0.8,
-    approved=True,
-    confidence=0.9,
-    latency=15.0,
-    domain="",
-    ts_offset=0,
-    human_override=None,
+    model: str = "gpt-4o",
+    score: float = 0.8,
+    approved: bool = True,
+    confidence: float = 0.9,
+    latency: float = 15.0,
+    domain: str = "",
+    ts_offset: float = 0,
+    human_override: bool | None = None,
 ) -> AuditEntry:
     return AuditEntry(
         prompt="q",
@@ -77,7 +79,10 @@ def _entry(
 
 
 class TestReporterEmpty:
-    def test_empty_log(self, tmp_path):
+    """Reporting from an audit log with no entries."""
+
+    def test_empty_log(self, tmp_path: Path) -> None:
+        """Report zero interactions for an empty database."""
         log = AuditLog(tmp_path / "test.db")
         reporter = ComplianceReporter(log)
         report = reporter.generate_report()
@@ -85,7 +90,8 @@ class TestReporterEmpty:
         assert report.overall_hallucination_rate == 0.0
         log.close()
 
-    def test_empty_drift_periods_and_wilson_zero_total(self, tmp_path):
+    def test_empty_drift_periods_and_wilson_zero_total(self, tmp_path: Path) -> None:
+        """Handle drift and confidence intervals with no observations."""
         log = AuditLog(tmp_path / "test.db")
         reporter = ComplianceReporter(log)
 
@@ -96,7 +102,10 @@ class TestReporterEmpty:
 
 
 class TestReporterMetrics:
-    def test_all_approved(self, tmp_path):
+    """Aggregate approval, refusal, and reviewer override counts."""
+
+    def test_all_approved(self, tmp_path: Path) -> None:
+        """Count an audit trail where every interaction was approved."""
         log = AuditLog(tmp_path / "test.db")
         for _ in range(20):
             log.log(_entry(approved=True, score=0.85))
@@ -107,7 +116,8 @@ class TestReporterMetrics:
         assert report.incident_count == 0
         log.close()
 
-    def test_mixed_results(self, tmp_path):
+    def test_mixed_results(self, tmp_path: Path) -> None:
+        """Count approved and refused interactions in the same report."""
         log = AuditLog(tmp_path / "test.db")
         for _ in range(15):
             log.log(_entry(approved=True, score=0.8))
@@ -121,7 +131,8 @@ class TestReporterMetrics:
         assert report.overall_hallucination_rate_ci > 0
         log.close()
 
-    def test_human_overrides(self, tmp_path):
+    def test_human_overrides(self, tmp_path: Path) -> None:
+        """Include decisions made by a human reviewer."""
         log = AuditLog(tmp_path / "test.db")
         for _ in range(10):
             log.log(_entry())
@@ -135,7 +146,10 @@ class TestReporterMetrics:
 
 
 class TestReporterPerModel:
-    def test_multiple_models(self, tmp_path):
+    """Break down reported measurements by model."""
+
+    def test_multiple_models(self, tmp_path: Path) -> None:
+        """Keep model totals and scores separate."""
         log = AuditLog(tmp_path / "test.db")
         for _ in range(10):
             log.log(_entry(model="gpt-4o", approved=True))
@@ -152,7 +166,10 @@ class TestReporterPerModel:
 
 
 class TestReporterDrift:
-    def test_no_drift(self, tmp_path):
+    """Detect changes in audit measurements over time."""
+
+    def test_no_drift(self, tmp_path: Path) -> None:
+        """Report stable measurements without a drift finding."""
         log = AuditLog(tmp_path / "test.db")
         now = time.time()
         for i in range(30):
@@ -163,7 +180,8 @@ class TestReporterDrift:
         assert report.drift_severity == 0.0
         log.close()
 
-    def test_drift_detected(self, tmp_path):
+    def test_drift_detected(self, tmp_path: Path) -> None:
+        """Flag the change between the older and newer observations."""
         log = AuditLog(tmp_path / "test.db")
         now = time.time()
         # Week 1: all approved
@@ -180,7 +198,10 @@ class TestReporterDrift:
 
 
 class TestReporterMarkdown:
-    def test_markdown_output(self, tmp_path):
+    """Render the report as Markdown."""
+
+    def test_markdown_output(self, tmp_path: Path) -> None:
+        """Include the metrics and current package version."""
         log = AuditLog(tmp_path / "test.db")
         for _ in range(10):
             log.log(_entry(approved=True))
@@ -200,6 +221,8 @@ class TestReporterMarkdown:
 
 
 class TestArticle15Template:
+    """Validate the Article 15 and Annex IV report contracts."""
+
     @staticmethod
     def _context() -> Article15TemplateContext:
         return Article15TemplateContext(
@@ -235,8 +258,9 @@ class TestArticle15Template:
         )
 
     def test_article15_template_contains_required_sections_without_raw_entries(
-        self, tmp_path
-    ):
+        self, tmp_path: Path
+    ) -> None:
+        """Render required Article 15 sections without copying raw audit text."""
         log = AuditLog(tmp_path / "test.db")
         log.log(
             _entry(
@@ -253,15 +277,15 @@ class TestArticle15Template:
         payload = report.to_article15_template(context)
         markdown = report.to_article15_markdown(context)
 
-        assert payload["system"]["name"] == "Director-AI hospital triage guard"
-        assert payload["article_15_sections"]["accuracy"]["total_interactions"] == 2
-        assert payload["article_15_sections"]["robustness"]["summary"].startswith(
-            "Streaming halt"
-        )
-        assert payload["article_15_sections"]["cybersecurity"]["summary"].startswith(
-            "API-key tenant binding"
-        )
-        assert payload["article_15_sections"]["residual_risk"] == {
+        system = payload["system"]
+        sections = payload["article_15_sections"]
+        assert isinstance(system, dict)
+        assert isinstance(sections, dict)
+        assert system["name"] == "Director-AI hospital triage guard"
+        assert sections["accuracy"]["total_interactions"] == 2
+        assert sections["robustness"]["summary"].startswith("Streaming halt")
+        assert sections["cybersecurity"]["summary"].startswith("API-key tenant binding")
+        assert sections["residual_risk"] == {
             "known_limitations": ["Does not diagnose patients."],
             "residual_risks": ["Clinical context can be incomplete."],
         }
@@ -277,8 +301,9 @@ class TestArticle15Template:
         log.close()
 
     def test_annex_iv_template_preserves_nine_sections_and_claim_boundary(
-        self, tmp_path
-    ):
+        self, tmp_path: Path
+    ) -> None:
+        """Bind Annex IV to its nine sections and explicit operator claims."""
         log = AuditLog(tmp_path / "test.db")
         log.log(_entry(score=0.92, approved=True))
         report = ComplianceReporter(log).generate_report()
@@ -289,6 +314,7 @@ class TestArticle15Template:
         combined = report.to_article15_template(context)
 
         sections = payload["sections"]
+        assert isinstance(sections, dict)
         assert list(sections) == [
             "1_general_description",
             "2_development_and_system_elements",
@@ -315,7 +341,10 @@ class TestArticle15Template:
         assert "'a'" not in repr(payload)
         log.close()
 
-    def test_annex_iv_template_requires_explicit_nested_context(self, tmp_path):
+    def test_annex_iv_template_requires_explicit_nested_context(
+        self, tmp_path: Path
+    ) -> None:
+        """Require the operator's nested Annex IV context."""
         log = AuditLog(tmp_path / "test.db")
         report = ComplianceReporter(log).generate_report()
 
@@ -329,7 +358,10 @@ class TestArticle15Template:
             _annex_iv_context(provider_name=" ")
         log.close()
 
-    def test_article15_markdown_appends_annex_iv_when_supplied(self, tmp_path):
+    def test_article15_markdown_appends_annex_iv_when_supplied(
+        self, tmp_path: Path
+    ) -> None:
+        """Include Annex IV when the operator supplies its context."""
         log = AuditLog(tmp_path / "test.db")
         report = ComplianceReporter(log).generate_report()
         context = replace(self._context(), annex_iv=_annex_iv_context())
@@ -350,18 +382,22 @@ class TestArticle15Template:
     )
     def test_annex_iv_markdown_rejects_invalid_payload_schema(
         self,
-        tmp_path,
-        monkeypatch,
-        field_name,
-        invalid_value,
-        error,
-    ):
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        field_name: str,
+        invalid_value: object,
+        error: str,
+    ) -> None:
+        """Refuse to render malformed Annex IV payloads."""
         log = AuditLog(tmp_path / "test.db")
         report = ComplianceReporter(log).generate_report()
         context = replace(self._context(), annex_iv=_annex_iv_context())
         original_builder = annex_iv_module.build_annex_iv_template
 
-        def invalid_builder(report_value, context_value):
+        def invalid_builder(
+            report_value: Article15Report,
+            context_value: Article15TemplateContext,
+        ) -> dict[str, object]:
             payload = original_builder(report_value, context_value)
             payload[field_name] = invalid_value
             return payload
@@ -375,7 +411,10 @@ class TestArticle15Template:
             report.to_annex_iv_markdown(context)
         log.close()
 
-    def test_article15_markdown_reports_empty_residuals_and_evidence(self, tmp_path):
+    def test_article15_markdown_reports_empty_residuals_and_evidence(
+        self, tmp_path: Path
+    ) -> None:
+        """Render empty residual-risk and evidence collections."""
         log = AuditLog(tmp_path / "test.db")
         report = ComplianceReporter(log).generate_report()
         context = Article15TemplateContext(
@@ -402,41 +441,54 @@ class TestArticle15Template:
 
         log.close()
 
-    def test_article15_markdown_rejects_invalid_template_payload_schema(self, tmp_path):
+    def test_article15_markdown_rejects_invalid_template_payload_schema(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Reject an Article 15 payload with invalid section shape."""
         log = AuditLog(tmp_path / "test.db")
         report = ComplianceReporter(log).generate_report()
         original_template_payload = report.to_article15_template
 
-        def invalid_template_payload(context):
+        def invalid_template_payload(
+            context: Article15TemplateContext,
+        ) -> dict[str, object]:
             payload = original_template_payload(context)
             payload["article_15_sections"] = "not-a-section-map"
             return payload
 
-        report.to_article15_template = invalid_template_payload
+        monkeypatch.setattr(report, "to_article15_template", invalid_template_payload)
 
         with pytest.raises(TypeError, match="article_15_sections must be a dict"):
             report.to_article15_markdown(self._context())
 
         log.close()
 
-    def test_article15_markdown_rejects_invalid_list_payload_schema(self, tmp_path):
+    def test_article15_markdown_rejects_invalid_list_payload_schema(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Reject an Article 15 payload with invalid evidence-list shape."""
         log = AuditLog(tmp_path / "test.db")
         report = ComplianceReporter(log).generate_report()
         original_template_payload = report.to_article15_template
 
-        def invalid_template_payload(context):
+        def invalid_template_payload(
+            context: Article15TemplateContext,
+        ) -> dict[str, object]:
             payload = original_template_payload(context)
             payload["evidence_refs"] = "not-a-list"
             return payload
 
-        report.to_article15_template = invalid_template_payload
+        monkeypatch.setattr(report, "to_article15_template", invalid_template_payload)
 
         with pytest.raises(TypeError, match="evidence_refs must be a list"):
             report.to_article15_markdown(self._context())
 
         log.close()
 
-    def test_article15_template_rejects_missing_required_context(self, tmp_path):
+    def test_article15_template_rejects_missing_required_context(
+        self, tmp_path: Path
+    ) -> None:
+        """Require enough operator context to generate the template."""
         log = AuditLog(tmp_path / "test.db")
         report = ComplianceReporter(log).generate_report()
 
@@ -461,7 +513,8 @@ class TestArticle15Template:
         log.close()
 
 
-def test_generate_report_returns_the_article15_report_contract(tmp_path):
+def test_generate_report_returns_the_article15_report_contract(tmp_path: Path) -> None:
+    """Expose the Article 15 report through the report generator."""
     from director_ai.compliance.reporter import Article15Report
 
     log = AuditLog(tmp_path / "contract.db")

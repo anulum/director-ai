@@ -5,6 +5,8 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 
+"""Validate capability discovery and generated documentation."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -36,6 +38,7 @@ def _load_tool() -> Any:
 
 
 def test_manifest_scans_director_ai_capability_surfaces() -> None:
+    """Collect the repository surfaces supported by the capability manifest."""
     tool = _load_tool()
     manifest = tool.build_capability_manifest(_repo_root())
 
@@ -63,6 +66,7 @@ def test_manifest_scans_director_ai_capability_surfaces() -> None:
 
 
 def test_manifest_validation_rejects_count_drift() -> None:
+    """Reject manifest counts that disagree with the declarations."""
     tool = _load_tool()
     manifest = tool.build_capability_manifest(_repo_root())
     manifest["counts"]["python_model_classes"] += 1
@@ -74,12 +78,14 @@ def test_manifest_validation_rejects_count_drift() -> None:
 
 
 def test_generated_outputs_are_current() -> None:
+    """Confirm that checked-in generated files match a fresh scan."""
     tool = _load_tool()
 
     tool.assert_outputs_current(_repo_root())
 
 
 def test_readme_snapshot_matches_generated_markdown() -> None:
+    """Keep the README capability block in sync with the generated snapshot."""
     tool = _load_tool()
     readme = (_repo_root() / "README.md").read_text(encoding="utf-8")
     start = "<!-- capability-snapshot:start -->"
@@ -96,6 +102,7 @@ def test_readme_snapshot_matches_generated_markdown() -> None:
 
 
 def test_markdown_snapshot_is_readme_safe() -> None:
+    """Make the generated Markdown safe to embed in the README."""
     tool = _load_tool()
     manifest = tool.build_capability_manifest(_repo_root())
     snapshot = tool.render_markdown_snapshot(manifest)
@@ -106,6 +113,7 @@ def test_markdown_snapshot_is_readme_safe() -> None:
 
 
 def test_refresh_outputs_updates_configured_readme_block() -> None:
+    """Replace the configured block without altering the rest of the README."""
     tool = _load_tool()
     with _tempdir() as repo:
         _write_portable_fixture(repo)
@@ -130,6 +138,7 @@ def test_refresh_outputs_updates_configured_readme_block() -> None:
 
 
 def test_cli_writes_valid_manifest_and_markdown() -> None:
+    """Build valid manifest and Markdown files through the CLI."""
     tool_path = _repo_root() / "tools" / "capability_manifest.py"
     with _tempdir() as tmpdir:
         json_path = tmpdir / "capability_manifest.json"
@@ -174,6 +183,7 @@ def test_cli_writes_valid_manifest_and_markdown() -> None:
 
 
 def test_cli_uses_portable_config_and_refreshes_readme() -> None:
+    """Refresh the README using a portable CLI configuration."""
     tool_path = _repo_root() / "tools" / "capability_manifest.py"
     with _tempdir() as repo:
         _write_portable_fixture(repo)
@@ -202,6 +212,7 @@ def test_cli_uses_portable_config_and_refreshes_readme() -> None:
 
 
 def test_git_scanner_reflects_pending_adds_and_deletes() -> None:
+    """Include pending additions and omit deletions in the source inventory."""
     tool = _load_tool()
     with _tempdir() as repo:
         subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
