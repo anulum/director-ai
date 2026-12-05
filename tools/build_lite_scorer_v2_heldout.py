@@ -6,6 +6,15 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI - Lite Scorer v2 held-out dataset builder
+"""Build the Lite Scorer v2 held-out evaluation cohort and its manifest.
+
+The builder reads a saved evaluation dataset whose NLI labels follow the
+canonical class order, projects each row to a supported or unsupported
+label, and draws a seeded cohort with equal label counts and at least the
+requested number of distinct sources. It writes the cohort as JSON Lines
+and a TOML manifest that records the selection parameters, the label and
+source counts and the SHA-256 of the written rows.
+"""
 
 from __future__ import annotations
 
@@ -32,6 +41,24 @@ DEFAULT_MANIFEST = Path("benchmarks/heldout/lite_scorer_v2.manifest.toml")
 
 @dataclass(frozen=True)
 class HeldoutBuildConfig:
+    """Parameters and destinations of one held-out cohort build.
+
+    Attributes
+    ----------
+    target_rows : int
+        Number of rows to select; it must be even so both labels get half.
+    seed : int
+        Seed of the random generator that draws the cohort.
+    min_sources : int
+        Minimum number of distinct sources the cohort must contain.
+    output : Path
+        Destination of the JSON Lines cohort.
+    manifest : Path
+        Destination of the TOML manifest.
+    source_dataset : str
+        Name of the source dataset recorded in the manifest.
+    """
+
     target_rows: int
     seed: int
     min_sources: int
@@ -247,6 +274,21 @@ def build_lite_scorer_v2_heldout_from_rows(
     rows: Iterable[dict[str, Any]],
     config: HeldoutBuildConfig,
 ) -> list[str]:
+    """Select a held-out cohort from rows and write it with its manifest.
+
+    Parameters
+    ----------
+    rows : Iterable[dict[str, Any]]
+        Source rows in the canonical NLI label order.
+    config : HeldoutBuildConfig
+        Selection parameters and output destinations.
+
+    Returns
+    -------
+    list[str]
+        Validation errors; empty when the cohort and manifest were written.
+        Nothing is written when an error is returned.
+    """
     selected, errors = select_lite_scorer_v2_heldout_rows(
         rows,
         target_rows=config.target_rows,
@@ -286,6 +328,19 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Build the held-out cohort from the command line.
+
+    Parameters
+    ----------
+    argv : list[str] | None
+        Explicit arguments, or None to read the process command line.
+
+    Returns
+    -------
+    int
+        Zero when the cohort was written; one when the source dataset is
+        missing or the selection is refused.
+    """
     args = _build_parser().parse_args(argv)
     source = args.source
     if not source.exists():
