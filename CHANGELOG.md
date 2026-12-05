@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Raise filelock to 4.3.3 in the root lock and in the audit, pre-commit,
+  guardrails, inference, demo, GPU, Cloud Run and training profiles. The
+  advisories published on 2026-12-05 are fixed from 4.3.0. The CI development
+  lock (`requirements/ci-dev.txt`) is hashed into the native typing profiles,
+  so it follows with its own recorded transition.
+
 ## [4.0.0] - 2026-11-29
 
 **Director-AI 4.0** binds gateway tenant identity to the authenticated API key,
