@@ -3347,7 +3347,7 @@
           "rule": "no-untyped-def"
         }
       ],
-      "identity": "1ee448aec75d7aaee53e0a862701938b1343e90b28f04f10a410053f47db9e6f",
+      "identity": "c870e5296c19f1becca7c240c4edf6018407cea303958bb4c4be7641292f3f42",
       "profile": "notebook-types",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
@@ -104264,7 +104264,7 @@
           "rule": "D103"
         }
       ],
-      "identity": "d282274cfd5e47caf0ddbe0be71cd8d6300c4df14aefa394593724f10e2a2ccb",
+      "identity": "07ea6a05dad4837267a8f16907aec8c21b79aca9729d6d2758462fa6338c6e95",
       "profile": "python-docs",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
@@ -218551,7 +218551,7 @@
           "rule": "attr-defined"
         }
       ],
-      "identity": "dfa0c263875baa5705d8db13dfae208358f089e4afb9169eb23968670d5aa58e",
+      "identity": "0ba1ded83b69bdd0e56b40c2959e6f487373fe1d1498fc5b0d27ca670a6254fb",
       "profile": "python-types",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
@@ -228198,7 +228198,7 @@
           "rule": "declaration-documentation"
         }
       ],
-      "identity": "2a60e9ff63fa3c57b0b9745129664dbfff0f0808872f373afef1c24b40acf2c8",
+      "identity": "cbdc18283c15724d9afa61894d5d157f4969884d3682ec035d96a435df6b987f",
       "profile": "rust-docs",
       "schema": "quality-ratchet.snapshot.v2",
       "sources": {
