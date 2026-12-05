@@ -12,10 +12,13 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
-from .core.config import DirectorConfig
 from .core.secrets import SecretsProvider, _build_backend_from_environment
 from .core.tenant_ids import load_api_key_tenant_map
+
+if TYPE_CHECKING:
+    from .core.config import DirectorConfig
 
 _CONFIG_NAMES = (
     "DIRECTOR_API_KEYS",
@@ -53,6 +56,8 @@ class _WorkerCredentials:
 
     def build_config(self) -> DirectorConfig:
         """Build implicit HTTP config with checked, app-local authentication."""
+        from .core.config import DirectorConfig
+
         values = dict(self._environment)
         for name in _CONFIG_NAMES:
             value = self.get(name)
