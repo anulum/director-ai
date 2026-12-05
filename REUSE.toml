@@ -219,3 +219,15 @@ path = "docs/assets/director_ai_header.png"
 precedence = "override"
 SPDX-FileCopyrightText = "2020-2026 Miroslav Šotek"
 SPDX-License-Identifier = "CC-BY-4.0 AND LicenseRef-Owner-Supplied-Emblem"
+
+# Owner-supplied brand kit and logos, byte-identical copies of the owner kit (owner notice of 2026-12-04).
+[[annotations]]
+path = [
+    "docs/assets/brand/**",
+    "docs/assets/protoscience_logo.png",
+    "docs/assets/anulum_logo.png",
+    "docs/assets/fortis_studio_logo.jpg",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "1998-2026 Miroslav Šotek"
+SPDX-License-Identifier = "LicenseRef-Owner-Supplied-Emblem"

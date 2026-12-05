@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README ends with the PROTOSCIENCE logo above the ANULUM "aaa" mark and
+  the Fortis Studio logo, at fixed heights, before the text and data mining
+  reservation; the earlier block showed only the ANULUM company logo and Fortis
+  Studio. `docs/assets/brand/` carries the owner's brand kit (PROTOSCIENCE, the
+  ANULUM "aaa" mark and the AGENTIC emblem and logo, in colour and white) as
+  byte-identical copies with `SHA256SUMS`. REUSE.toml licenses the kit and the
+  README logos as owner-supplied marks, and the
+  `LicenseRef-Owner-Supplied-Emblem` text now names every supplied mark.
+
 ### Security
 
 - Raise filelock to 4.3.3 in the root lock and in the audit, pre-commit,
