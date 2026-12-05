@@ -219,6 +219,24 @@ jobs:
         with:
           args: lint
 
+      # reuse lint passes when a mark drops out of its override and falls back to
+      # the docs/** licence, so the owner-mark licence lane reads the licence
+      # REUSE itself resolves for each mark.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install the pinned REUSE lock
+        run: |
+          python -m pip install --require-hashes --no-deps -r requirements/ci-reuse.txt
+          python -m pip check
+
+      - name: Owner brand marks keep their licence
+        run: |
+          python -m mypy --strict tools/owner_mark_licence_tests/test_owner_mark_licences.py
+          python -m pytest -v --tb=short \
+            tools/owner_mark_licence_tests -p tools.pytest_lane_collection --collection-lane=licence
+
   static-results:
     name: Static job results
     runs-on: ubuntu-latest

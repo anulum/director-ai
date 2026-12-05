@@ -15,6 +15,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `tools/owner_mark_licence_tests/test_owner_mark_licences.py` pins the
+  licence of every owner brand mark as REUSE itself resolves it, from its JSON
+  lint report. Each kit file and logo, including the documentation site's
+  copies, must resolve to exactly `LicenseRef-Owner-Supplied-Emblem`, and the
+  README header to `CC-BY-4.0 AND LicenseRef-Owner-Supplied-Emblem`. The kit
+  must also match its `SHA256SUMS`, with no unlisted file. Before, a path
+  dropped from one of those `REUSE.toml` overrides still passed `reuse lint`,
+  because the file fell back to the `docs/**` licence. The test runs in a new
+  `licence` collection lane, in the REUSE job of the static workflow. That job
+  installs the new hash-locked `requirements/ci-reuse.txt` (REUSE, pytest and
+  MyPy only) and type-checks the test strictly.
+
 ### Changed
 
 - The README ends with the PROTOSCIENCE logo above the ANULUM "aaa" mark and
@@ -25,6 +39,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   byte-identical copies with `SHA256SUMS`. REUSE.toml licenses the kit and the
   README logos as owner-supplied marks, and the
   `LicenseRef-Owner-Supplied-Emblem` text now names every supplied mark.
+
+### Fixed
+
+- The black ANULUM company logo, `docs/assets/anulum_logo_company.jpg`,
+  resolved to `CC-BY-4.0`. So did the documentation site's byte-identical
+  copies of the ANULUM "aaa", ANULUM company and Fortis Studio logos under
+  `docs-site/assets/`. All four are owner marks, which
+  `LicenseRef-Owner-Supplied-Emblem` names, and now join the owner-mark
+  override in `REUSE.toml`.
 
 ### Security
 

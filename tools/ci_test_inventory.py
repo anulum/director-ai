@@ -21,6 +21,7 @@ LANE_ROOTS = {
     ),
     "training": ("tools/run_training_standalone_tests/",),
     "guardrails": ("tools/guardrails_contract_tests/",),
+    "licence": ("tools/owner_mark_licence_tests/",),
 }
 
 

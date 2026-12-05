@@ -83,6 +83,11 @@ LANES: dict[str, Lane] = {
         r"^\s*tools/guardrails_contract_tests ",
         ("tools/guardrails_contract_tests/",),
     ),
+    "tools/owner_mark_licence_tests/": Lane(
+        "ci-static.yml",
+        r"^\s*tools/owner_mark_licence_tests ",
+        ("tools/owner_mark_licence_tests/",),
+    ),
 }
 """Each lane root mapped to its workflow, collecting command and collected paths."""
 SELECTION = r"(?<!\S)(?:--ignore(?:-glob)?|--deselect|-k|-m)(?:=|\s|$)"
