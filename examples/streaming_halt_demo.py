@@ -20,8 +20,9 @@ from __future__ import annotations
 import logging
 import sys
 import time
+from collections.abc import Iterator
 
-from director_ai.core.streaming import StreamingKernel
+from director_ai.core.runtime.streaming import StreamingKernel
 
 GREEN = "\033[92m"
 RED = "\033[91m"
@@ -33,6 +34,18 @@ RESET = "\033[0m"
 
 
 def colour_for(score: float) -> str:
+    """Return the terminal colour for a displayed coherence score.
+
+    Parameters
+    ----------
+    score : float
+        Coherence score displayed in the token stream.
+
+    Returns
+    -------
+    str
+        ANSI colour sequence for the score band.
+    """
     if score >= 0.6:
         return GREEN
     if score >= 0.45:
@@ -46,12 +59,25 @@ def run_scenario(
     scores: list[float],
     kernel: StreamingKernel,
 ) -> None:
+    """Stream one scenario and display its actual kernel halt decision.
+
+    Parameters
+    ----------
+    label : str
+        Heading identifying the scenario in terminal output.
+    tokens : list[str]
+        Ordered tokens sent through the streaming kernel.
+    scores : list[float]
+        Coherence scores returned by the scenario callback.
+    kernel : StreamingKernel
+        Fresh kernel configured for this scenario.
+    """
     print(f"\n{BOLD}{CYAN}{'=' * 60}{RESET}")
     print(f"{BOLD}{CYAN}{label}{RESET}\n")
 
     idx = 0
 
-    def token_gen():
+    def token_gen() -> Iterator[str]:
         yield from tokens
 
     def coherence_cb(_token: str) -> float:
@@ -85,6 +111,13 @@ def run_scenario(
 
 
 def fresh_kernel() -> StreamingKernel:
+    """Construct an independent kernel with the demo halt thresholds.
+
+    Returns
+    -------
+    StreamingKernel
+        Kernel with the configured hard, window and trend checks.
+    """
     return StreamingKernel(
         hard_limit=0.35,
         window_size=5,
@@ -95,6 +128,7 @@ def fresh_kernel() -> StreamingKernel:
 
 
 def main() -> None:
+    """Run the supported, hard-limit and downward-trend streaming scenarios."""
     logging.disable(logging.CRITICAL)  # suppress kernel log noise in demo
 
     print(f"\n{BOLD}Director-AI -- Streaming Halt Demo{RESET}")

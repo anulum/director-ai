@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — streaming_demo
 #!/usr/bin/env python3
-"""Self-contained streaming halt demo with colored terminal output.
+"""Self-contained streaming halt demo with coloured terminal output.
 
 Run:
     python examples/streaming_demo.py
@@ -19,7 +19,7 @@ from __future__ import annotations
 import sys
 import time
 
-from director_ai.core.streaming import StreamingKernel
+from director_ai.core.runtime.streaming import StreamingKernel
 
 # ANSI escape codes
 GREEN = "\033[92m"
@@ -105,6 +105,7 @@ def _run(
 
 
 def main() -> None:
+    """Run the supported, hard-limit and downward-trend streaming scenarios."""
     print(f"\n{BOLD}Director-AI -- Streaming Halt Demo{RESET}")
     print(f"{DIM}Token-by-token coherence monitoring with real-time halt{RESET}")
     print(f"{DIM}Three mechanisms: hard_limit | sliding window | downward trend{RESET}")

@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Streaming examples use the canonical runtime import path, with complete
+  iterator annotations and public function documentation.
+
 ## [4.0.0] - 2026-12-05
 
 **Director-AI 4.0** binds gateway tenant identity to the authenticated API key,
