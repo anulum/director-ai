@@ -69,12 +69,14 @@ PYTHONPATH="$(cd ../.. && pwd)" python -m tools.check_security_exceptions --npm-
 
 The production dependency audit must pass without exceptions. Run the report
 checker from `packages/vercel-ai` so it applies that package's scope.
-`requirements/security-exceptions.toml` covers GHSA-g3hv-75wg-m249 and
-GHSA-c859-jr93-m5j4 through 2026-12-13. Both findings affect the minimatch
-dependency of TypeDoc 0.28.20 in the development graph. TypeDoc requires
-minimatch ^10.2.5 and uses the `Minimatch.matchOne` method when expanding globs.
-The fixed minimatch 11 series removes that method. For the full audit, the
-checker evaluates the JSON report and refuses unregistered or expired findings.
+GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 affected the minimatch dependency
+of TypeDoc 0.28.20 in the development graph. An npm override in `package.json`
+pins that dependency to minimatch 11.0.10, which fixes both, and
+`requirements/security-exceptions.toml` holds no exception for either. TypeDoc
+declares minimatch ^10.2.5 and calls `Minimatch.matchOne`, which the 11 series
+removes, only when it expands a glob; its entry point here is the single file
+`src/index.ts`. For the full audit, the checker evaluates the JSON report and
+refuses unregistered or expired findings.
 
 `npm test` builds the package, checks TypeScript and JavaScript test/tool types,
 and enforces 100% line, branch and function coverage for the selected SDK

@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `SECURITY.md` and the Vercel SDK README no longer claim that the exception
+  register grants the two minimatch findings until 2026-12-13. Both were
+  closed in 4.0.0 by pinning TypeDoc's minimatch to 11.0.10; the text now
+  says so.
 - Streaming examples use the canonical runtime import path, with complete
   iterator annotations and public function documentation.
 
