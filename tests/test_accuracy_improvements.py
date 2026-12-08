@@ -15,8 +15,11 @@ CoherenceScorer and VerifiedScorer, and performance documentation.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import pickle
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -27,11 +30,11 @@ from director_ai.core.config import DirectorConfig
 from director_ai.core.metrics import metrics
 from director_ai.core.scoring.scorer import CoherenceScorer
 
-# ── Phase 1: Task-type detection & adaptive thresholds ──────────────
+# Task detection and adaptive thresholds
 
 
 class TestTaskTypeDetection:
-    """Phase 1B: _detect_task_type returns 6 categories."""
+    """Categorize reviews by task type."""
 
     @pytest.fixture
     def scorer(self) -> CoherenceScorer:
@@ -83,7 +86,7 @@ class TestTaskTypeDetection:
 
 
 class TestAdaptiveThresholds:
-    """Phase 1B: per-task-type threshold selection in review()."""
+    """Select the review threshold for each task type."""
 
     def test_config_fields_exist(self) -> None:
         """Adaptive thresholds are on by default, with the documented per-type values."""
@@ -117,11 +120,11 @@ class TestAdaptiveThresholds:
         assert score.score is not None
 
 
-# ── Phase 2: Chunking & Aggregation ─────────────────────────────────
+# Chunking and aggregation
 
 
 class TestChunkingConfig:
-    """Phase 2A/2B: overlap ratio and confidence-weighted aggregation config."""
+    """Configure text-chunk overlap and confidence-weighted aggregation."""
 
     def test_config_fields(self) -> None:
         """The chunk overlap, the QA premise ratio and weighted aggregation have their defaults."""
@@ -144,7 +147,7 @@ class TestChunkingConfig:
 
 
 class TestNLIConfidence:
-    """Phase 2B: _probs_to_confidence helper."""
+    """Convert model probabilities to aggregation confidence."""
 
     def test_high_confidence_peaked_distribution(self) -> None:
         """A peaked distribution gives a high confidence."""
@@ -173,11 +176,11 @@ class TestNLIConfidence:
         assert confs[2] > confs[1]  # peaked > uniform
 
 
-# ── Phase 3: LoRA adapter loading ────────────────────────────────────
+# LoRA adapter loading
 
 
 class TestLoRAConfig:
-    """Phase 3A: lora_adapter_path config field."""
+    """Configure the LoRA adapter used by the scorer."""
 
     def test_config_field_exists(self) -> None:
         """The LoRA adapter path is empty by default."""
@@ -190,11 +193,11 @@ class TestLoRAConfig:
         assert cfg.lora_adapter_path == "/path/to/adapter"
 
 
-# ── Phase 4: Distillation ────────────────────────────────────────────
+# Distillation
 
 
 class TestDistillationPipeline:
-    """Phase 4A: verify distillation module structure."""
+    """Check the teacher and student entry points of the distillation tool."""
 
     def test_module_importable(self) -> None:
         """The distillation tool exists in tools/."""
@@ -208,11 +211,11 @@ class TestDistillationPipeline:
         )
 
 
-# ── Phase 6A: Meta-classifier ───────────────────────────────────────
+# Meta-classifier
 
 
 class TestMetaClassifierFeatures:
-    """Phase 6A: feature extraction for meta-classifier."""
+    """Extract review features for the meta-classifier."""
 
     def test_extract_features_basic(self) -> None:
         # Import from tools path
@@ -262,7 +265,7 @@ class TestMetaClassifierFeatures:
 
 
 class TestMetaClassifierConfig:
-    """Phase 6A: meta_classifier_path config integration."""
+    """Pass the configured meta-classifier path to the scorer."""
 
     def test_config_field_exists(self) -> None:
         """The meta-classifier path is empty and fail-closed is off by default."""
@@ -358,7 +361,7 @@ class TestMetaClassifierConfig:
 
 
 class TestMetaClassifierIntegration:
-    """Phase 6A: MetaClassifier class end-to-end."""
+    """Train, save and load the review meta-classifier."""
 
     def test_meta_classifier_predict(self) -> None:
         """Create a minimal pickled model and verify MetaClassifier loads it."""
@@ -424,11 +427,11 @@ class TestMetaClassifierIntegration:
             sys.path.pop(0)
 
 
-# ── Phase 1A: Threshold analysis tool ───────────────────────────────
+# Threshold analysis
 
 
 class TestThresholdAnalysis:
-    """Phase 1A: threshold_analysis.py tool structure."""
+    """Check the threshold analysis entry points."""
 
     def test_task_type_map_complete(self) -> None:
         """The threshold analysis maps every AggreFact dataset to a task type."""
@@ -464,7 +467,7 @@ class TestThresholdAnalysis:
 
 
 class TestLoRATrainingTool:
-    """Phase 3A: run_lora_training.py tool structure."""
+    """Check LoRA dataset loading, formatting and token replacement."""
 
     def test_load_dataset_pairs_function_exists(self) -> None:
         """The LoRA tool provides its dataset loader."""
@@ -514,9 +517,9 @@ class TestLoRATrainingTool:
 
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
         try:
-            from tools.run_lora_training import format_for_factcg
+            from tools.run_lora_training import TrainingPair, format_for_factcg
 
-            pairs = [
+            pairs: list[TrainingPair] = [
                 {
                     "premise": "Earth is round.",
                     "hypothesis": "The planet is spherical.",
@@ -531,11 +534,11 @@ class TestLoRATrainingTool:
             sys.path.pop(0)
 
 
-# ── Cross-phase integration ─────────────────────────────────────────
+# Integration between task detection and premise selection
 
 
 class TestQAPremiseRatio:
-    """Phase 2A: QA tasks get higher premise_ratio."""
+    """Give question-answering reviews a larger premise budget."""
 
     def test_qa_premise_ratio_applied(self) -> None:
         """The scorer keeps separate premise ratios for QA and other tasks."""
@@ -546,3 +549,217 @@ class TestQAPremiseRatio:
         # We can't test the NLI call without a model, but verify the config wiring
         assert scorer._qa_premise_ratio == 0.7
         assert scorer._premise_ratio == 0.4
+
+
+class TestAccuracyRunnerFindingsRegression:
+    """Pin regression checks for Findings 1 to 3 of the accuracy runner review."""
+
+    @staticmethod
+    def _repo_root() -> Path:
+        return Path(__file__).resolve().parent.parent
+
+    @classmethod
+    def _extract_comparison_snippet(cls) -> str:
+        script = (cls._repo_root() / "gpu_deploy" / "master_runner.sh").read_text(
+            encoding="utf-8"
+        )
+        marker = 'if ! python - "$EVALUATIONS" >> "$SUMMARY" <<\'PY\'; then\n'
+        start = script.index(marker) + len(marker)
+        end = script.index("\nPY\n", start)
+        return script[start:end]
+
+    def test_comparison_table_preserves_sub_one_percent_and_fails_on_missing(
+        self, tmp_path: Path
+    ) -> None:
+        """A 0.5% variant reports 0.5% and -72.5pp; missing rows fail closed."""
+        snippet = self._extract_comparison_snippet()
+        eval_dir = tmp_path / "evals"
+        eval_dir.mkdir()
+        (eval_dir / "baseline.json").write_text(
+            json.dumps({"avg_balanced_accuracy_pct": 73.0}), encoding="utf-8"
+        )
+        (eval_dir / "lora_halueval_rank8_lr_1e4.json").write_text(
+            json.dumps({"avg_balanced_accuracy_pct": 0.5}), encoding="utf-8"
+        )
+
+        partial = subprocess.run(
+            [sys.executable, "-B", "-c", snippet, str(eval_dir)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert partial.returncode == 1
+        assert "0.5%" in partial.stdout
+        assert "-72.5pp" in partial.stdout
+        assert "50.0%" not in partial.stdout
+        assert "-23.0pp" not in partial.stdout
+        assert "unavailable" in partial.stdout
+        assert "n/a" in partial.stdout
+
+        for name in (
+            "lora_halueval_rank8_lr_5e5",
+            "lora_halueval_sieved",
+            "lora_vitaminc_50k",
+            "distilled_student",
+        ):
+            (eval_dir / f"{name}.json").write_text(
+                json.dumps({"avg_balanced_accuracy_pct": 74.0}), encoding="utf-8"
+            )
+
+        complete = subprocess.run(
+            [sys.executable, "-B", "-c", snippet, str(eval_dir)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert complete.returncode == 0
+        assert "0.5%" in complete.stdout
+        assert "-72.5pp" in complete.stdout
+
+    def test_meta_classifier_cli_writes_verified_receipt_and_refuses_overwrite(
+        self, tmp_path: Path
+    ) -> None:
+        """Binary --train writes a fresh SHA-256 receipt and refuses existing paths."""
+        repo_root = self._repo_root()
+        sys.path.insert(0, str(repo_root))
+        try:
+            from tools.train_meta_classifier import FEATURE_COLS
+        finally:
+            sys.path.pop(0)
+
+        rows: list[dict[str, float | int | str]] = []
+        for idx in range(20):
+            label = idx % 2
+            row: dict[str, float | int | str] = {
+                col: float(label) + (idx * 0.01) for col in FEATURE_COLS
+            }
+            row["label"] = label
+            row["dataset"] = "ds_a" if idx < 10 else "ds_b"
+            rows.append(row)
+
+        features_path = tmp_path / "features.json"
+        features_path.write_text(json.dumps(rows), encoding="utf-8")
+        model_path = tmp_path / "meta_classifier.pkl"
+        metrics_path = tmp_path / "meta_classifier_metrics.json"
+
+        env = os.environ.copy()
+        env["PYTHONPATH"] = f"{repo_root / 'src'}:{repo_root}"
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        cmd = [
+            sys.executable,
+            "-B",
+            str(repo_root / "tools" / "train_meta_classifier.py"),
+            "--train",
+            "--classifier",
+            "lr",
+            "--features",
+            str(features_path),
+            "--output",
+            str(model_path),
+            "--metrics-output",
+            str(metrics_path),
+        ]
+        first = subprocess.run(
+            cmd, capture_output=True, text=True, env=env, check=False
+        )
+        assert first.returncode == 0, first.stderr
+        assert model_path.is_file()
+        assert metrics_path.is_file()
+
+        receipt = json.loads(metrics_path.read_text(encoding="utf-8"))
+        expected_sha = hashlib.sha256(model_path.read_bytes()).hexdigest()
+        assert receipt["model_sha256"] == expected_sha
+        assert 0.0 <= float(receipt["train_ba"]) <= 1.0
+        original_receipt = metrics_path.read_text(encoding="utf-8")
+
+        second = subprocess.run(
+            cmd, capture_output=True, text=True, env=env, check=False
+        )
+        assert second.returncode == 2
+        assert metrics_path.read_text(encoding="utf-8") == original_receipt
+
+        symlink_path = tmp_path / "symlink_metrics.json"
+        dangling_target = tmp_path / "dangling_target.json"
+        symlink_path.symlink_to(dangling_target)
+        symlink_cmd = [*cmd[:-1], str(symlink_path)]
+        third = subprocess.run(
+            symlink_cmd, capture_output=True, text=True, env=env, check=False
+        )
+        assert third.returncode == 2
+        assert not dangling_target.exists()
+
+    def test_master_runner_fails_closed_without_publishing_package(
+        self, tmp_path: Path
+    ) -> None:
+        """A campaign whose stages fail exits non-zero and publishes no archive."""
+        repo_root = self._repo_root()
+        proj_root = tmp_path / "proj"
+        (proj_root / "gpu_deploy").mkdir(parents=True)
+        runner_copy = proj_root / "gpu_deploy" / "master_runner.sh"
+        runner_copy.write_text(
+            (repo_root / "gpu_deploy" / "master_runner.sh").read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+
+        venv_bin = tmp_path / "fake_venv" / "bin"
+        venv_bin.mkdir(parents=True)
+        fake_python = venv_bin / "python"
+        fake_python.write_text(
+            "#!/usr/bin/env bash\n"
+            'if [ "${1:-}" = "-" ]; then\n'
+            f'  exec "{sys.executable}" -B "$@"\n'
+            "fi\n"
+            'echo "simulated stage failure" >&2\n'
+            "exit 1\n",
+            encoding="utf-8",
+        )
+        fake_python.chmod(0o755)
+
+        env = os.environ.copy()
+        env["DIRECTOR_PROJECT_ROOT"] = str(proj_root)
+        env["DIRECTOR_VENV"] = str(tmp_path / "fake_venv")
+        result = subprocess.run(
+            ["bash", str(runner_copy)],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+        assert result.returncode == 1
+        first_line = result.stdout.splitlines()[0]
+        assert first_line.startswith("Run directory: ")
+        run_dir = Path(first_line.removeprefix("Run directory: ").strip())
+        summary = (run_dir / "results" / "RESULTS_SUMMARY.md").read_text(
+            encoding="utf-8"
+        )
+        assert "Campaign failed." in summary
+        assert "unavailable" in summary
+        assert "n/a" in summary
+        assert not (run_dir / "results_package.tar.gz").exists()
+
+    def test_download_results_validates_accuracy_run_and_project_root(self) -> None:
+        """The download helper rejects malformed run names and relative roots."""
+        downloader = self._repo_root() / "gpu_deploy" / "download_results.sh"
+        bad_run = subprocess.run(
+            ["bash", str(downloader), "example.invalid", "--accuracy-run", "../bad"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert bad_run.returncode == 2
+        assert "Invalid accuracy run name" in bad_run.stderr
+
+        bad_root = subprocess.run(
+            [
+                "bash",
+                str(downloader),
+                "example.invalid",
+                "--project-root",
+                "relative/path",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert bad_root.returncode == 2
+        assert "absolute path" in bad_root.stderr

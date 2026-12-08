@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────────
-# Director-Class AI — Distillation Master Runner (Phase 4A)
+# Director-AI — Teacher labeling, student distillation and AggreFact evaluation
 # © 1998–2026 Miroslav Šotek. All rights reserved.
 # License: Apache-2.0
 # ─────────────────────────────────────────────────────────────────────
@@ -38,7 +38,8 @@ run_step() {
         local rc=$?
         local t1
         t1=$(date +%s)
-        log_status "FAIL  $name (exit $rc, $((($t1 - $t0) / 60))m)"
+        log_status "FAIL  $name (exit $rc, $(((t1 - t0) / 60))m)"
+        return "$rc"
     fi
 }
 

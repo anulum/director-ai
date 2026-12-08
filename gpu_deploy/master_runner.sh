@@ -1,349 +1,299 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────────
 # Director-Class AI — Accuracy Improvement GPU Master Runner
 # © 1998–2026 Miroslav Šotek. All rights reserved.
 # ─────────────────────────────────────────────────────────────────────
-# Autonomous pipeline: Phases 1A → 6A-feat → 3A (×4) → 4A → 6A-train
-# Run inside screen: screen -S train bash gpu_deploy/master_runner.sh
-#
-# Survives SSH disconnect. All results saved after each phase.
-# STATUS file tracks progress. RESULTS_SUMMARY.md has all numbers.
+# Run with: screen -S train bash gpu_deploy/master_runner.sh
+# DIRECTOR_PROJECT_ROOT and DIRECTOR_VENV may select another installation.
+# The runner prints its run directory with a STATUS log and results summary.
 # ─────────────────────────────────────────────────────────────────────
-set -o pipefail
+set -euo pipefail
 
-PROJ_ROOT="/root/director-ai"
+PROJ_ROOT=${DIRECTOR_PROJECT_ROOT:-/root/director-ai}
+VENV=${DIRECTOR_VENV:-/opt/director-venv}
 cd "$PROJ_ROOT"
+PROJ_ROOT=$(pwd -P)
 
-source /opt/director-venv/bin/activate
-export PYTHONPATH="$PROJ_ROOT"
+if [ ! -x "$VENV/bin/python" ]; then
+    printf 'Virtual environment python not found: %s/bin/python\n' "$VENV" >&2
+    exit 1
+fi
+export VIRTUAL_ENV="$VENV"
+export PATH="$VENV/bin:$PATH"
+export PYTHONPATH="$PROJ_ROOT/src:$PROJ_ROOT${PYTHONPATH:+:$PYTHONPATH}"
 export PYTORCH_ALLOC_CONF=expandable_segments:True
 
-mkdir -p models features labels results logs benchmarks/results
+mkdir -p results/accuracy_runs
+RUN_DIR=$(mktemp -d "$PROJ_ROOT/results/accuracy_runs/run.XXXXXXXX")
+RESULTS="$RUN_DIR/results"
+EVALUATIONS="$RESULTS/accuracy_evaluations"
+RAW_EVALUATIONS="$EVALUATIONS/raw"
+MODELS="$RUN_DIR/models"
+FEATURES="$RUN_DIR/features"
+LABELS="$RUN_DIR/labels"
+LOGS="$RUN_DIR/logs"
+CHECKPOINTS="$RUN_DIR/checkpoints"
+STATUS="$RUN_DIR/STATUS"
+SUMMARY="$RESULTS/RESULTS_SUMMARY.md"
+mkdir -p "$RAW_EVALUATIONS" "$MODELS" "$FEATURES" "$LABELS" "$LOGS" "$CHECKPOINTS"
+printf 'Run directory: %s\n' "$RUN_DIR"
 
-STATUS="$PROJ_ROOT/STATUS"
-SUMMARY="$PROJ_ROOT/results/RESULTS_SUMMARY.md"
-
-# ── Helpers ───────────────────────────────────────────────────────
+pipeline_failed=0
 
 ts() { date -u '+%Y-%m-%d %H:%M:%S UTC'; }
 
 log_status() {
-    echo "$(ts) | $1" | tee -a "$STATUS"
+    printf '%s | %s\n' "$(ts)" "$1" | tee -a "$STATUS"
 }
 
-run_phase() {
+record_failure() {
+    pipeline_failed=1
+    log_status "FAIL  $1"
+}
+
+run_step() {
     local name="$1"
     shift
-    local logfile="logs/${name}.log"
+    local logfile="$LOGS/$name.log"
+    local started elapsed rc
+    started=$(date +%s)
+    if ! log_status "START $name" ||
+        ! printf '\n### %s\nStarted: %s\n' "$name" "$(ts)" >> "$SUMMARY"; then
+        pipeline_failed=1
+        return 1
+    fi
 
-    log_status "START $name"
-    echo "" >> "$SUMMARY"
-    echo "### $name" >> "$SUMMARY"
-    echo "Started: $(ts)" >> "$SUMMARY"
-
-    local t0=$(date +%s)
     if "$@" > "$logfile" 2>&1; then
-        local rc=0
+        rc=0
     else
-        local rc=$?
+        rc=$?
     fi
-    local elapsed=$(( $(date +%s) - t0 ))
-    local mins=$(( elapsed / 60 ))
-
+    elapsed=$(( ($(date +%s) - started) / 60 ))
     if [ "$rc" -eq 0 ]; then
-        log_status "DONE  $name (${mins}m)"
-        echo "Result: PASS (${mins}m)" >> "$SUMMARY"
+        if ! log_status "DONE  $name (${elapsed}m)" ||
+            ! printf 'Result: PASS (%sm)\n' "$elapsed" >> "$SUMMARY"; then
+            pipeline_failed=1
+            return 1
+        fi
     else
-        log_status "FAIL  $name (exit $rc, ${mins}m)"
-        echo "Result: FAIL (exit $rc, ${mins}m)" >> "$SUMMARY"
-        echo "Last 20 lines:" >> "$SUMMARY"
-        echo '```' >> "$SUMMARY"
-        tail -20 "$logfile" >> "$SUMMARY" 2>/dev/null
-        echo '```' >> "$SUMMARY"
+        record_failure "$name (exit $rc, ${elapsed}m)"
+        {
+            printf 'Result: FAIL (exit %s, %sm)\nLast 20 lines:\n```\n' "$rc" "$elapsed"
+            tail -20 "$logfile"
+            printf '```\n'
+        } >> "$SUMMARY"
     fi
 
-    # Checkpoint: tar current results after each phase
-    # --exclude prevents recursive inclusion of previous checkpoint tarballs
-    tar czf "results/checkpoint_${name}.tar.gz" \
-        --exclude='*.tar.gz' \
-        results/ logs/ STATUS 2>/dev/null || true
-
-    return 0
+    if ! tar -czf "$CHECKPOINTS/$name.tar.gz" -C "$RUN_DIR" results logs STATUS; then
+        record_failure "checkpoint for $name"
+        return 1
+    fi
+    return "$rc"
 }
 
-extract_ba() {
-    # Extract macro-avg BA from an aggrefact JSON result file
-    local f="$1"
-    if [ -f "$f" ]; then
-        python3 -c "
-import json
-with open('$f') as fh:
-    d = json.load(fh)
-ba = d.get('avg_balanced_accuracy_pct', d.get('avg_balanced_accuracy', '?'))
-print(f'  Macro-avg BA: {ba}%')
-" 2>/dev/null || echo "  (could not parse)"
+require_output() {
+    if [ ! -f "$1" ] || [ ! -s "$1" ]; then
+        record_failure "Missing or empty current output: ${1#"$RUN_DIR"/}"
+        return 1
     fi
 }
 
-# ── Initialize ────────────────────────────────────────────────────
+evaluate_aggrefact() {
+    local name="$1"
+    local model_tag=default
+    local model_args=()
+    if [ "$#" -gt 1 ]; then
+        local model_path=${2#"$PROJ_ROOT"/}
+        model_args=(--model "$model_path")
+        model_tag=${model_path//\//_}
+        model_tag=${model_tag//\\/_}
+    fi
 
-echo "# Director-AI Accuracy Improvement Results" > "$SUMMARY"
-echo "GPU: $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || echo unknown)" >> "$SUMMARY"
-echo "Started: $(ts)" >> "$SUMMARY"
-echo "" >> "$SUMMARY"
-echo "## Baseline" >> "$SUMMARY"
+    local source="$RAW_EVALUATIONS/aggrefact_$model_tag.json"
+    if run_step "evaluate_$name" env DIRECTOR_BENCHMARK_RESULTS_DIR="$RAW_EVALUATIONS" \
+        python -m benchmarks.aggrefact_eval --sweep "${model_args[@]}" &&
+        require_output "$source"; then
+        if ! mv -- "$source" "$EVALUATIONS/$name.json"; then
+            record_failure "retain the AggreFact result for $name"
+            return 1
+        fi
+    else
+        return 1
+    fi
+}
 
+train_lora_variant() {
+    local variant="$1" directory="$2"
+    shift 2
+    local adapter="$MODELS/lora-$directory"
+    local merged="$MODELS/merged-$directory"
+    run_step "train_lora_$variant" python tools/run_lora_training.py \
+        --output-dir "$adapter" "$@" &&
+        require_output "$adapter/adapter_config.json" &&
+        run_step "merge_lora_$variant" python gpu_deploy/merge_lora.py \
+            --adapter "$adapter" --output "$merged" &&
+        require_output "$merged/config.json" &&
+        evaluate_aggrefact "lora_$variant" "$merged"
+}
+
+{
+    printf '# Director-AI Accuracy Improvement Results\n'
+    printf 'GPU: %s\n' "$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || echo unknown)"
+    printf 'Started: %s\n' "$(ts)"
+} > "$SUMMARY"
 log_status "PIPELINE START"
 
-# ── PHASE 0: Baseline eval (t=0.50, global) ──────────────────────
+printf '\n## Baseline AggreFact Evaluation\n' >> "$SUMMARY"
+evaluate_aggrefact baseline || pipeline_failed=1
 
-echo "## Phase 0: Baseline" >> "$SUMMARY"
-
-run_phase "phase0_baseline" \
-    python -m benchmarks.aggrefact_eval --sweep
-
-# Find the baseline result file
-BASELINE_FILE=$(ls -t benchmarks/results/aggrefact_*.json 2>/dev/null | head -1)
-if [ -n "$BASELINE_FILE" ]; then
-    cp "$BASELINE_FILE" results/phase0_baseline.json
-    extract_ba results/phase0_baseline.json >> "$SUMMARY"
-fi
-
-# ── PHASE 1A: Threshold Analysis ─────────────────────────────────
-
-echo "" >> "$SUMMARY"
-echo "## Phase 1A: Threshold Analysis" >> "$SUMMARY"
-
-run_phase "phase1a_threshold" \
-    python -m benchmarks.threshold_analysis --compare
-
-if [ -f benchmarks/results/threshold_analysis.json ]; then
-    cp benchmarks/results/threshold_analysis.json results/phase1a_threshold.json
-    python3 -c "
+printf '\n## Threshold Analysis\n' >> "$SUMMARY"
+if run_step threshold_analysis env DIRECTOR_BENCHMARK_RESULTS_DIR="$RAW_EVALUATIONS" \
+    python -m benchmarks.threshold_analysis --compare &&
+    require_output "$RAW_EVALUATIONS/threshold_analysis.json"; then
+    if ! python - "$RAW_EVALUATIONS/threshold_analysis.json" >> "$SUMMARY" <<'PY'; then
 import json
-with open('results/phase1a_threshold.json') as f:
-    d = json.load(f)
-for mode in ['global', 'per_dataset', 'task_type']:
-    if mode in d:
-        print(f'  {mode}: {d[mode].get(\"macro_avg_ba\", \"?\")}% BA')
-" >> "$SUMMARY" 2>/dev/null
-fi
+import sys
+from pathlib import Path
 
-# ── PHASE 6A Step 1: Meta-Classifier Feature Generation ──────────
-
-echo "" >> "$SUMMARY"
-echo "## Phase 6A-feat: Meta-Classifier Features" >> "$SUMMARY"
-
-run_phase "phase6a_features" \
-    python tools/train_meta_classifier.py --generate-features \
-        --output features/aggrefact_meta_features.json
-
-if [ -f features/aggrefact_meta_features.json ]; then
-    N=$(python3 -c "import json; print(len(json.load(open('features/aggrefact_meta_features.json'))))" 2>/dev/null || echo "?")
-    echo "  Features extracted: $N samples" >> "$SUMMARY"
-fi
-
-# ── PHASE 3A: LoRA Experiments ────────────────────────────────────
-
-echo "" >> "$SUMMARY"
-echo "## Phase 3A: LoRA Fine-Tuning" >> "$SUMMARY"
-
-# --- Exp 1: HaluEval, rank=8, lr=1e-4 ---
-run_phase "phase3a_exp1_train" \
-    python tools/run_lora_training.py \
-        --dataset halueval \
-        --output-dir models/lora-halueval-r8-lr1e4 \
-        --rank 8 --alpha 16 --lr 1e-4 --epochs 5 \
-        --batch-size 16 --grad-accum 2
-
-run_phase "phase3a_exp1_merge" \
-    python gpu_deploy/merge_lora.py \
-        --adapter models/lora-halueval-r8-lr1e4 \
-        --output models/merged-halueval-r8-lr1e4
-
-run_phase "phase3a_exp1_eval" \
-    python -m benchmarks.aggrefact_eval --sweep \
-        --model models/merged-halueval-r8-lr1e4
-
-EVAL1=$(ls -t benchmarks/results/aggrefact_merged-halueval-r8-lr1e4*.json 2>/dev/null | head -1)
-[ -n "$EVAL1" ] && cp "$EVAL1" results/phase3a_exp1.json && extract_ba results/phase3a_exp1.json >> "$SUMMARY"
-
-# --- Exp 2: HaluEval, rank=8, lr=5e-5 (lower LR) ---
-run_phase "phase3a_exp2_train" \
-    python tools/run_lora_training.py \
-        --dataset halueval \
-        --output-dir models/lora-halueval-r8-lr5e5 \
-        --rank 8 --alpha 16 --lr 5e-5 --epochs 5 \
-        --batch-size 16 --grad-accum 2
-
-run_phase "phase3a_exp2_merge" \
-    python gpu_deploy/merge_lora.py \
-        --adapter models/lora-halueval-r8-lr5e5 \
-        --output models/merged-halueval-r8-lr5e5
-
-run_phase "phase3a_exp2_eval" \
-    python -m benchmarks.aggrefact_eval --sweep \
-        --model models/merged-halueval-r8-lr5e5
-
-EVAL2=$(ls -t benchmarks/results/aggrefact_merged-halueval-r8-lr5e5*.json 2>/dev/null | head -1)
-[ -n "$EVAL2" ] && cp "$EVAL2" results/phase3a_exp2.json && extract_ba results/phase3a_exp2.json >> "$SUMMARY"
-
-# --- Exp 3: HaluEval + Sieving ---
-run_phase "phase3a_exp3_train" \
-    python tools/run_lora_training.py \
-        --dataset halueval \
-        --output-dir models/lora-halueval-sieved \
-        --rank 8 --alpha 16 --lr 1e-4 --epochs 5 \
-        --batch-size 16 --grad-accum 2 \
-        --sieving --sieve-rate 0.1
-
-run_phase "phase3a_exp3_merge" \
-    python gpu_deploy/merge_lora.py \
-        --adapter models/lora-halueval-sieved \
-        --output models/merged-halueval-sieved
-
-run_phase "phase3a_exp3_eval" \
-    python -m benchmarks.aggrefact_eval --sweep \
-        --model models/merged-halueval-sieved
-
-EVAL3=$(ls -t benchmarks/results/aggrefact_merged-halueval-sieved*.json 2>/dev/null | head -1)
-[ -n "$EVAL3" ] && cp "$EVAL3" results/phase3a_exp3.json && extract_ba results/phase3a_exp3.json >> "$SUMMARY"
-
-# --- Exp 4: VitaminC 50K subset ---
-run_phase "phase3a_exp4_train" \
-    python tools/run_lora_training.py \
-        --dataset vitaminc \
-        --max-samples 50000 \
-        --output-dir models/lora-vitaminc-50k \
-        --rank 8 --alpha 16 --lr 1e-4 --epochs 3 \
-        --batch-size 16 --grad-accum 2
-
-run_phase "phase3a_exp4_merge" \
-    python gpu_deploy/merge_lora.py \
-        --adapter models/lora-vitaminc-50k \
-        --output models/merged-vitaminc-50k
-
-run_phase "phase3a_exp4_eval" \
-    python -m benchmarks.aggrefact_eval --sweep \
-        --model models/merged-vitaminc-50k
-
-EVAL4=$(ls -t benchmarks/results/aggrefact_merged-vitaminc-50k*.json 2>/dev/null | head -1)
-[ -n "$EVAL4" ] && cp "$EVAL4" results/phase3a_exp4.json && extract_ba results/phase3a_exp4.json >> "$SUMMARY"
-
-# ── PHASE 4A: Distillation from 7B Teacher ───────────────────────
-
-echo "" >> "$SUMMARY"
-echo "## Phase 4A: Knowledge Distillation" >> "$SUMMARY"
-
-# Step 1: Generate teacher soft labels (Bespoke-MiniCheck-7B)
-run_phase "phase4a_teacher" \
-    python tools/run_distillation.py --generate-labels \
-        --teacher bespoke-minicheck \
-        --dataset halueval \
-        --max-samples 35000 \
-        --output labels/teacher_soft_labels.json
-
-if [ -f labels/teacher_soft_labels.json ]; then
-    N=$(python3 -c "import json; print(len(json.load(open('labels/teacher_soft_labels.json'))))" 2>/dev/null || echo "?")
-    echo "  Teacher labels: $N pairs" >> "$SUMMARY"
-fi
-
-# Step 2: Train distilled student
-run_phase "phase4a_student" \
-    python tools/run_distillation.py --train \
-        --labels labels/teacher_soft_labels.json \
-        --output-dir models/distilled-student \
-        --temperature 2.0 --alpha 0.5 \
-        --lr 5e-5 --epochs 3 --batch-size 8
-
-# Evaluate distilled student
-run_phase "phase4a_eval" \
-    python -m benchmarks.aggrefact_eval --sweep \
-        --model models/distilled-student
-
-EVAL_D=$(ls -t benchmarks/results/aggrefact_distilled-student*.json 2>/dev/null | head -1)
-[ -n "$EVAL_D" ] && cp "$EVAL_D" results/phase4a_eval.json && extract_ba results/phase4a_eval.json >> "$SUMMARY"
-
-# ── PHASE 6A Step 2: Train Meta-Classifier ────────────────────────
-
-echo "" >> "$SUMMARY"
-echo "## Phase 6A-train: Meta-Classifier" >> "$SUMMARY"
-
-run_phase "phase6a_train" \
-    python tools/train_meta_classifier.py --train \
-        --features features/aggrefact_meta_features.json \
-        --output models/meta_classifier.pkl
-
-if [ -f models/meta_classifier.pkl ]; then
-    echo "  Meta-classifier saved" >> "$SUMMARY"
-    if [ -f models/meta_classifier_metrics.json ]; then
-        python3 -c "
-import json
-with open('models/meta_classifier_metrics.json') as f:
-    d = json.load(f)
-print(f'  Test BA: {d[\"test_balanced_acc\"]*100:.1f}%')
-print(f'  Test F1: {d[\"test_f1\"]*100:.1f}%')
-" >> "$SUMMARY" 2>/dev/null
+result = json.loads(Path(sys.argv[1]).read_text())
+for mode in ("global", "per_dataset", "task_type"):
+    print(f"  {mode}: {result[mode]['macro_avg_ba']}% BA")
+PY
+        record_failure "format current threshold analysis"
     fi
 fi
 
-# ── Final: Package Results ────────────────────────────────────────
+printf '\n## Meta-Classifier Features\n' >> "$SUMMARY"
+meta_features="$FEATURES/aggrefact_meta_features.json"
+meta_features_ready=false
+if run_step extract_meta_classifier_features python tools/train_meta_classifier.py \
+    --generate-features --features "$meta_features" &&
+    require_output "$meta_features"; then
+    meta_features_ready=true
+fi
 
-echo "" >> "$SUMMARY"
-echo "## Completion" >> "$SUMMARY"
-echo "Finished: $(ts)" >> "$SUMMARY"
-echo "" >> "$SUMMARY"
+printf '\n## LoRA Fine-Tuning\n' >> "$SUMMARY"
+train_lora_variant halueval_rank8_lr_1e4 halueval-r8-lr1e4 \
+    --dataset halueval --rank 8 --alpha 16 --lr 1e-4 --epochs 5 \
+    --batch-size 16 --grad-accum 2 || pipeline_failed=1
+train_lora_variant halueval_rank8_lr_5e5 halueval-r8-lr5e5 \
+    --dataset halueval --rank 8 --alpha 16 --lr 5e-5 --epochs 5 \
+    --batch-size 16 --grad-accum 2 || pipeline_failed=1
+train_lora_variant halueval_sieved halueval-sieved \
+    --dataset halueval --rank 8 --alpha 16 --lr 1e-4 --epochs 5 \
+    --batch-size 16 --grad-accum 2 --sieving --sieve-rate 0.1 || pipeline_failed=1
+train_lora_variant vitaminc_50k vitaminc-50k \
+    --dataset vitaminc --max-samples 50000 --rank 8 --alpha 16 --lr 1e-4 \
+    --epochs 3 --batch-size 16 --grad-accum 2 || pipeline_failed=1
 
-# Summary comparison table
-echo "## Comparison Table" >> "$SUMMARY"
-echo '```' >> "$SUMMARY"
-python3 -c "
-import json, glob, os
+printf '\n## Knowledge Distillation\n' >> "$SUMMARY"
+teacher_labels="$LABELS/teacher_soft_labels.json"
+student="$MODELS/distilled-student"
+merged_student="$MODELS/merged-distilled-student"
+if run_step generate_minicheck_teacher_labels python tools/run_distillation.py \
+    --generate-labels --teacher bespoke-minicheck --dataset halueval \
+    --max-samples 35000 --output "$teacher_labels" &&
+    require_output "$teacher_labels" &&
+    run_step train_distilled_student python tools/run_distillation.py \
+        --train --labels "$teacher_labels" --output-dir "$student" \
+        --temperature 2.0 --alpha 0.5 --lr 5e-5 --epochs 3 --batch-size 8 &&
+    require_output "$student/distillation_metrics.json" &&
+    require_output "$student/adapter_config.json" &&
+    run_step merge_distilled_student python gpu_deploy/merge_lora.py \
+        --adapter "$student" --output "$merged_student" &&
+    require_output "$merged_student/config.json"; then
+    evaluate_aggrefact distilled_student "$merged_student" || pipeline_failed=1
+fi
+
+printf '\n## Meta-Classifier Training\n' >> "$SUMMARY"
+meta_model="$MODELS/meta_classifier.pkl"
+meta_metrics="$MODELS/meta_classifier_metrics.json"
+if [ "$meta_features_ready" = true ] &&
+    run_step train_meta_classifier python tools/train_meta_classifier.py \
+        --train --features "$meta_features" --output "$meta_model" \
+        --metrics-output "$meta_metrics" &&
+    require_output "$meta_model" &&
+    require_output "$meta_metrics"; then
+    if ! python - "$meta_metrics" "$meta_model" >> "$SUMMARY" <<'PY'; then
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+metrics, model = map(Path, sys.argv[1:])
+result = json.loads(metrics.read_text())
+with model.open("rb") as stream:
+    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+if digest != result["model_sha256"]:
+    raise ValueError("Meta-classifier metrics do not match this run's model")
+print(f"  Training BA: {result['train_ba']:.1%}")
+print(f"  Model SHA-256: {digest}")
+PY
+        record_failure "verify current meta-classifier metrics"
+    fi
+fi
+
+printf '\n## Comparison Table\n\n```\n' >> "$SUMMARY"
+if ! python - "$EVALUATIONS" >> "$SUMMARY" <<'PY'; then
+import json
+import math
+import sys
+from pathlib import Path
+
+directory = Path(sys.argv[1])
 results = {}
-for f in sorted(glob.glob('results/phase*.json')):
-    tag = os.path.basename(f).replace('.json', '')
+experiments = (
+    "baseline",
+    "lora_halueval_rank8_lr_1e4",
+    "lora_halueval_rank8_lr_5e5",
+    "lora_halueval_sieved",
+    "lora_vitaminc_50k",
+    "distilled_student",
+)
+invalid = []
+for name in experiments:
     try:
-        with open(f) as fh:
-            d = json.load(fh)
-        ba = d.get('avg_balanced_accuracy_pct', d.get('avg_balanced_accuracy', 0))
-        if isinstance(ba, float) and ba < 1:
-            ba = ba * 100
-        results[tag] = ba
-    except Exception:
-        pass
-if results:
-    baseline = results.get('phase0_baseline', 0)
-    print(f'  {\"Experiment\":<35} {\"BA%\":>7} {\"vs Base\":>8}')
-    print(f'  {\"-\"*50}')
-    for tag, ba in sorted(results.items()):
-        delta = ba - baseline if baseline else 0
-        print(f'  {tag:<35} {ba:>6.1f}% {delta:>+7.1f}pp')
-" >> "$SUMMARY" 2>/dev/null
-echo '```' >> "$SUMMARY"
+        row = json.loads((directory / f"{name}.json").read_text())
+        value = row["avg_balanced_accuracy_pct"]
+        if type(value) not in (float, int) or not math.isfinite(value) or not 0 <= value <= 100:
+            raise ValueError("expected a balanced-accuracy percentage in [0, 100]")
+        results[name] = value
+    except (OSError, KeyError, TypeError, ValueError, OverflowError) as exc:
+        invalid.append(f"{name}: {exc}")
 
-# Create lightweight results package (adapters, not merged models)
-log_status "Packaging results"
-tar czf results_package.tar.gz \
-    results/ logs/ features/ labels/ STATUS \
-    benchmarks/results/ \
-    models/meta_classifier.pkl \
-    models/meta_classifier_metrics.json \
-    models/lora-halueval-r8-lr1e4/ \
-    models/lora-halueval-r8-lr5e5/ \
-    models/lora-halueval-sieved/ \
-    models/lora-vitaminc-50k/ \
-    models/distilled-student/ \
-    2>/dev/null || true
+baseline = results.get("baseline")
+print(f"  {'Experiment':<35} {'BA%':>11} {'vs Base':>8}")
+for name in experiments:
+    value = results.get(name)
+    score = f"{value:.1f}%" if value is not None else "unavailable"
+    delta = f"{value - baseline:+.1f}pp" if value is not None and baseline is not None else "n/a"
+    print(f"  {name:<35} {score:>11} {delta:>8}")
+if invalid:
+    print("\n".join(invalid), file=sys.stderr)
+    sys.exit(1)
+PY
+    record_failure "verify the complete AggreFact comparison"
+fi
+printf '```\n\n## Completion\nFinished: %s\n' "$(ts)" >> "$SUMMARY"
 
-PKGSIZE=$(du -h results_package.tar.gz 2>/dev/null | cut -f1 || echo "?")
+if [ "$pipeline_failed" -ne 0 ]; then
+    printf 'Campaign failed. Partial diagnostics are in this run directory.\n' >> "$SUMMARY"
+    log_status "PIPELINE FAILED"
+    cat "$SUMMARY"
+    exit 1
+fi
 
-log_status "ALL PHASES COMPLETE — results_package.tar.gz ($PKGSIZE)"
-
-echo ""
-echo "==================================================================="
-echo "  ALL PHASES COMPLETE"
-echo "  Results:  results/RESULTS_SUMMARY.md"
-echo "  Package:  results_package.tar.gz ($PKGSIZE)"
-echo "  Download: scp -i ~/.ssh/id_ed25519_upcloud root@<IP>:~/director-ai/results_package.tar.gz ."
-echo "==================================================================="
-cat results/RESULTS_SUMMARY.md
+printf 'All required training and evaluation steps passed.\n' >> "$SUMMARY"
+log_status "Packaging current run"
+package="$RUN_DIR/results_package.tar.gz"
+if ! tar -czf "$package.tmp" -C "$RUN_DIR" --exclude='models/merged-*' \
+    results logs features labels models STATUS || ! mv -- "$package.tmp" "$package"; then
+    record_failure "publish the current results package"
+    printf 'Packaging failed.\n' >> "$SUMMARY"
+    exit 1
+fi
+log_status "PIPELINE FINISHED"
+printf 'Results: %s\nPackage: %s\n' "$SUMMARY" "$package"
+printf 'Download: bash gpu_deploy/download_results.sh <server-ip> --accuracy-run %q --project-root %q\n' \
+    "${RUN_DIR##*/}" "$PROJ_ROOT"
+cat "$SUMMARY"

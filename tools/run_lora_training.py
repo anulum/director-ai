@@ -20,13 +20,13 @@ Usage::
         --output-dir models/lora-halueval \\
         --rank 8 --alpha 16 --lr 1e-4 --epochs 5
 
-    # With sieving (Phase 3B)
+    # With training-time token masking and replacement
     python tools/run_lora_training.py \\
         --dataset halueval \\
         --sieving --sieve-rate 0.1 \\
         --output-dir models/lora-halueval-sieved
 
-    # Domain-specific adapter (Phase 3C)
+    # Adapter trained on medical inference data
     python tools/run_lora_training.py \\
         --dataset mednli \\
         --output-dir models/lora-medical \\
@@ -39,6 +39,11 @@ import argparse
 import json
 import logging
 import os
+from collections.abc import Mapping, MutableMapping
+from typing import TYPE_CHECKING, Any, Protocol, TypedDict
+
+if TYPE_CHECKING:
+    from torch import Tensor
 
 logger = logging.getLogger("DirectorAI.LoRATraining")
 
@@ -49,11 +54,64 @@ FACTCG_TEMPLATE = (
 )
 
 
+class TrainingPair(TypedDict):
+    """A premise and hypothesis with a binary support label."""
+
+    premise: str
+    hypothesis: str
+    label: int
+
+
+class FactCGExample(TypedDict):
+    """A training pair formatted as text for FactCG."""
+
+    text: str
+    label: int
+
+
+class LoRATrainingMetrics(TypedDict):
+    """The fields written to the adapter's training metrics report."""
+
+    train_loss: float
+    train_samples: int
+    eval_samples: int
+    trainable_params: int
+    total_params: int
+    trainable_pct: float
+    lora_rank: int
+    lora_alpha: int
+    target_modules: list[str]
+    learning_rate: float
+    epochs: int
+    sieving: bool
+    sieve_rate: float
+
+
+class _PaddingTokenizer(Protocol):
+    """The tokenizer operations used by the training collator."""
+
+    @property
+    def vocab_size(self) -> int:
+        """Return the vocabulary size used for random replacement tokens."""
+        ...
+
+    def pad(
+        self,
+        encoded_inputs: list[Any],
+        /,
+        *,
+        padding: bool,
+        return_tensors: str,
+    ) -> MutableMapping[str, Any]:
+        """Pad the features and return a mutable batch mapping."""
+        ...
+
+
 def load_dataset_pairs(
     dataset_name: str,
     max_samples: int | None = None,
     split: str = "train",
-) -> list[dict]:
+) -> list[TrainingPair]:
     """Load (premise, hypothesis, label) pairs from supported datasets.
 
     Returns list of {"premise": str, "hypothesis": str, "label": int}.
@@ -61,7 +119,7 @@ def load_dataset_pairs(
     """
     from datasets import load_dataset
 
-    pairs: list[dict] = []
+    pairs: list[TrainingPair] = []
     token = os.environ.get("HF_TOKEN")
 
     if dataset_name == "halueval":
@@ -140,9 +198,9 @@ def load_dataset_pairs(
     return pairs
 
 
-def format_for_factcg(pairs: list[dict]) -> list[dict]:
+def format_for_factcg(pairs: list[TrainingPair]) -> list[FactCGExample]:
     """Convert pairs to FactCG instruction template format."""
-    formatted = []
+    formatted: list[FactCGExample] = []
     for p in pairs:
         text = FACTCG_TEMPLATE.format(text_a=p["premise"], text_b=p["hypothesis"])
         formatted.append({"text": text, "label": p["label"]})
@@ -150,7 +208,7 @@ def format_for_factcg(pairs: list[dict]) -> list[dict]:
 
 
 class SievingCollator:
-    """Data collator that corrupts tokens during training (Phase 3B).
+    """Collate training batches and replace selected input tokens.
 
     Randomly replaces input tokens with [MASK] or random vocabulary
     tokens. Forces the model to learn semantic features rather than
@@ -158,7 +216,10 @@ class SievingCollator:
     tools/sieving.py.
     """
 
-    def __init__(self, tokenizer, sieve_rate: float = 0.1, seed: int = 42):
+    def __init__(
+        self, tokenizer: _PaddingTokenizer, sieve_rate: float = 0.1, seed: int = 42
+    ) -> None:
+        """Set the replacement rate, random seed and protected token IDs."""
         import random
 
         self.tokenizer = tokenizer
@@ -173,12 +234,14 @@ class SievingCollator:
                 special.add(tid)
         self.special_ids = special
 
-    def __call__(self, features: list[dict]) -> dict:
-
-        batch = self.tokenizer.pad(
-            features,
-            padding=True,
-            return_tensors="pt",
+    def __call__(self, features: list[Any]) -> dict[str, Any]:
+        """Pad a training batch and apply the configured token replacement."""
+        batch: dict[str, Any] = dict(
+            self.tokenizer.pad(
+                features,
+                padding=True,
+                return_tensors="pt",
+            )
         )
         # tokenizer.pad() passes "label" through unchanged, but
         # DeBERTa's forward() expects "labels" (plural).
@@ -187,7 +250,7 @@ class SievingCollator:
         if self.sieve_rate <= 0:
             return batch
 
-        input_ids = batch["input_ids"].clone()
+        input_ids: Tensor = batch["input_ids"].clone()
         for i in range(input_ids.size(0)):
             for j in range(input_ids.size(1)):
                 tid = input_ids[i, j].item()
@@ -203,7 +266,7 @@ class SievingCollator:
 
 
 def train_lora(
-    pairs: list[dict],
+    pairs: list[TrainingPair],
     model_name: str = "yaxili96/FactCG-DeBERTa-v3-Large",
     output_dir: str = "models/lora-output",
     rank: int = 8,
@@ -217,7 +280,7 @@ def train_lora(
     sieve_rate: float = 0.1,
     eval_split: float = 0.1,
     seed: int = 42,
-) -> dict:
+) -> LoRATrainingMetrics:
     """Train LoRA adapter on the given pairs.
 
     Returns training metrics dict.
@@ -275,13 +338,17 @@ def train_lora(
     train_data = formatted[:split_idx]
     eval_data = formatted[split_idx:]
 
-    def tokenize_fn(examples):
-        return tokenizer(
+    def tokenize_fn(
+        examples: Mapping[str, list[str]],
+    ) -> Mapping[str, list[list[int]]]:
+        """Tokenize the formatted examples for the dataset's batched map."""
+        encodings: Mapping[str, list[list[int]]] = tokenizer(
             examples["text"],
             truncation=True,
             max_length=512,
             padding="max_length",
         )
+        return encodings
 
     from datasets import Dataset
 
@@ -298,7 +365,7 @@ def train_lora(
         gradient_accumulation_steps=grad_accum,
         learning_rate=lr,
         weight_decay=0.01,
-        warmup_ratio=0.1,
+        warmup_steps=0.1,
         eval_strategy="epoch",
         save_strategy="epoch",
         save_total_limit=2,
@@ -330,7 +397,7 @@ def train_lora(
     model.save_pretrained(output_dir)
     tokenizer.save_pretrained(output_dir)
 
-    metrics = {
+    metrics: LoRATrainingMetrics = {
         "train_loss": result.training_loss,
         "train_samples": len(train_ds),
         "eval_samples": len(eval_ds),
@@ -378,7 +445,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--sieving",
         action="store_true",
-        help="Enable sieving noise injection (Phase 3B)",
+        help="Randomly mask or replace input tokens during training",
     )
     parser.add_argument("--sieve-rate", type=float, default=0.1)
     parser.add_argument("--eval-split", type=float, default=0.1)

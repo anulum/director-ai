@@ -12,7 +12,7 @@ Trains the student to match the teacher's output distribution via
 KL divergence loss instead of hard labels. This transfers the
 teacher's calibration to the student without catastrophic forgetting.
 
-Phase 4A options:
+Teacher options:
   (a) Bespoke-MiniCheck-7B teacher — non-commercial (CC BY-NC 4.0)
   (b) Claude Haiku API teacher — commercial-safe
 
@@ -43,14 +43,41 @@ import json
 import logging
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING, TypedDict
+
+if TYPE_CHECKING:
+    from torch import Tensor
+
+    from tools.run_lora_training import TrainingPair
 
 logger = logging.getLogger("DirectorAI.Distillation")
+
+
+class TeacherLabel(TypedDict):
+    """A training pair with its original label and teacher probabilities."""
+
+    premise: str
+    hypothesis: str
+    hard_label: int
+    soft_probs: list[float]
+
+
+class DistillationMetrics(TypedDict):
+    """The fields written to the student's distillation metrics report."""
+
+    final_loss: float
+    epochs: int
+    temperature: float
+    alpha: float
+    mode: str
+    lora_rank: int
+    train_samples: int
 
 
 def _load_training_data(
     dataset_name: str,
     max_samples: int | None = None,
-) -> list[dict]:
+) -> list[TrainingPair]:
     """Load training pairs for distillation."""
     from tools.run_lora_training import load_dataset_pairs
 
@@ -58,11 +85,11 @@ def _load_training_data(
 
 
 def generate_teacher_labels_local(
-    pairs: list[dict],
+    pairs: list[TrainingPair],
     teacher_model: str = "bespokelabs/Bespoke-MiniCheck-7B",
     batch_size: int = 8,
     output_path: str = "labels/teacher_soft_labels.json",
-) -> list[dict]:
+) -> list[TeacherLabel]:
     """Generate soft probability labels from a local 7B teacher."""
     import torch
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
@@ -76,7 +103,7 @@ def generate_teacher_labels_local(
     )
     model.eval()
 
-    labeled: list[dict] = []
+    labeled: list[TeacherLabel] = []
     for i in range(0, len(pairs), batch_size):
         batch = pairs[i : i + batch_size]
         texts = [f"{p['premise']}\n\n{p['hypothesis']}" for p in batch]
@@ -116,14 +143,14 @@ def generate_teacher_labels_local(
 
 
 def generate_teacher_labels_api(
-    pairs: list[dict],
+    pairs: list[TrainingPair],
     provider: str = "anthropic",
     model_name: str = "claude-haiku-4-5-20251001",
     output_path: str = "labels/api_soft_labels.json",
     max_concurrent: int = 5,
-) -> list[dict]:
+) -> list[TeacherLabel]:
     """Generate labels from API-based teacher."""
-    labeled: list[dict] = []
+    labeled: list[TeacherLabel] = []
 
     for i, p in enumerate(pairs):
         prompt = (
@@ -197,7 +224,7 @@ def train_distilled_student(
     lora_alpha_val: int = 16,
     freeze_encoder: bool = False,
     seed: int = 42,
-) -> dict:
+) -> DistillationMetrics:
     """Train student with KL divergence loss from teacher soft labels.
 
     Loss = alpha * KL(teacher || student) + (1-alpha) * CE(hard_label, student).
@@ -212,7 +239,7 @@ def train_distilled_student(
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
     with open(labels_path) as f:
-        data = json.load(f)
+        data: list[TeacherLabel] = json.load(f)
 
     tokenizer = AutoTokenizer.from_pretrained(student_model)
     model = AutoModelForSequenceClassification.from_pretrained(
@@ -248,14 +275,19 @@ def train_distilled_student(
         "I think the answer is "
     )
 
-    class DistillDataset(Dataset):
-        def __init__(self, records):
+    class DistillDataset(Dataset[dict[str, Tensor]]):
+        """Expose teacher labels and tokenized prompts to PyTorch DataLoader."""
+
+        def __init__(self, records: list[TeacherLabel]) -> None:
+            """Store the labeled examples used to train the student."""
             self.records = records
 
-        def __len__(self):
+        def __len__(self) -> int:
+            """Return the number of labeled examples."""
             return len(self.records)
 
-        def __getitem__(self, idx):
+        def __getitem__(self, idx: int) -> dict[str, Tensor]:
+            """Encode one prompt and return its hard and soft labels."""
             r = self.records[idx]
             text = factcg_template.format(
                 text_a=r["premise"],
@@ -270,7 +302,9 @@ def train_distilled_student(
             }
 
     dataset = DistillDataset(data)
-    loader = DataLoader(dataset, batch_size=batch_size, shuffle=True)
+    loader: DataLoader[dict[str, Tensor]] = DataLoader(
+        dataset, batch_size=batch_size, shuffle=True
+    )
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     total_steps = len(loader) * epochs // grad_accum
@@ -317,7 +351,7 @@ def train_distilled_student(
 
             loss = alpha * kl_loss + (1 - alpha) * ce_loss
             loss = loss / grad_accum
-            loss.backward()
+            torch.autograd.backward(loss)
 
             if (step + 1) % grad_accum == 0:
                 optimizer.step()
@@ -333,7 +367,7 @@ def train_distilled_student(
     model.save_pretrained(output_dir)
     tokenizer.save_pretrained(output_dir)
 
-    metrics = {
+    metrics: DistillationMetrics = {
         "final_loss": avg_loss,
         "epochs": epochs,
         "temperature": temperature,

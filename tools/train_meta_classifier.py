@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Meta-Classifier Training
 
-r"""Train a lightweight logistic regression meta-classifier (Phase 6A).
+r"""Train a logistic regression meta-classifier for review decisions.
 
 Takes (NLI_score, confidence_entropy, text_length, has_negation,
 chunk_count) as features and predicts the optimal decision. Better
@@ -915,7 +915,20 @@ if __name__ == "__main__":
         "--features", type=str, default="features/aggrefact_meta_features.json"
     )
     parser.add_argument("--output", type=str, default="models/meta_classifier.pkl")
+    parser.add_argument(
+        "--metrics-output",
+        type=Path,
+        help="Write a new training-accuracy and model-digest receipt for --train",
+    )
     args = parser.parse_args()
+    metrics_path: Path | None = args.metrics_output
+    if metrics_path is not None:
+        if not args.train or args.train_dataset_type:
+            parser.error("--metrics-output requires binary --train")
+        if metrics_path.resolve() == Path(args.output).resolve():
+            parser.error("--metrics-output must differ from the model output")
+        if metrics_path.exists() or metrics_path.is_symlink():
+            parser.error("--metrics-output must name a new file")
 
     if args.from_cache:
         generate_features_from_cache(
@@ -940,11 +953,16 @@ if __name__ == "__main__":
         if not os.path.exists(args.features):
             logger.error("Features file not found: %s", args.features)
             raise SystemExit(1)
-        train_production_model(
+        training_metrics = train_production_model(
             features_path=args.features,
             output_path=args.output,
             classifier=args.classifier,
         )
+        if metrics_path is not None:
+            metrics_path.parent.mkdir(parents=True, exist_ok=True)
+            with metrics_path.open("x", encoding="utf-8") as receipt:
+                json.dump(training_metrics, receipt, indent=2, allow_nan=False)
+                receipt.write("\n")
 
     if args.train_dataset_type:
         if not os.path.exists(args.features):

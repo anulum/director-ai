@@ -488,7 +488,7 @@ class DirectorConfig:
     # with nli_summarization_aggregation="weakest_link".
     nli_summarization_support_threshold: float = 0.0402
 
-    # Adaptive task-type thresholding (Phase 1B)
+    # Adaptive thresholds by task type
     # Validated on LLM-AggreFact 29K: per-task-type BA 76.68% vs global 75.82%
     # Coherence values derived from optimal NLI thresholds:
     #   coherence = 0.4 + 0.6 * nli_threshold (W_LOGIC=0.6 pure-NLI case)
@@ -502,17 +502,17 @@ class DirectorConfig:
     threshold_rag: float = 0.78  # NLI=0.63, RAGTruth
     threshold_dialogue: float = 0.68  # NLI=0.46 (global default)
 
-    # Chunking overlap (Phase 2A)
+    # Overlap between text chunks
     nli_chunk_overlap_ratio: float = 0.5
     nli_qa_premise_ratio: float = 0.7
 
-    # Confidence-weighted aggregation (Phase 2B)
+    # Confidence-weighted aggregation
     nli_confidence_weighted_agg: bool = True
 
-    # LoRA adapter path (Phase 3A)
+    # LoRA adapter path
     lora_adapter_path: str = ""
 
-    # Meta-classifier model path (Phase 6A)
+    # Meta-classifier model path
     meta_classifier_path: str = ""
 
     # gRPC limits
