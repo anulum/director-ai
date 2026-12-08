@@ -148,6 +148,10 @@ the latest 1.5.9 also remains in the affected range. Universal advisory scans
 continue to report these findings; the embedded-only assessment is not a
 claim that the full optional dependency graph is advisory-free.
 
+The register grants the four findings for one month at a time. The review of
+2026-12-08 found 1.5.9 still the newest release and the controls unchanged,
+and the grants now run to 2027-01-13.
+
 The complete-lock audit (`uv audit --frozen`) ignores these four ids only while
 `requirements/security-exceptions.toml` holds them as `uv-audit` entries with an
 expiry; an expired or unregistered ignore fails the security job, so the

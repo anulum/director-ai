@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The four chromadb exceptions run to 2027-01-13 after their monthly review:
+  1.5.9 is still the newest release, none of the advisories has a fix, and
+  chromadb stays an optional, embedded-only backend.
 - `SECURITY.md` and the Vercel SDK README no longer claim that the exception
   register grants the two minimatch findings until 2026-12-13. Both were
   closed in 4.0.0 by pinning TypeDoc's minimatch to 11.0.10; the text now

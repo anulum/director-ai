@@ -44,6 +44,8 @@ schema_version = "director.security_exceptions.v1"
 
 # chromadb 1.5.9 (owner decision 2026-11-13): the four advisories affect the ChromaDB
 # server only and no release fixes them; see SECURITY.md. Re-review monthly.
+# Re-reviewed 2026-12-08: 1.5.9 is still the newest release and the controls are
+# unchanged; the owner extended the four entries to 2027-01-13.
 
 [[exceptions]]
 id = "GHSA-f4j7-r4q5-qw2c"
@@ -53,7 +55,7 @@ reason = "ChromaDB server pre-authentication code injection; no fixed release ex
 compensating_control = "chromadb is only the optional [vector] extra, not in the default install; the backend uses the embedded in-process client only, tests refuse HttpClient, and no ChromaDB server is deployed."
 owner = "protoscience@anulum.li"
 opened = "2026-11-13"
-expires = "2026-12-13"
+expires = "2027-01-13"
 scope = "ci-lock-audit"
 
 [[exceptions]]
@@ -64,7 +66,7 @@ reason = "ChromaDB server missing tenant authorization; no fixed release exists 
 compensating_control = "chromadb is only the optional [vector] extra, not in the default install; the backend uses the embedded in-process client only, tests refuse HttpClient, and no ChromaDB server is deployed."
 owner = "protoscience@anulum.li"
 opened = "2026-11-13"
-expires = "2026-12-13"
+expires = "2027-01-13"
 scope = "ci-lock-audit"
 
 [[exceptions]]
@@ -75,7 +77,7 @@ reason = "ChromaDB server SimpleRBACAuthorizationProvider cross-tenant authoriza
 compensating_control = "chromadb is only the optional [vector] extra, not in the default install; the backend uses the embedded in-process client only, tests refuse HttpClient, and no ChromaDB server is deployed."
 owner = "protoscience@anulum.li"
 opened = "2026-11-13"
-expires = "2026-12-13"
+expires = "2027-01-13"
 scope = "ci-lock-audit"
 
 [[exceptions]]
@@ -86,7 +88,7 @@ reason = "ChromaDB server authenticated code injection through collection update
 compensating_control = "chromadb is only the optional [vector] extra, not in the default install; the backend uses the embedded in-process client only, tests refuse HttpClient, and no ChromaDB server is deployed."
 owner = "protoscience@anulum.li"
 opened = "2026-11-13"
-expires = "2026-12-13"
+expires = "2027-01-13"
 scope = "ci-lock-audit"
 
 # The Vercel documentation minimatch exceptions were closed by the pinned
