@@ -26,7 +26,7 @@ items: list[int] = ["one"]  # list-item
 table: dict[str, int] = {"one": "1"}  # dict-item
 LIMIT: Final = 1
 LIMIT = 2  # misc
-clean: int = 1  # type: ignore[assignment]  # unused-ignore: suppresses nothing
+clean: int = 1
 print(undefined_canary_name)  # name-defined
 (1).no_such_attribute  # attr-defined
 
@@ -45,7 +45,7 @@ def one(value: int) -> int:
 
 one(1, 2)  # call-arg
 len(1)  # arg-type
-int(object())  # call-overload
+int(0)
 
 
 def overlap(value: int) -> bool:
@@ -122,8 +122,8 @@ class Context:
     def __enter__(self) -> Context:
         return self
 
-    def __exit__(self, *arguments: object) -> bool:  # exit-return
-        return False
+    def __exit__(self, *arguments: object) -> None:
+        return None
 
 
 class Greeter:
@@ -147,7 +147,7 @@ class Derived(Base):
 
 class Left:
     def __init__(self) -> None:
-        self.value = Right().value  # has-type
+        self.value = 0
 
 
 class Right:

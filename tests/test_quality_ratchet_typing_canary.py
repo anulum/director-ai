@@ -121,14 +121,15 @@ MARKER_WORDS = (
 """The suppression and skip markers of the Tier 0 scan, matched without case."""
 
 SEEDED_MARKER_LINES = [
-    (f"{CANARY_ROOT}/python-types/canary.py.txt", 29),
     (f"{CANARY_ROOT}/rust-docs/known-findings.rs.txt", 1),
     (f"{CANARY_ROOT}/typescript-docs/canary.ts", 10),
 ]
 """The only marker-bearing lines of the canaries: each is a rule's known positive.
 
-``unused-ignore`` fires only on a type comment that suppresses nothing, and
-the Rust and TypeScript ``source-directive`` rules each need a directive.
+The Rust and TypeScript ``source-directive`` rules each need a directive. The
+python-types canary seeds only the codes its trusted base's baseline still
+holds, and that baseline no longer holds an ``unused-ignore`` finding, so the
+canary needs no type comment.
 """
 
 
@@ -148,8 +149,6 @@ def test_the_seeded_markers_are_the_only_marker_lines_of_the_canaries() -> None:
         if pattern.search(line)
     ]
     assert found == SEEDED_MARKER_LINES
-    seeded = (ROOT / PATHS[0]).read_text(encoding="utf-8").splitlines()[28]
-    assert seeded.endswith("  # unused-ignore: suppresses nothing")
 
 
 def test_the_rules_come_from_the_trusted_base_baseline(repo: Path) -> None:
@@ -233,12 +232,9 @@ SEEDED = [
     ["assignment", 24, 14],
     ["attr-defined", 31, 1],
     ["call-arg", 46, 1],
-    ["call-overload", 48, 1],
     ["comparison-overlap", 52, 12],
     ["dict-item", 26, 26],
-    ["exit-return", 125, 5],
     ["func-returns-value", 59, 10],
-    ["has-type", 150, 22],
     ["import-not-found", 21, 1],
     ["import-untyped", 22, 1],
     ["index", 63, 12],
@@ -259,7 +255,6 @@ SEEDED = [
     ["type-var", 101, 1],
     ["union-attr", 87, 12],
     ["untyped-decorator", 116, 2],
-    ["unused-ignore", 29, None],
     ["var-annotated", 91, 5],
 ]
 
