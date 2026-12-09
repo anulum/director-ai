@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says so.
 - Streaming examples use the canonical runtime import path, with complete
   iterator annotations and public function documentation.
+- The LoRA and distillation training tools meet the native quality profiles
+  that a modified source must meet: their usage docstrings are raw strings,
+  and the distillation dataset no longer subclasses an untyped base. The
+  meta-classifier CLI test skips without scikit-learn, as its sibling tests
+  do.
 
 ## [4.0.0] - 2026-12-05
 

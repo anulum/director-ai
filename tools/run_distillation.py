@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Knowledge Distillation Pipeline
 
-"""Knowledge distillation from a 7B teacher model to DeBERTa student.
+r"""Knowledge distillation from a 7B teacher model to DeBERTa student.
 
 Trains the student to match the teacher's output distribution via
 KL divergence loss instead of hard labels. This transfers the
@@ -19,20 +19,20 @@ Teacher options:
 Usage::
 
     # Step 1: Generate soft labels from teacher
-    python tools/run_distillation.py --generate-labels \\
-        --teacher bespoke-minicheck \\
-        --dataset halueval \\
+    python tools/run_distillation.py --generate-labels \
+        --teacher bespoke-minicheck \
+        --dataset halueval \
         --output labels/teacher_soft_labels.json
 
     # Step 2: Train student on soft labels
-    python tools/run_distillation.py --train \\
-        --labels labels/teacher_soft_labels.json \\
+    python tools/run_distillation.py --train \
+        --labels labels/teacher_soft_labels.json \
         --output-dir models/distilled-student
 
     # Alternative: API teacher
-    python tools/run_distillation.py --generate-labels \\
-        --teacher claude-haiku \\
-        --dataset halueval \\
+    python tools/run_distillation.py --generate-labels \
+        --teacher claude-haiku \
+        --dataset halueval \
         --output labels/claude_soft_labels.json
 """
 
@@ -235,7 +235,7 @@ def train_distilled_student(
     """
     import torch
     import torch.nn.functional as f_nn
-    from torch.utils.data import DataLoader, Dataset
+    from torch.utils.data import DataLoader
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
     with open(labels_path) as f:
@@ -275,8 +275,12 @@ def train_distilled_student(
         "I think the answer is "
     )
 
-    class DistillDataset(Dataset[dict[str, Tensor]]):
-        """Expose teacher labels and tokenized prompts to PyTorch DataLoader."""
+    class DistillDataset:
+        """Expose teacher labels and tokenized prompts to PyTorch DataLoader.
+
+        A map-style dataset is any object with ``__len__`` and ``__getitem__``;
+        ``DataLoader`` needs nothing more, so it does not subclass ``Dataset``.
+        """
 
         def __init__(self, records: list[TeacherLabel]) -> None:
             """Store the labeled examples used to train the student."""

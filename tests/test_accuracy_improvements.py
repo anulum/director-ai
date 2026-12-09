@@ -15,6 +15,7 @@ CoherenceScorer and VerifiedScorer, and performance documentation.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import pickle
@@ -620,6 +621,10 @@ class TestAccuracyRunnerFindingsRegression:
         self, tmp_path: Path
     ) -> None:
         """Binary --train writes a fresh SHA-256 receipt and refuses existing paths."""
+        if importlib.util.find_spec("sklearn") is None:
+            # The CLI trains with scikit-learn, which the CI test profile does not
+            # install; the sibling meta-classifier tests skip the same way.
+            pytest.skip("sklearn not available; the meta-classifier CLI trains with it")
         repo_root = self._repo_root()
         sys.path.insert(0, str(repo_root))
         try:

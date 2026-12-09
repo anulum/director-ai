@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — LoRA Fine-Tuning Pipeline
 
-"""LoRA fine-tuning for FactCG-DeBERTa-v3-Large.
+r"""LoRA fine-tuning for FactCG-DeBERTa-v3-Large.
 
 Unlike full fine-tuning (which destroyed 22/23 models via catastrophic
 forgetting), LoRA updates <1% of parameters, preserving base calibration.
@@ -15,21 +15,21 @@ updates work — LoRA generalises this to larger datasets.
 
 Usage::
 
-    python tools/run_lora_training.py \\
-        --dataset halueval \\
-        --output-dir models/lora-halueval \\
+    python tools/run_lora_training.py \
+        --dataset halueval \
+        --output-dir models/lora-halueval \
         --rank 8 --alpha 16 --lr 1e-4 --epochs 5
 
     # With training-time token masking and replacement
-    python tools/run_lora_training.py \\
-        --dataset halueval \\
-        --sieving --sieve-rate 0.1 \\
+    python tools/run_lora_training.py \
+        --dataset halueval \
+        --sieving --sieve-rate 0.1 \
         --output-dir models/lora-halueval-sieved
 
     # Adapter trained on medical inference data
-    python tools/run_lora_training.py \\
-        --dataset mednli \\
-        --output-dir models/lora-medical \\
+    python tools/run_lora_training.py \
+        --dataset mednli \
+        --output-dir models/lora-medical \
         --rank 4 --alpha 8
 """
 
