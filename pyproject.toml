@@ -300,7 +300,7 @@ managed-training = [
     "google-cloud-storage>=2.14",
 ]
 multimodal = [
-    "open_clip_torch>=2.24,<4",
+    "open_clip_torch>=2.24,<5",
     "torchvision>=0.15",
     "pillow>=13,<14",
 ]
