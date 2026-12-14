@@ -11,9 +11,9 @@ lxml-stubs==0.5.1 \
     --hash=sha256:1f689e5dbc4b9247cb09ae820c7d34daeb1fdbd1db06123814b856dae7787272 \
     --hash=sha256:e0ec2aa1ce92d91278b719091ce4515c12adc1d564359dfaf81efa7d4feab79d
     # via -r requirements/ci-types.in
-types-grpcio==1.84.0.20261021 \
-    --hash=sha256:0cd5f897d7485c448c4819597cb05fd17afac4620c0feaee6f7c5d0ee96a60f1 \
-    --hash=sha256:d06d24b31843adaf34656654a7536bd70b40425880bb6162219eb5b1a86220ae
+types-grpcio==1.85.0.20261122 \
+    --hash=sha256:2541b5f1093b15649ba6621fa8ebfe18de1c0b6d75c5ebd3529c7d0d359efccf \
+    --hash=sha256:8e204a0760dbfa41b0b9066abad584027a032cc5930e13a6a772801771c4b942
     # via -r requirements/ci-types.in
 types-pyyaml==6.0.12.20260906 \
     --hash=sha256:bca893ff0d51df5c9053137d5d0e6ccd36e939a196356f1d5c16372422f5137b \
