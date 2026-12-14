@@ -6,9 +6,9 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Director-Class AI — Docker ONNX export requirements source
 
-ml-dtypes>=0.5.4,<1
+ml-dtypes>=0.7.0,<1
 onnx>=1.21,<2
-onnx-ir>=1.0,<2
+onnx-ir>=1.2.0,<2
 onnxruntime>=1.15,<2
 onnxscript>=0.7.1,<1
 protobuf>=4.25,<7
