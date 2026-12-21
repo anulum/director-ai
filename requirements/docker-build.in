@@ -7,7 +7,7 @@
 # Director-Class AI — Docker build tooling requirements source
 
 build==1.6.1
-installer==1.0.1
-maturin==1.15.0
+installer==1.1.0
+maturin==1.16.0
 setuptools==84.2.1
 wheel>=0.47,<1
