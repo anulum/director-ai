@@ -7,7 +7,7 @@
 # Director-AI — shared CI filesystem dependency compatibility
 
 # Datasets 5.0.1 declares fsspec<=2026.6.0. Keep CPU training and dev profiles coherent.
-fsspec==2026.6.0
+fsspec==2026.9.0
 
 # Datasets 5.0.1 requires huggingface-hub<2.0; dev and inference install together.
 huggingface-hub<2.0

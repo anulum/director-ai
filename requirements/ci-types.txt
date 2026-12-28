@@ -11,9 +11,9 @@ lxml-stubs==0.5.1 \
     --hash=sha256:1f689e5dbc4b9247cb09ae820c7d34daeb1fdbd1db06123814b856dae7787272 \
     --hash=sha256:e0ec2aa1ce92d91278b719091ce4515c12adc1d564359dfaf81efa7d4feab79d
     # via -r requirements/ci-types.in
-types-grpcio==1.84.0.20261021 \
-    --hash=sha256:0cd5f897d7485c448c4819597cb05fd17afac4620c0feaee6f7c5d0ee96a60f1 \
-    --hash=sha256:d06d24b31843adaf34656654a7536bd70b40425880bb6162219eb5b1a86220ae
+types-grpcio==1.86.1.20261217 \
+    --hash=sha256:7b3a2e1bbaacb8793574d180e0667739c882066101347c181d13ea9524d3f982 \
+    --hash=sha256:b46fe080023aa8af2eff1b92fe652bc29b7e462bc7df98b2433c31d7fa9ae660
     # via -r requirements/ci-types.in
 types-pyyaml==6.0.12.20260906 \
     --hash=sha256:bca893ff0d51df5c9053137d5d0e6ccd36e939a196356f1d5c16372422f5137b \
@@ -27,7 +27,7 @@ types-setuptools==84.2.0.20261104 \
     --hash=sha256:1ec758bbeddf88d52f963fe663beabc2117b6aae73cf3d2902d7dd0df81bd76e \
     --hash=sha256:23e9bf876adca8df2285a68f76c355128b1e679b27cfec4854faf350cd7999e5
     # via -r requirements/ci-types.in
-urllib3==2.8.0 \
-    --hash=sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3 \
-    --hash=sha256:63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63
+urllib3==2.8.1 \
+    --hash=sha256:12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd8e53fa57b0435 \
+    --hash=sha256:e7d3300530d62cdca7358781619e2d9ec169098e948ec0a2c5bef45b652f6b95
     # via types-requests

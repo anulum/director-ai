@@ -7,4 +7,4 @@
 # Director-AI — Contradiction LoRA dependencies
 
 -r requirements-distil.in
-peft==0.21.2
+peft==0.22.0
